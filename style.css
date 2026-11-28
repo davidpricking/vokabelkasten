@@ -674,3 +674,9 @@ body.weltopen .confetti{z-index:60}
 .starttile{display:flex;flex-direction:column;align-items:center;gap:6px;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:20px;padding:22px 12px;font-size:1.15rem;box-shadow:0 4px 0 var(--line);transition:transform .15s}
 .starttile .flag{font-size:3rem;line-height:1}
 .starttile:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line);border-color:var(--accent)}
+/* Französisch: eigene Farben (bleu, blanc, rouge) */
+:root[data-lang="fr"]{--paper:#EEF1FA;--line:#CCD5EE;--rule:#CCD5EE;--accent:#2338A0;--margin:#E1000F99;
+  --box:#2338A0;--box-edge:#3449B5;--box-in:#1A2A7A}
+@media (prefers-color-scheme: dark){:root[data-lang="fr"]{--paper:#10131F;--card:#1B2030;--line:#2A3352;--rule:#2A3352;--accent:#8EA2F5;--accent-ink:#0B1030;
+  --box:#1E2A66;--box-edge:#2C3A80;--box-in:#151E4D}}
+:root[data-lang="fr"] .top h1::after{content:"";display:block;width:54px;height:5px;margin-top:6px;border-radius:3px;background:linear-gradient(90deg,#2338A0 33%,#fff 33% 66%,#E1000F 66%)}

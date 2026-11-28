@@ -94,19 +94,45 @@ const MEILEN = {
   4000: "4000 Wörter! Kaum jemand in deinem Alter kann so viele.", 5000: "5000 Wörter! Unglaublich."
 };
 window.SPRACHEN = {
-  en: { album: ALBUM_EN, welt: "camden", meilen: MEILEN },
-  fr: {
+  en: { id: "en", farbe: "#1F4E5F", album: ALBUM_EN, welt: "camden", meilen: MEILEN },
+  fr: { id: "fr", farbe: "#2338A0",
     album: [
     { name: "Paris", key: "paris", say: "fr-FR", bg: "#3A6FD8,#C8102E", st: [
       ["p_baguette", "la baguette", "das Baguette", "🥖", 0], ["p_croissant", "le croissant", "das Croissant", "🥐", 0], ["p_fromage", "le fromage", "der Käse", "🧀", 0],
       ["p_crepe", "la crêpe", "der Pfannkuchen", "🥞", 0], ["p_cafe", "le café", "der Kaffee, das Café", "☕", 0], ["p_metro", "le métro", "die U-Bahn", "🚇", 0],
       ["p_eiffel", "la tour Eiffel", "der Eiffelturm", "🗼", 1], ["p_sacre", "le Sacré-Cœur", "die Kirche Sacré-Cœur", "⛪", 1], ["p_arc", "l'Arc de Triomphe", "der Triumphbogen", "🏛️", 1],
-      ["p_joconde", "la Joconde", "die Mona Lisa", "🖼️", 2]] }
+      ["p_joconde", "la Joconde", "die Mona Lisa", "🖼️", 2]] },
+    { name: "La cuisine", say: "fr-FR", bg: "#E76F51,#9D2F1C", st: [
+      ["f_pomme", "la pomme", "der Apfel", "🍎", 0], ["f_fraise", "la fraise", "die Erdbeere", "🍓", 0], ["f_lait", "le lait", "die Milch", "🥛", 0],
+      ["f_oeuf", "l'œuf", "das Ei", "🥚", 0], ["f_carotte", "la carotte", "die Karotte", "🥕", 0], ["f_glace", "la glace", "das Eis", "🍦", 0],
+      ["f_chocolat", "le chocolat", "die Schokolade", "🍫", 1], ["f_gateau", "le gâteau", "der Kuchen", "🍰", 1], ["f_raisin", "le raisin", "die Weintraube", "🍇", 1],
+      ["f_escargot", "l'escargot", "die Schnecke (als Essen)", "🐌", 2]] },
+    { name: "Les animaux", say: "fr-FR", bg: "#52B788,#1B6B47", st: [
+      ["f_chat", "le chat", "die Katze", "🐈", 0], ["f_chien", "le chien", "der Hund", "🐕", 0], ["f_lapin", "le lapin", "das Kaninchen", "🐇", 0],
+      ["f_souris", "la souris", "die Maus", "🐭", 0], ["f_cheval", "le cheval", "das Pferd", "🐴", 0], ["f_vache", "la vache", "die Kuh", "🐄", 0],
+      ["f_coq", "le coq", "der Hahn (Wappentier Frankreichs)", "🐓", 1], ["f_papillon", "le papillon", "der Schmetterling", "🦋", 1], ["f_grenouille", "la grenouille", "der Frosch", "🐸", 1],
+      ["f_loup", "le loup", "der Wolf", "🐺", 2]] },
+    // Diese Seiten öffnen sich nacheinander, je eine für jede Unit, in der 10 Wörter sitzen
+    { name: "L'école", key: "fr_ecole", kind: "unit", say: "fr-FR", bg: "#4361EE,#1D2E8C", st: [
+      ["f_cahier", "le cahier", "das Heft", "📓", 0], ["f_crayon", "le crayon", "der Bleistift", "✏️", 0], ["f_livre", "le livre", "das Buch", "📕", 0],
+      ["f_regle", "la règle", "das Lineal", "📏", 0], ["f_sac", "le sac", "die Tasche", "🎒", 0], ["f_ciseaux", "les ciseaux", "die Schere", "✂️", 0],
+      ["f_ordi", "l'ordinateur", "der Computer", "💻", 1], ["f_cantine", "la cantine", "die Schulkantine", "🍽️", 1], ["f_cloche", "la cloche", "die Glocke", "🔔", 1],
+      ["f_diplome", "le diplôme", "das Abschlusszeugnis", "🎓", 2]] },
+    { name: "Les loisirs", key: "fr_loisirs", kind: "unit", say: "fr-FR", bg: "#F72585,#8E0E4E", st: [
+      ["f_velo", "le vélo", "das Fahrrad", "🚲", 0], ["f_ballon", "le ballon", "der Ball", "⚽", 0], ["f_musique", "la musique", "die Musik", "🎵", 0],
+      ["f_guitare", "la guitare", "die Gitarre", "🎸", 0], ["f_jeu", "le jeu vidéo", "das Videospiel", "🎮", 0], ["f_bd", "la BD", "der Comic", "📚", 0],
+      ["f_piscine", "la piscine", "das Schwimmbad", "🏊", 1], ["f_cinema", "le cinéma", "das Kino", "🎬", 1], ["f_skate", "le skate", "das Skateboard", "🛹", 1],
+      ["f_tour", "le Tour de France", "die Tour de France (Radrennen)", "🚴", 2]] },
+    { name: "La France", key: "fr_france", kind: "unit", say: "fr-FR", bg: "#3A6FD8,#0B2A6F", st: [
+      ["f_plage", "la plage", "der Strand", "🏖️", 0], ["f_montagne", "la montagne", "der Berg", "⛰️", 0], ["f_chateau", "le château", "das Schloss", "🏰", 0],
+      ["f_bateau", "le bateau", "das Boot, das Schiff", "⛵", 0], ["f_train", "le train", "der Zug", "🚄", 0], ["f_marche", "le marché", "der Markt", "🧺", 0],
+      ["f_drapeau", "le drapeau", "die Flagge", "🇫🇷", 1], ["f_feu", "le feu d'artifice", "das Feuerwerk (am 14. Juli)", "🎆", 1], ["f_lavande", "la lavande", "der Lavendel", "🪻", 1],
+      ["f_montblanc", "le mont Blanc", "der Mont Blanc (höchster Berg der Alpen)", "🏔️", 2]] }
     ],
     welt: null,   // Paris-Welt kommt später
     meilen: { ...MEILEN, 300: "300 Wörter! Damit kommst du in Paris durch einen ganzen Tag.", 400: "400 Wörter! Französische Lieder ergeben langsam Sinn." }
   },
   // Andere Sprachen: neutrale Texte, Album wie bisher
-  andere: { album: ALBUM_EN, welt: null, meilen: { ...MEILEN, 300: "300 Wörter! Damit kommst du im Urlaub durch einen ganzen Tag.", 400: "400 Wörter! Lieder ergeben langsam Sinn." } }
+  andere: { id: "andere", farbe: "#1F4E5F", album: ALBUM_EN, welt: null, meilen: { ...MEILEN, 300: "300 Wörter! Damit kommst du im Urlaub durch einen ganzen Tag.", 400: "400 Wörter! Lieder ergeben langsam Sinn." } }
 };
 })();
