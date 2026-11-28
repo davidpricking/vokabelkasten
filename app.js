@@ -355,9 +355,12 @@ function fmtMin(sec) {
 
 // ---------- Vorlesen und Spracheingabe ----------
 const canSpeak = "speechSynthesis" in window;
+// Grammatik-Kürzel in Klammern nicht vorlesen: „l'hôtel (m.)“, „acheter (qc)“, „rose (m./f. adj.)“
+const GRAM_ABBR = /\s*\((?:\s*(?:m\.\/f\.|m\.|f\.|pl\.|adj\.|adv\.|inv\.|fam\.|qn\/qc|qc\/qn|qn|qc|sth|sb|\+ inf\.|\+ Name)\s*)+\)/g;
+function spoken(text) { return String(text).replace(GRAM_ABBR, "").trim(); }
 function say(text, lang = L().code) {
   if (!canSpeak || !lang) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = .9; speechSynthesis.speak(u); } catch (e) {}
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(spoken(text)); u.lang = lang; u.rate = .9; speechSynthesis.speak(u); } catch (e) {}
 }
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
