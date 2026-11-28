@@ -296,7 +296,7 @@ async function openCity(cityUrl, root, api) {
     const [x0, z0] = pts[le], [x1, z1] = pts[(le + 1) % pts.length], len = Math.hypot(x1 - x0, z1 - z0), nx = (z1 - z0) / len, nz = -(x1 - x0) / len, ry = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
     const mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz, gy = m.g + oy;
     if ((m.shop || m.kind === 2) && tier > 0) box(other, mx + nx * 1, gy + 3, mz + nz * 1, ry, Math.min(len * .8, 12), .22, 2, AWN[i % AWN.length], i, .35);
-    if (tier >= 2) for (let f = 1; f < Math.min(6, m.h / 3.1); f++) box(other, mx + nx * .35, gy + f * 3.1 + .5, mz + nz * .35, ry, Math.min(len * .7, 10), .45, .55, FLOW[f % 2], i);
+    if (tier >= 2) for (let f = 1; f < Math.min(6, m.h / 3.1); f++) box(other, mx + nx * .25, gy + f * 3.1 + .4, mz + nz * .25, ry, Math.min(len * .6, 8), .3, .35, FLOW[f % 2], i);
   }
   let city3 = null, cityOther = null, plates = null;
   function rebuild() {
