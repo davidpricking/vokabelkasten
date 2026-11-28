@@ -1271,7 +1271,7 @@ function renderSummary() {
     if (t && t.cats) { gCatFinish(t, (R.rc || {})[id]); return `Grammatik „${esc(t.t)}“: Fehlerquellen aktualisiert, Lernstand im Grammatik-Kasten.`; }
     return gMove(id, err <= G_MAX_ERR); }).filter(Boolean);
   const n = R.total, g = R.good, lv = levelOf(S.xp);
-  const earned = R.total >= 5 && !R.packed; if (earned) { R.packed = true; S.packQ.push(makePack(R)); }
+  let earned = R.total >= 5 && !R.packed; if (earned) { R.packed = true; earned = earnPack(R); }
   if (R.total >= 5 && g === n) dayLog().perfect = 1;
   if (R.unit && R.unit.startsWith(TAG)) dayLog().tag = 1;
   const doneQ = checkQuests();
@@ -1612,8 +1612,8 @@ function todaysQuests() {
 function checkQuests() {
   if (!cardsL().length) return [];
   const d = dayLog(), qs = todaysQuests(), fresh = [];
-  qs.forEach(([id, name, prog]) => { const [a, b] = prog(d); if (a >= b && !d.qdone.includes(id)) { d.qdone.push(id); fresh.push(name); S.packQ.push(makePack({ up: 4, sat: 0 })); } });
-  if (fresh.length && d.qdone.length === qs.length && !d.gold) { d.gold = 1; S.packQ.push(makePack({ up: 10, sat: 3 }, true)); fresh.push("Alle drei! Goldenes Päckchen"); }
+  qs.forEach(([id, name, prog]) => { const [a, b] = prog(d); if (a >= b && !d.qdone.includes(id)) { d.qdone.push(id); fresh.push(name); earnPack({ up: 4, sat: 0 }); } });
+  if (fresh.length && d.qdone.length === qs.length && !d.gold) { d.gold = 1; earnPack({ up: 10, sat: 3 }, true); fresh.push("Alle drei! Goldenes Päckchen"); }
   if (fresh.length) save();
   return fresh;
 }
@@ -1662,30 +1662,132 @@ const ALBUM = [
     ["tennis", "tennis ball", "Tennisball", "🎾", 0], ["bike", "bike", "Fahrrad", "🚲", 0], ["tent", "tent", "Zelt", "⛺", 0],
     ["guard", "Queen's Guard", "königlicher Wachsoldat", "💂", 1], ["castle", "castle", "Burg, Schloss", "🏰", 1], ["dragon", "dragon", "Drache (Wappentier von Wales)", "🐉", 1],
     ["nessie", "Loch Ness Monster", "Ungeheuer von Loch Ness", "🦕", 2]] }
+  ,
+  // Jahreszeiten-Seite: nur im Winter in den Päckchen, kommt jedes Jahr wieder
+  { name: "Winter in London", key: "winter", kind: "season", months: [11, 0, 1], bg: "#5AA9E6,#1D4E89", st: [
+    ["w_snowman", "snowman", "Schneemann", "⛄", 0], ["w_robin", "robin", "Rotkehlchen", "🐦", 0], ["w_cracker", "Christmas cracker", "Knallbonbon", "🎉", 0],
+    ["w_mince", "mince pie", "weihnachtliches Törtchen", "🥧", 0], ["w_scarf", "hat and scarf", "Mütze und Schal", "🧣", 0], ["w_cocoa", "hot chocolate", "heiße Schokolade", "☕", 0],
+    ["w_skates", "ice skates", "Schlittschuhe", "⛸️", 1], ["w_tree", "Christmas tree", "Weihnachtsbaum", "🎄", 1], ["w_stocking", "Christmas stocking", "Weihnachtsstrumpf", "🧦", 1],
+    ["w_santa", "Father Christmas", "der Weihnachtsmann", "🎅", 2]] },
+  // Französisch: öffnet sich, sobald in einer Französisch-Unit 10 Wörter sitzen
+  { name: "Paris", key: "paris", kind: "fr", say: "fr-FR", bg: "#3A6FD8,#C8102E", st: [
+    ["p_baguette", "la baguette", "das Baguette", "🥖", 0], ["p_croissant", "le croissant", "das Croissant", "🥐", 0], ["p_fromage", "le fromage", "der Käse", "🧀", 0],
+    ["p_crepe", "la crêpe", "der Pfannkuchen", "🥞", 0], ["p_cafe", "le café", "der Kaffee, das Café", "☕", 0], ["p_metro", "le métro", "die U-Bahn", "🚇", 0],
+    ["p_eiffel", "la tour Eiffel", "der Eiffelturm", "🗼", 1], ["p_sacre", "le Sacré-Cœur", "die Kirche Sacré-Cœur", "⛪", 1], ["p_arc", "l'Arc de Triomphe", "der Triumphbogen", "🏛️", 1],
+    ["p_joconde", "la Joconde", "die Mona Lisa", "🖼️", 2]] },
+  // Unit-Seiten: eine neue Seite für jede Unit, in der 10 Wörter sitzen (höchstens alle 2 Tage eine)
+  { name: "At Home", key: "home", kind: "unit", bg: "#E07A5F,#9C3D2B", st: [
+    ["h_sofa", "sofa", "Sofa", "🛋️", 0], ["h_bed", "bed", "Bett", "🛏️", 0], ["h_key", "key", "Schlüssel", "🔑", 0],
+    ["h_lamp", "lamp", "Lampe", "💡", 0], ["h_mirror", "mirror", "Spiegel", "🪞", 0], ["h_plant", "plant", "Pflanze", "🪴", 0],
+    ["h_door", "front door", "Haustür", "🚪", 1], ["h_cat", "cat", "Katze", "🐈", 1], ["h_garden", "garden", "Garten", "🌷", 1],
+    ["h_dream", "dream house", "Traumhaus", "🏡", 2]] },
+  { name: "Hobbies", key: "hobbies", kind: "unit", bg: "#F15BB5,#9B1D6B", st: [
+    ["b_brush", "paintbrush", "Pinsel", "🖌️", 0], ["b_books", "books", "Bücher", "📚", 0], ["b_camera", "camera", "Kamera", "📷", 0],
+    ["b_game", "video game", "Videospiel", "🎮", 0], ["b_puzzle", "puzzle", "Puzzle", "🧩", 0], ["b_yoyo", "yo-yo", "Jo-Jo", "🪀", 0],
+    ["b_magic", "magic trick", "Zaubertrick", "🎩", 1], ["b_chess", "chess", "Schach", "♟️", 1], ["b_skates", "roller skates", "Rollschuhe", "🛼", 1],
+    ["b_star", "talent show star", "Star der Talentshow", "🌟", 2]] },
+  { name: "Seaside", key: "seaside", kind: "unit", bg: "#00B4D8,#0A6E8A", st: [
+    ["s_shell", "shell", "Muschel", "🐚", 0], ["s_crab", "crab", "Krebs", "🦀", 0], ["s_icecream", "ice cream", "Eis", "🍦", 0],
+    ["s_flip", "flip-flops", "Flipflops", "🩴", 0], ["s_bucket", "bucket and spade", "Eimer und Schaufel", "🪣", 0], ["s_hat", "sun hat", "Sonnenhut", "👒", 0],
+    ["s_dolphin", "dolphin", "Delfin", "🐬", 1], ["s_boat", "sailing boat", "Segelboot", "⛵", 1], ["s_seal", "seal", "Robbe", "🦭", 1],
+    ["s_treasure", "pirate treasure", "Piratenschatz", "💎", 2]] },
+  { name: "Weather", key: "weather", kind: "unit", bg: "#8E9AAF,#46536B", st: [
+    ["e_sun", "sun", "Sonne", "☀️", 0], ["e_cloud", "cloud", "Wolke", "☁️", 0], ["e_rain", "rain", "Regen", "🌧️", 0],
+    ["e_wind", "wind", "Wind", "🌬️", 0], ["e_snow", "snowflake", "Schneeflocke", "❄️", 0], ["e_fog", "fog", "Nebel", "🌫️", 0],
+    ["e_rainbow", "rainbow", "Regenbogen", "🌈", 1], ["e_storm", "thunderstorm", "Gewitter", "⛈️", 1], ["e_tornado", "tornado", "Wirbelsturm", "🌪️", 1],
+    ["e_lights", "northern lights", "Polarlicht", "🌌", 2]] },
+  { name: "Sports Day", key: "sports", kind: "unit", bg: "#80B918,#3F6212", st: [
+    ["o_medal", "medal", "Medaille", "🥇", 0], ["o_trainers", "trainers", "Turnschuhe", "👟", 0], ["o_badminton", "badminton", "Federball", "🏸", 0],
+    ["o_basket", "basketball", "Basketball", "🏀", 0], ["o_swim", "swimming", "Schwimmen", "🏊", 0], ["o_watch", "stopwatch", "Stoppuhr", "⏱️", 0],
+    ["o_rugby", "rugby ball", "Rugbyball", "🏉", 1], ["o_horse", "horse riding", "Reiten", "🏇", 1], ["o_row", "rowing", "Rudern", "🚣", 1],
+    ["o_torch", "Olympic torch", "olympische Fackel", "🔥", 2]] },
+  { name: "Mysteries", key: "mystery", kind: "unit", bg: "#5E548E,#231942", st: [
+    ["m_ghost", "ghost", "Geist", "👻", 0], ["m_torch", "torch", "Taschenlampe", "🔦", 0], ["m_glass", "magnifying glass", "Lupe", "🔍", 0],
+    ["m_steps", "footprints", "Fußspuren", "👣", 0], ["m_map", "map", "Landkarte", "🗺️", 0], ["m_letter", "secret letter", "geheimer Brief", "✉️", 0],
+    ["m_detective", "detective", "Detektivin", "🕵️", 1], ["m_blackcat", "black cat", "schwarze Katze", "🐈‍⬛", 1], ["m_bat", "bat", "Fledermaus", "🦇", 1],
+    ["m_crystal", "crystal ball", "Kristallkugel", "🔮", 2]] },
+  { name: "Music & Stage", key: "stage", kind: "unit", bg: "#FF9F1C,#B4540A", st: [
+    ["t_violin", "violin", "Geige", "🎻", 0], ["t_trumpet", "trumpet", "Trompete", "🎺", 0], ["t_piano", "piano", "Klavier", "🎹", 0],
+    ["t_phones", "headphones", "Kopfhörer", "🎧", 0], ["t_ticket", "ticket", "Eintrittskarte", "🎫", 0], ["t_notes", "music notes", "Noten", "🎶", 0],
+    ["t_masks", "theatre masks", "Theatermasken", "🎭", 1], ["t_ballet", "ballet shoes", "Ballettschuhe", "🩰", 1], ["t_sax", "saxophone", "Saxofon", "🎷", 1],
+    ["t_fireworks", "fireworks", "Feuerwerk", "🎆", 2]] },
+  { name: "Space", key: "space", kind: "unit", bg: "#3A0CA3,#10002B", st: [
+    ["x_rocket", "rocket", "Rakete", "🚀", 0], ["x_planet", "planet", "Planet", "🪐", 0], ["x_moon", "moon", "Mond", "🌙", 0],
+    ["x_star", "star", "Stern", "⭐", 0], ["x_scope", "telescope", "Fernrohr", "🔭", 0], ["x_sat", "satellite", "Satellit", "🛰️", 0],
+    ["x_astro", "astronaut", "Astronautin", "🧑‍🚀", 1], ["x_alien", "alien", "Außerirdischer", "👽", 1], ["x_ufo", "UFO", "Ufo", "🛸", 1],
+    ["x_comet", "comet", "Komet", "☄️", 2]] }
 ];
+ALBUM.forEach((pg, i) => { pg.kind = pg.kind || "base"; pg.key = pg.key || "base" + i; });
 const STICKERS = ALBUM.flatMap((pg, pi) => pg.st.map(([id, en, de, e, r], k) => ({ id, en, de, e, r, pg: pi, no: pi * 10 + k + 1 })));
+const STK = Object.fromEntries(STICKERS.map(x => [x.id, x]));
 const RAR = ["Normal", "Selten", "Legendär"];
-const MARKS_FOR_PICK = 5;
+const MARKS_FOR_PICK = 5, GLITTER_AT = 3, GOLD_AT = 6, PACKS_PER_DAY = 6, PAGE_GAP_DAYS = 2;
+const TIER = ["", "Glitzer", "Gold"];
+function stTier(id) { const n = S.stickers[id] || 0; return n >= GOLD_AT ? 2 : n >= GLITTER_AT ? 1 : 0; }
+// Welche Seiten gerade offen sind: Grundseiten immer, Winter nur in seinen Monaten, Unit- und Paris-Seiten nach dem Freischalten
+function pageOpen(pi) {
+  const pg = ALBUM[pi];
+  if (pg.kind === "base") return true;
+  if (pg.kind === "season") return pg.months.includes(new Date().getMonth());
+  return (S.albumOpen || []).includes(pg.key);
+}
+function pageSeen(pi) { const pg = ALBUM[pi]; return pageOpen(pi) || pg.st.some(x => S.stickers[x[0]]); }
+function pageFull(pi) { return ALBUM[pi].st.every(x => S.stickers[x[0]]); }
+function stickersOpen() { return STICKERS.filter(x => pageOpen(x.pg)); }
+// Eine neue Unit-Seite pro Unit mit 10 sitzenden Wörtern, höchstens alle 2 Tage. Paris, sobald eine Französisch-Unit so weit ist.
+function albumUnlock() {
+  S.albumOpen = S.albumOpen || [];
+  const isFr = u => { const l = S.langs.find(x => x.id === u.key.split("|")[0]); return !!l && /^fr/i.test(l.code || ""); };
+  const ready = weltUnits().filter(u => u.sit >= 10), fresh = [];
+  if (ready.some(isFr) && !S.albumOpen.includes("paris")) { S.albumOpen.push("paris"); fresh.push("Paris"); }
+  const unitPages = ALBUM.filter(pg => pg.kind === "unit"), opened = unitPages.filter(pg => S.albumOpen.includes(pg.key)).length;
+  const next = unitPages.find(pg => !S.albumOpen.includes(pg.key)), gapOk = !S.albumLast || (today() - S.albumLast) / 864e5 >= PAGE_GAP_DAYS;
+  if (next && gapOk && ready.filter(u => !isFr(u)).length > opened) { S.albumOpen.push(next.key); S.albumLast = today(); fresh.push(next.name); }
+  // Ganz volle Seiten von früher zählen als schon gefeiert
+  if (!S.pageDone) { S.pageDone = {}; ALBUM.forEach((pg, i) => { if (pageFull(i)) S.pageDone[pg.key] = 1; }); }
+  if (fresh.length) { S.albumNew = fresh[fresh.length - 1]; save(); }
+  return fresh;
+}
+function earnPack(run, gold) {
+  const d = dayLog();
+  if (!gold && (d.pk || 0) >= PACKS_PER_DAY) return false;
+  d.pk = (d.pk || 0) + 1; S.packQ.push(makePack(run, gold)); return true;
+}
 // Wer mehr Wörter in dieser Runde nach hinten gebracht hat, bekommt eher seltene Sticker.
 // Legendäre gibt es nur, wenn ein Wort jetzt sitzt (ab Fach 3) oder das Tagesziel geschafft ist.
+// Spätestens jedes dritte Päckchen hat einen neuen Sticker, solange auf offenen Seiten etwas fehlt.
 function makePack(run, gold) {
   const up = run ? run.up : 0, sat = run ? run.sat : 0, firstToday = S.packDay !== dayKey();
   const pLeg = sat || (run && dayLog().goalHit) ? Math.min(.3, .06 + .05 * sat) : 0, pRare = Math.min(.55, .2 + .04 * up);
-  const out = [];
+  const open = stickersOpen(), out = [];
   for (let i = 0; i < 3; i++) {
     let r = Math.random() < pLeg ? 2 : Math.random() < pRare ? 1 : 0;
     if (i === 2 && (firstToday || gold) && r === 0) r = 1;   // erstes Päckchen des Tages und goldene: mindestens ein seltener
-    const pool = STICKERS.filter(x => x.r === r), missing = pool.filter(x => !S.stickers[x.id] && !out.includes(x.id));
-    const pickFrom = missing.length && Math.random() < .7 ? missing : pool;
+    const pool = open.filter(x => x.r === r), missing = pool.filter(x => !S.stickers[x.id] && !out.includes(x.id));
+    const pickFrom = missing.length && Math.random() < .45 ? missing : pool;
     out.push(pick(pickFrom).id);
+  }
+  const gone = new Set([...Object.keys(S.stickers).filter(k => S.stickers[k]), ...S.packQ.flat()]);
+  if (out.some(id => !gone.has(id))) S.dry = 0;
+  else if ((S.dry = (S.dry || 0) + 1) >= 3) {
+    const miss = open.filter(x => !gone.has(x.id)).sort((a, b) => a.r - b.r);
+    if (miss.length) { out[2] = miss[0].id; S.dry = 0; }
   }
   return out;
 }
 function albumCount() { return STICKERS.filter(x => S.stickers[x.id]).length; }
+function albumOpenCount() { const o = stickersOpen(); return [o.filter(x => S.stickers[x.id]).length, o.length]; }
 function stickerHtml(x, opts = {}) {
-  const have = opts.show || S.stickers[x.id], pg = ALBUM[x.pg];
-  return `<span class="stk r${x.r}${have ? "" : " missing"}${opts.cls ? " " + opts.cls : ""}" style="--pg:linear-gradient(135deg,${pg.bg})" aria-label="${have ? esc(x.en) : "Sticker " + x.no + " fehlt noch"}">
-    <span class="em" aria-hidden="true">${x.e}</span>${have ? "" : `<b class="no">${x.no}</b>`}${x.r && have ? `<i class="rar" aria-hidden="true">${x.r === 2 ? "★★" : "★"}</i>` : ""}</span>`;
+  const have = opts.show || S.stickers[x.id], pg = ALBUM[x.pg], t = opts.tier != null ? opts.tier : have ? stTier(x.id) : 0;
+  const pic = pg.img ? `<img class="em" src="stickers/${x.id}.webp" alt="" loading="lazy" draggable="false">` : `<span class="em" aria-hidden="true">${x.e}</span>`;
+  return `<span class="stk r${x.r}${t ? " t" + t : ""}${pg.img ? " pic" : ""}${have ? "" : " missing"}${opts.cls ? " " + opts.cls : ""}" style="--pg:linear-gradient(135deg,${pg.bg})${pg.img ? `;--mk:url(stickers/${x.id}.webp)` : ""}" aria-label="${have ? esc(x.en) + (t ? " (" + TIER[t] + ")" : "") : "Sticker " + x.no + " fehlt noch"}">
+    ${pic}${t ? `<i class="glit" aria-hidden="true"></i>` : ""}${have ? "" : `<b class="no">${x.no}</b>`}${x.r && have ? `<i class="rar" aria-hidden="true">${x.r === 2 ? "★★" : "★"}</i>` : ""}</span>`;
+}
+// Neu volle Seiten feiern: einmal Konfetti und ein goldenes Päckchen
+function pagesCompleted() {
+  S.pageDone = S.pageDone || {}; const out = [];
+  ALBUM.forEach((pg, i) => { if (!S.pageDone[pg.key] && pageFull(i)) { S.pageDone[pg.key] = 1; out.push(pg.name); earnPack({ up: 10, sat: 3 }, true); } });
+  return out;
 }
 // ---------- Camden-Welt: jedes Wort ab Fach 3 baut ein echtes Haus in Camden Town (3D, lädt erst beim Öffnen) ----------
 const SKYLINE = `<svg viewBox="0 0 120 56"><rect x="4" y="22" width="20" height="34" rx="2" fill="#E8B796"/><rect x="26" y="10" width="18" height="46" rx="2" fill="#FF6B6B"/><rect x="46" y="26" width="16" height="30" rx="2" fill="#FFD166"/><rect x="64" y="4" width="22" height="52" rx="2" fill="#4CC9F0"/><rect x="88" y="18" width="14" height="38" rx="2" fill="#06D6A0"/><rect x="104" y="28" width="14" height="28" rx="2" fill="#C77DFF"/><g fill="#fff" opacity=".75"><rect x="8" y="28" width="4" height="5"/><rect x="16" y="28" width="4" height="5"/><rect x="30" y="16" width="4" height="5"/><rect x="37" y="16" width="4" height="5"/><rect x="30" y="26" width="4" height="5"/><rect x="68" y="10" width="5" height="6"/><rect x="77" y="10" width="5" height="6"/><rect x="68" y="22" width="5" height="6"/><rect x="77" y="22" width="5" height="6"/><rect x="50" y="32" width="4" height="5"/><rect x="92" y="24" width="4" height="5"/></g></svg>`;
@@ -1695,6 +1797,7 @@ function weltNew() {
 }
 // ---------- Spielen und sammeln: ein kompakter Bereich auf der Startseite ----------
 function playSection() {
+  albumUnlock();
   const has = cardsL().length;
   const n = (S.welt.built || []).length, fresh = weltNew(), dn = weltDistrictNew(), tr = treasureReady(), nd = 1 + (S.welt.dist || []).length;
   const ws = weekStart(dayKey()), tally = duelTally(duelsWeek(ws)), recs = Object.keys(S.records || {}).filter(k => k.startsWith(S.cur + "|")).length;
@@ -1705,7 +1808,7 @@ function playSection() {
     ${questCard()}
     <div class="tiles">
       ${tile("tWelt", SKYLINE, "Camden-Welt", `${n} ${n === 1 ? "Haus" : "Häuser"} · Viertel ${nd}/7`, dn ? "Neues Viertel!" : fresh ? `+${fresh} ${fresh === 1 ? "Haus" : "Häuser"}` : tr ? "🎁 Schatz" : "")}
-      ${tile("tAlbum", "📒", "Sticker-Album", `${albumCount()} von ${STICKERS.length}`, "")}
+      ${tile("tAlbum", "📒", "Sticker-Album", albumOpenCount().join(" von "), S.albumNew ? "Neue Seite!" : "")}
       ${duel ? tile("tSprint", "⏱️", "Auf Zeit üben", recs ? `${recs} ${recs === 1 ? "Rekord" : "Rekorde"}` : "Jag deinen Rekord", "") : ""}
       ${duel ? tile("tDuel", "⚔️", "Duell", tally.length ? tally.slice(0, 2).map(([nm, w]) => `${esc(nm)} ${w}`).join(" : ") : "Zu zweit an einem Handy", "") : ""}
       ${tile("tBadges", "🏅", "Abzeichen", `${earned} von ${BADGES.length}`, "")}
@@ -1724,7 +1827,7 @@ function renderWelt() {
   document.body.classList.add("weltopen");
   import("./welt/welt.js").then(m => m.open(document.body, {
     cards: () => S.cards, state: S.welt, save, units: weltUnits,
-    treasure: { ready: treasureReady(), day: dayKey(), claim: () => { dayLog().treasure = 1; S.packQ.push(makePack({ up: 6, sat: 1 })); save(); } },
+    treasure: { ready: treasureReady(), day: dayKey(), claim: () => { dayLog().treasure = 1; earnPack({ up: 6, sat: 1 }, true); save(); } },
     say: canSpeak ? t => say(t, "en-GB") : null,
     sound: k => sound(k), confetti,
     onClose: () => { document.body.classList.remove("weltopen"); renderHome(); }
@@ -1733,72 +1836,94 @@ function renderWelt() {
 
 function openPack() {
   const ids = S.packQ[0]; if (!ids) return renderHome();
+  const pg0 = ALBUM[STK[ids[0]].pg];
   app.replaceChildren(h(`<div class="packstage">
     <p class="eyebrow">Sticker-Päckchen</p>
-    <button class="pack big" id="pk" type="button" aria-label="Päckchen aufreißen"><span class="top"></span><span class="body"><b>LONDON</b><small>3 Sticker</small></span></button>
+    <button class="pack big" id="pk" type="button" aria-label="Päckchen aufreißen"><span class="top"></span><span class="body"><b>${esc(pg0.name.toUpperCase())}</b><small>3 Sticker</small></span></button>
     <p class="muted small" id="pkHint">Tipp aufs Päckchen, um es aufzureißen.</p>
     <div class="pcards" id="pcards" hidden></div>
     <div class="row" id="pkDone" hidden style="justify-content:center"><button class="btn" id="toAlbum">Ins Album kleben</button><button class="btn ghost" id="pkHome">Fertig</button></div>
   </div>`));
   sound("tap");
-  const pk = $("#pk"); let open = false;
+  const pk = $("#pk"); let open = false, full = [];
   pk.onclick = () => {
     if (open) return; open = true; pk.classList.add("tear"); sound("flip");
     // Beim Aufreißen gehören die Sticker schon ihr, auch wenn sie nicht alle umdreht
     const seen = new Set(Object.keys(S.stickers).filter(k => S.stickers[k]));
     const isNew = ids.map(id => { const n = !seen.has(id); seen.add(id); return n; });
-    ids.forEach((id, i) => { S.stickers[id] = (S.stickers[id] || 0) + 1; if (!isNew[i]) S.marks++; });
-    S.packQ.shift(); S.packDay = dayKey(); save();
+    const before = [], up = [];
+    ids.forEach((id, i) => { before.push(stTier(id)); S.stickers[id] = (S.stickers[id] || 0) + 1; if (!isNew[i]) S.marks++; up.push(stTier(id) > before[i] ? stTier(id) : 0); });
+    S.packQ.shift(); S.packDay = dayKey(); full = pagesCompleted(); save();
     setTimeout(() => {
       pk.hidden = true; $("#pkHint").textContent = "Dreh die Sticker um!";
       const box = $("#pcards"); box.hidden = false;
-      box.replaceChildren(h(ids.map((id, i) => { const x = STICKERS.find(s => s.id === id);
+      box.replaceChildren(h(ids.map((id, i) => { const x = STK[id];
         return `<button class="pcard" type="button" data-i="${i}" style="animation-delay:${i * .12}s"><span class="back" aria-hidden="true">?</span>
-          <span class="front">${stickerHtml(x, { show: true })}<b>${esc(x.en)}</b><span class="small">${esc(x.de)}</span><span class="rtag r${x.r}">${RAR[x.r]}</span><span class="newtag2" hidden>Neu!</span><span class="duptag" hidden>Doppelt</span></span></button>`; }).join("")));
+          <span class="front">${stickerHtml(x, { show: true, tier: up[i] ? before[i] : null })}<b>${esc(x.en)}</b><span class="small">${esc(x.de)}</span><span class="rtag r${x.r}">${RAR[x.r]}</span><span class="newtag2" hidden>Neu!</span><span class="duptag" hidden>${up[i] ? "Wird zu " + TIER[up[i]] + "!" : "Doppelt"}</span></span></button>`; }).join("")));
       let turned = 0;
       $$(".pcard", box).forEach(b => b.onclick = () => {
         if (b.classList.contains("on")) return; b.classList.add("on");
-        const x = STICKERS.find(s => s.id === ids[+b.dataset.i]);
-        $(isNew[+b.dataset.i] ? ".newtag2" : ".duptag", b).hidden = false;
-        if (x.r === 2) { confetti(); sound("up"); } else sound(x.r ? "up" : "good");
+        const i = +b.dataset.i, x = STK[ids[i]];
+        $(isNew[i] ? ".newtag2" : ".duptag", b).hidden = false;
+        if (up[i]) setTimeout(() => { const s = $(".stk", b); s.classList.remove("t1"); s.classList.add("t" + up[i], "upgrade"); if (!$(".glit", s)) s.insertAdjacentHTML("beforeend", `<i class="glit" aria-hidden="true"></i>`); confetti(); sound("up"); }, 550);
+        else if (x.r === 2) { confetti(); sound("up"); } else sound(x.r ? "up" : "good");
         if (++turned === ids.length) {
-          $("#pkHint").textContent = S.marks >= MARKS_FOR_PICK ? `Du hast ${S.marks} Tauschmarken: Im Album darfst du dir einen fehlenden Sticker aussuchen!` : `Doppelte werden zu Tauschmarken (${S.marks} von ${MARKS_FOR_PICK}). Für ${MARKS_FOR_PICK} darfst du dir einen fehlenden Sticker aussuchen.`;
+          const missOpen = stickersOpen().some(s => !S.stickers[s.id]);
+          $("#pkHint").textContent = full.length ? `Die Seite „${full[0]}“ ist voll! Dafür gibt es ein goldenes Päckchen.`
+            : S.marks >= MARKS_FOR_PICK ? `Du hast ${S.marks} Tauschmarken: Im Album darfst du dir ${missOpen ? "einen fehlenden Sticker aussuchen" : "einen Sticker verdoppeln"}!`
+            : `Doppelte werden zu Tauschmarken (${S.marks} von ${MARKS_FOR_PICK}). Aus ${GLITTER_AT} gleichen wird ein Glitzer-Sticker, aus ${GOLD_AT} ein goldener.`;
+          if (full.length) setTimeout(confetti, 300);
           $("#pkDone").hidden = false;
           if (S.packQ.length) $("#pkHome").textContent = "Nächstes Päckchen";
         }
       });
     }, 650);
   };
-  $("#toAlbum").onclick = () => renderAlbum(ids, STICKERS.find(x => x.id === ids[0]).pg);
+  $("#toAlbum").onclick = () => renderAlbum(ids, STK[ids[0]].pg);
   $("#pkHome").onclick = () => S.packQ.length ? openPack() : renderHome();
   window.scrollTo(0, 0);
 }
-function renderAlbum(fresh = [], page = 0) {
-  const n = albumCount(), canPick = S.marks >= MARKS_FOR_PICK;
+function renderAlbum(fresh = [], page) {
+  albumUnlock();
+  const vis = ALBUM.map((_, i) => i).filter(pageSeen);
+  if (page == null) { const ni = ALBUM.findIndex(p => p.name === S.albumNew); page = ni >= 0 ? ni : 0; }
+  if (S.albumNew) { S.albumNew = ""; save(); }
+  const [have, total] = albumOpenCount(), missOpen = have < total, canPick = S.marks >= MARKS_FOR_PICK, pg = ALBUM[page], open = pageOpen(page), full = pageFull(page);
+  const gl = STICKERS.filter(x => stTier(x.id) === 1).length, gd = STICKERS.filter(x => stTier(x.id) === 2).length;
+  const locked = ALBUM.filter(p => p.kind === "unit" && !(S.albumOpen || []).includes(p.key)).length;
+  const hint = canPick ? (missOpen ? `<b>Du darfst dir einen fehlenden Sticker aussuchen!</b> Tipp auf ein leeres Feld.` : `<b>Du darfst einen Sticker verdoppeln!</b> Tipp auf einen Sticker.`)
+    : `Nach jeder Runde gibt es ein Päckchen. Aus ${GLITTER_AT} gleichen Stickern wird ein Glitzer-Sticker, aus ${GOLD_AT} ein goldener.${locked ? ` Noch ${locked} Seiten warten: Jede Unit, in der 10 Wörter sitzen, öffnet eine neue.` : ""}`;
   app.replaceChildren(h(`
     <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Sticker-Album</h2></div>
     <section class="hero">
-      <div class="spread"><b class="herotitle">${n} von ${STICKERS.length} Stickern</b><span class="muted small">${S.marks} Tauschmarken</span></div>
-      <div class="bar"><i style="width:${Math.round(n / STICKERS.length * 100)}%"></i></div>
-      <p class="muted small">${canPick ? `<b>Du darfst dir einen fehlenden Sticker aussuchen!</b> Tipp auf ein leeres Feld.` : `Nach jeder Runde gibt es ein Päckchen. Je mehr Wörter nach hinten wandern, desto eher sind seltene Sticker drin. Legendäre gibt es nur, wenn ein Wort richtig sitzt.`}</p>
+      <div class="spread"><b class="herotitle">${have} von ${total} Stickern</b><span class="muted small">${S.marks} Tauschmarken</span></div>
+      <div class="bar"><i style="width:${Math.round(have / Math.max(1, total) * 100)}%"></i></div>
+      ${gl || gd ? `<p class="small"><b>✨ ${gl} Glitzer</b> · <b>🥇 ${gd} Gold</b></p>` : ""}
+      <p class="muted small">${hint}</p>
     </section>
-    <div class="chips">${ALBUM.map((pg, i) => `<button class="chip" data-page="${i}" aria-pressed="${i === page}">${esc(pg.name)} <span class="muted small">${pg.st.filter(x => S.stickers[x[0]]).length}/10</span></button>`).join("")}</div>
-    <section class="albumpage" style="--pg:linear-gradient(135deg,${ALBUM[page].bg})">
-      <h3>${esc(ALBUM[page].name)}</h3>
-      <div class="albumgrid">${STICKERS.filter(x => x.pg === page).map(x => `<button class="slot" type="button" data-st="${x.id}">${stickerHtml(x, { cls: fresh.includes(x.id) ? "pop" : "" })}
+    <div class="chips">${vis.map(i => `<button class="chip" data-page="${i}" aria-pressed="${i === page}">${pageFull(i) ? "⭐ " : ""}${esc(ALBUM[i].name)} <span class="muted small">${ALBUM[i].st.filter(x => S.stickers[x[0]]).length}/10</span></button>`).join("")}${locked ? `<span class="chip muted">🔒 ${locked}</span>` : ""}</div>
+    <section class="albumpage${full ? " alive" : ""}" style="--pg:linear-gradient(135deg,${pg.bg})">
+      <h3>${esc(pg.name)}${full ? " ⭐" : ""}</h3>
+      ${!open ? `<p class="small" style="color:#fff">Diese Seite gibt es nur im Winter (Dezember bis Februar). Sie kommt jedes Jahr wieder.</p>` : ""}
+      <div class="albumgrid">${STICKERS.filter(x => x.pg === page).map((x, k) => `<button class="slot" type="button" data-st="${x.id}" style="--d:${(k % 5) * .15}s">${stickerHtml(x, { cls: fresh.includes(x.id) ? "pop" : "" })}
         <span class="small">${S.stickers[x.id] ? esc(x.en) : "?"}</span></button>`).join("")}</div>
     </section>
     <div id="stInfo"></div>`));
   $("#back").onclick = renderHome;
   $$("[data-page]").forEach(b => b.onclick = () => renderAlbum(fresh, +b.dataset.page));
   $$("[data-st]").forEach(b => b.onclick = () => {
-    const x = STICKERS.find(s => s.id === b.dataset.st);
+    const x = STK[b.dataset.st];
     if (!S.stickers[x.id]) {
+      if (!open) { toast("Diesen Sticker gibt es im Winter wieder."); return; }
       if (!canPick) { toast(`Sticker ${x.no} fehlt noch. Vielleicht im nächsten Päckchen!`); return; }
-      S.marks -= MARKS_FOR_PICK; S.stickers[x.id] = 1; save(); sound("up"); confetti(); renderAlbum([x.id], page); return;
+      S.marks -= MARKS_FOR_PICK; S.stickers[x.id] = 1; pagesCompleted(); save(); sound("up"); confetti(); renderAlbum([x.id], page); return;
     }
-    say(x.en);
-    $("#stInfo").replaceChildren(h(`<div class="panel stinfo">${stickerHtml(x, { cls: "lg" })}<div><b>${esc(x.en)}</b><p class="muted small">${esc(x.de)} · ${RAR[x.r]}${S.stickers[x.id] > 1 ? ` · ${S.stickers[x.id]}× gesammelt` : ""}</p></div></div>`));
+    say(x.en, pg.say || "en-GB");
+    const n = S.stickers[x.id], t = stTier(x.id), nextAt = t === 0 ? GLITTER_AT : t === 1 ? GOLD_AT : 0;
+    const dbl = canPick && !missOpen && t < 2;
+    $("#stInfo").replaceChildren(h(`<div class="panel stinfo">${stickerHtml(x, { cls: "lg" })}<div><b>${esc(x.en)}</b><p class="muted small">${esc(x.de)} · ${RAR[x.r]}${t ? " · " + TIER[t] : ""} · ${n}× gesammelt${nextAt ? ` · noch ${nextAt - n} bis ${TIER[t + 1]}` : ""}</p>
+      ${dbl ? `<button class="btn" id="dbl" type="button">Verdoppeln für ${MARKS_FOR_PICK} Tauschmarken</button>` : ""}</div></div>`));
+    if (dbl) $("#dbl").onclick = () => { const was = stTier(x.id); S.marks -= MARKS_FOR_PICK; S.stickers[x.id]++; save(); if (stTier(x.id) > was) { confetti(); sound("up"); toast(`${x.en} ist jetzt ${TIER[stTier(x.id)]}!`); } else sound("good"); renderAlbum([x.id], page); };
     $("#stInfo").scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
   window.scrollTo(0, 0);
@@ -3014,7 +3139,7 @@ function monsterHit(card, from, to, result, moved) {
   const m = monsters()[card.id];
   if (!m || m.s || !moved || to <= from) return;
   const slain = to >= 3;
-  if (slain) { m.s = dayKey(); S.packQ.push(makePack({ up: 6, sat: 2 }, true)); }
+  if (slain) { m.s = dayKey(); earnPack({ up: 6, sat: 2 }, true); }
   R.mon = R.mon.filter(x => x.id !== card.id); R.mon.push({ id: card.id, from, to, slain });
 }
 function monsterSvg(id) {
