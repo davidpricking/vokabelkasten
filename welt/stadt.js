@@ -363,7 +363,8 @@ async function openCity(cityUrl, root, api) {
   const outer = new THREE.Mesh(new THREE.RingGeometry(EXT * .98, 9000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: city.boden || "#D2C4AA" })); outer.position.y = -.3; outer.receiveShadow = true; scene.add(outer);
 
   // Bäume (OSM) und Laternen
-  const treePts = decode(data.trees, 0);
+  const funiPts = data.funi.flatMap(a => decode(a, 0)), nearFuni = (x, z) => funiPts.some((q, k) => k && Math.hypot(x - q[0], z - q[1]) < 60 && (() => { const p0 = funiPts[k - 1], dx = q[0] - p0[0], dz = q[1] - p0[1], l = dx * dx + dz * dz || 1, t = clamp(((x - p0[0]) * dx + (z - p0[1]) * dz) / l, 0, 1); return Math.hypot(x - p0[0] - t * dx, z - p0[1] - t * dz) < 7; })());
+  const treePts = decode(data.trees, 0).filter(([x, z]) => !nearFuni(x, z));    // keine Bäume auf den Gleisen
   const treeI = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), Math.max(1, treePts.length));
   const trunkI = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#6B5544" }), Math.max(1, treePts.length));
   treePts.forEach(([x, z], i) => { const s = 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.identity(), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
