@@ -60,6 +60,15 @@ function tagListForPrompt() {
 }
 // Wortangaben für den Auftrag (bisher nur Französisch); Bedeutung der Kürzel steht in wortangaben.js
 function waPrompt() {
+  if (/^en/.test(L().code || "")) return `
+Wortangaben: Hänge an jede Zeile ein letztes Feld mit @ an, darin kurze Kürzel mit Leerzeichen getrennt. Nur diese Kürzel:
+- Wortart, genau eine: n (Nomen) v (Verb) adj adv prep pron konj art (Begleiter wie some, any, much) zahl expr (Wendung, Satz) name (Eigenname)
+- Nomen: uncount (nicht zählbar, z. B. homework, information); plonly (nur Plural, z. B. scissors); pl=… nur bei unregelmäßigem Plural (pl=children); an oder a nur, wenn der Artikel nicht zum Anfangsbuchstaben passt (an hour, a uniform); genau eine Sachgruppe: person tier essen ort ding fach zeit hobby körper kleidung abstrakt
+- Verb: irr (unregelmäßig) mit past=… pp=… (past=went pp=gone); dbl (Endbuchstabe verdoppelt: stop → stopped); state (Zustandsverb wie like, know, want); modal (can, must …); sth oder sb, wenn das Buch sie nennt
+- Adjektiv: comp=er (taller) oder comp=more (more interesting) oder comp=none (nicht steigerbar, z. B. first) oder comp=better,best (unregelmäßig); adv=… nur wenn das Adverb nicht auf -ly endet (adv=well)
+- Leerzeichen in einem Wert schreibst du als _.
+Beispiele: house ; Haus ; ; #zuhause ; @n ort   |   to go ; gehen ; ; #allgemein ; @v irr past=went pp=gone   |   big ; groß ; ; #allgemein ; @adj comp=er
+Wenn du dir bei einer Angabe nicht sicher bist, lass sie weg.`;
   if (!/^fr/.test(L().code || "")) return "";
   return `
 Wortangaben: Hänge an jede Zeile ein letztes Feld mit @ an, darin kurze Kürzel mit Leerzeichen getrennt. Nur diese Kürzel:

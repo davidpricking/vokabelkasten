@@ -11,7 +11,11 @@
 //   Verb:      er ir re irr | être | refl | pp=… | Schreibung: ge ç è ll é-è
 //              Ergänzung: qc qn à-qn à-qc de-qn de-qc inf à-inf de-inf
 //   Adjektiv:  fem=… | pl=… | avant (steht vor dem Nomen) | inv (unveränderlich)
-// Stufe 1, Englisch (vorgesehen): count uncount pl=… an (a/an-Ausnahme) state comp=better,best adv=well irr past=… pp=…
+// Stufe 1, Englisch:
+//   Wortart wie oben (art mit "quant" für some/any/much/many, pron mit "poss" für mine/yours …, v mit "modal" für can/must …)
+//   Nomen:     Sachgruppe wie oben | uncount | plonly | pl=… (unregelmäßig) | an / a (Ausnahme zum Anfangsbuchstaben: an hour, a uniform) | eigen
+//   Verb:      irr (Formen aus IRREG in verbs.js, sonst past=… pp=…) | dbl (stop → stopped) | state (Zustandsverb) | modal | sth sb
+//   Adjektiv:  comp=er | comp=more | comp=none (nicht steigerbar) | comp=better,best (unregelmäßig) | comp-of=good (ist selbst Steigerungsform) | adv=well (Adverb-Ausnahme)
 // Stufe 2 (reserviert, noch ohne Funktion): fam= syn= anti= col= reg= abi= ipa= ety= ff= ex2= img=
 // Werte ohne Leerzeichen: Leerzeichen als _ schreiben, mehrere Werte mit Komma (pl=pommes_de_terre, syn=joli,beau).
 (function () {
@@ -54,7 +58,67 @@
       }
       if (info.pos === "adj") { info.inv = has("inv"); info.before = has("avant"); }
     }
+    if (lang(code) === "en") {
+      const w = word.replace(/^to\s+/i, "").toLowerCase(), head = w.split(/\s+/)[0] || "";
+      if (!info.pos) info.pos = /^to\s/i.test(word) ? "v" : "";
+      if (info.pos === "n") {
+        info.count = !has("uncount"); info.mass = !info.count; info.plonly = has("plonly"); info.proper = has("eigen");
+        info.plural = info.pl || (info.plonly ? w : info.mass ? "" : enPlural(w));
+        info.article = has("an") ? "an" : has("a") ? "a" : /^[aeiou]/.test(w) ? "an" : "a";
+      }
+      if (info.pos === "v") {
+        info.modal = has("modal"); info.state = has("state"); info.dbl = has("dbl");
+        const irr = typeof IRREG !== "undefined" && IRREG.find(r => r[0] === head);
+        info.irr = has("irr") || !!irr;
+        info.base = head;
+        info.pastForm = val.past ? val.past.split("/")[0] : irr ? irr[1].split("/")[0] : info.modal ? "" : enEd(head, info.dbl);
+        info.ppForm = val.pp ? val.pp.split("/")[0] : irr ? irr[2].split("/")[0] : info.modal ? "" : enEd(head, info.dbl);
+        info.ingForm = info.modal ? "" : enIng(head, info.dbl);
+        info.compl = toks.filter(t => /^(sth|sb|to-inf|ing)$/.test(t));
+      }
+      if (info.pos === "adj") {
+        const c = val.comp || "";
+        info.gradable = c !== "none" && !val["comp-of"];
+        info.compType = c.includes(",") ? "irr" : c || "";
+        const f = c.includes(",") ? c.split(",") : c === "er" ? enEr(w) : c === "more" ? ["more " + w, "most " + w] : [];
+        info.comparative = f[0] || ""; info.superlative = f[1] || "";
+        info.adverb = val.adv || (info.compType === "irr" || !info.gradable ? "" : enLy(w));
+      }
+    }
     return info;
+  }
+  // Englische Regelformen (nur Regeln; Ausnahmen kommen aus dem Feld oder aus IRREG in verbs.js)
+  const CONS = "bcdfghjklmnpqrstvwxz";
+  function enPlural(w) {
+    if (/[^aeiou]y$/.test(w)) return w.slice(0, -1) + "ies";
+    if (/(s|x|z|ch|sh)$/.test(w)) return w + "es";
+    return w + "s";
+  }
+  function enEd(v, dbl) {
+    if (dbl) return v + v.slice(-1) + "ed";
+    if (/e$/.test(v)) return v + "d";
+    if (/[^aeiou]y$/.test(v)) return v.slice(0, -1) + "ied";
+    return v + "ed";
+  }
+  function enIng(v, dbl) {
+    if (dbl) return v + v.slice(-1) + "ing";
+    if (/ie$/.test(v)) return v.slice(0, -2) + "ying";
+    if (/[^e]e$/.test(v) && v !== "be") return v.slice(0, -1) + "ing";
+    return v + "ing";
+  }
+  function enEr(a) {
+    let b = a;
+    if (/[^aeiou]y$/.test(a)) b = a.slice(0, -1) + "i";
+    else if (/e$/.test(a)) b = a.slice(0, -1);
+    else if (new RegExp("^[" + CONS + "]*[aeiou][" + CONS.replace(/[wxy]/g, "") + "]$").test(a)) b = a + a.slice(-1);
+    return [b + "er", b + "est"];
+  }
+  function enLy(a) {
+    if (/ly$/.test(a)) return "in a " + a + " way";
+    if (/[^aeiou]y$/.test(a)) return a.slice(0, -1) + "ily";
+    if (/[^aeiou]le$/.test(a)) return a.slice(0, -1) + "y";
+    if (/ic$/.test(a)) return a + "ally";
+    return a + "ly";
   }
   window.waClean = waClean;
   window.wortInfo = wortInfo;
