@@ -13,7 +13,14 @@ const DUE_SHOW = 30;                                   // höchstens so viele Wi
 const NEW_GATE = 20;                                   // neue Wörter nur, solange weniger Wiederholungen offen sind
 const DAY_BUDGET = 15 * 60;                            // nach 15 Minuten Übungszeit kommen heute keine neuen Wörter mehr
 const ROUND_SIZE = 10;
-const KEY = "vokabelkasten.v1";
+// Jede Sprache ist ein eigener Kasten mit eigenem Speicher (Wörter, Fortschritt, Album, Welt). Gemeinsam ist nur der Lern-Code.
+const KEY = "vokabelkasten.v1";            // alter gemeinsamer Stand aller Sprachen: wird nur noch gelesen und bleibt als Sicherung liegen
+const HUB_KEY = "vokabelkasten.sprachen";  // Liste der Sprachen auf diesem Gerät, für die Startkacheln
+const langKey = id => "vokabelkasten.sprache." + id;
+// Fortschritt und Motivation: Beim Aufteilen eines alten gemeinsamen Stands bleibt das bei Englisch, die anderen Sprachen fangen hier neu an.
+const PROGRESS_KEYS = ["xp", "badges", "stickers", "packQ", "marks", "packDay", "albumOpen", "albumNew", "albumLast", "pageDone", "dry", "welt", "log", "streak", "lastDay", "duels", "pauseNote"];
+// Einstellungen, die eine neu angelegte Sprache von einer vorhandenen übernimmt
+const SHARED_KEYS = ["name", "onboarded", "newPerDay", "aiHelp", "bot", "speechMode", "goal", "sound", "input", "duelOther"];
 
 const SAMPLE_UNIT = "Beispiel: Unit 1 – At school";
 const SAMPLE = [
@@ -106,12 +113,59 @@ function dropSample(s, l) {
   if (l.upto) delete l.upto[SAMPLE_UNIT];
   if (l.pos && l.pos.u === SAMPLE_UNIT) delete l.pos;
 }
-function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.cards)) return migrate(s); } catch (e) {}
+let S = null, LANG_ID = null, HUB = null;   // S = Stand der geöffneten Sprache, LANG_ID = ihr Speicherplatz
+function storeLoad(id) {
+  try { const s = JSON.parse(localStorage.getItem(langKey(id))); if (s && Array.isArray(s.cards)) return migrate(s); } catch (e) {}
   return null;
 }
-let S = load() || defaults();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function save() {
+  if (!S || !LANG_ID) return;
+  try { localStorage.setItem(langKey(LANG_ID), JSON.stringify(S)); } catch (e) {}
+  if (HUB && HUB.name !== S.name) { HUB.name = S.name; hubSave(); }
+}
+function hubSave() { try { localStorage.setItem(HUB_KEY, JSON.stringify(HUB)); } catch (e) {} }
+function hubApp(l) { return { id: l.id, name: l.name, code: l.code || "" }; }
+// Teilt einen gemeinsamen Stand (alter Speicher oder alte Sicherungsdatei) in einen Stand je Sprache.
+// Wörter, Fächer und Grammatik gehen genau zu ihrer Sprache, der Verben-Kasten zu Englisch.
+// Punkte, Level, Abzeichen, Serie, Tagesprotokoll, Album und Welt bleiben bei Englisch. Französisch bekommt die Paris-Sticker mit.
+function splitState(old) {
+  const s = migrate(JSON.parse(JSON.stringify(old)));
+  const real = s.langs.filter(l => l.kind !== "verbs"), verbs = s.langs.filter(l => l.kind === "verbs");
+  if (!real.length) return [];
+  const home = (real.find(l => /^en/.test(l.code || "")) || real.find(l => /^englisch/i.test(l.name)) || real[0]).id;
+  const fresh = defaults(), paris = new Set(((ALBUM.find(p => p.key === "paris") || {}).st || []).map(x => x[0]));
+  return real.map(l => {
+    const mine = [l, ...(l.id === home ? verbs : [])], ids = new Set(mine.map(x => x.id));
+    const t = JSON.parse(JSON.stringify(s));
+    const byId = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => ids.has(k)));
+    const byPre = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => ids.has(k.split("|")[0])));
+    t.langs = mine; t.cur = l.id; t.cards = s.cards.filter(c => ids.has(c.lang));
+    t.gram = byId(s.gram); t.miles = byId(s.miles); t.gcat = byId(s.gcat); t.records = byPre(s.records); t.sprintSel = byPre(s.sprintSel);
+    const cid = new Set(t.cards.map(c => c.id)); t.monsters = Object.fromEntries(Object.entries(s.monsters || {}).filter(([k]) => cid.has(k)));
+    if (l.id !== home) {
+      PROGRESS_KEYS.forEach(k => { if (k in fresh) t[k] = JSON.parse(JSON.stringify(fresh[k])); else delete t[k]; });
+      if (/^fr/i.test(l.code || "") || /^franz/i.test(l.name)) {
+        t.stickers = Object.fromEntries(Object.entries(s.stickers || {}).filter(([k]) => paris.has(k)));
+        if (s.pageDone && s.pageDone.paris) t.pageDone = { paris: 1 };
+      }
+    }
+    return { app: hubApp(l), s: t };
+  });
+}
+// Schreibt die aufgeteilten Stände und trägt die Sprachen in die Liste ein. Klappt das Schreiben nicht, bleibt alles wie vorher.
+function writeParts(parts) {
+  try { parts.forEach(p => localStorage.setItem(langKey(p.app.id), JSON.stringify(p.s))); }
+  catch (e) { return false; }
+  parts.forEach(p => { HUB.apps = HUB.apps.filter(a => a.id !== p.app.id); HUB.apps.push(p.app); if (!HUB.name && p.s.name) HUB.name = p.s.name; });
+  hubSave(); return true;
+}
+function initHub() {
+  try { const h = JSON.parse(localStorage.getItem(HUB_KEY)); if (h && Array.isArray(h.apps)) { HUB = h; return true; } } catch (e) {}
+  HUB = { apps: [], name: "" };
+  let old = null; try { old = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (old && Array.isArray(old.cards) && !writeParts(splitState(old))) return false;
+  hubSave(); return true;
+}
 function L() { return S.langs.find(l => l.id === S.cur) || S.langs[0]; }
 // Alle Karten der Sprache, auch aus ausgeschalteten Units (L().off). Die Fächer bleiben dabei gespeichert.
 function cardsAll() { return S.cards.filter(c => c.lang === S.cur); }
@@ -122,8 +176,7 @@ function cardsL() { const l = L(), off = l.off || [], fat = l.fat || []; return 
 function lname0() { return L().kind === "verbs" ? "Englisch" : L().name; }   // Anzeigename der Sprache beim Abfragen
 function isEn() { return /^en/.test(L().code); }
 function canHear() { return canSpeak && !!L().code; }
-function addLang(name, code, withSample) {
-  const id = uid();
+function addLang(name, code, withSample, id = uid()) {
   S.langs.push({ id, name, code: code || "", dir: "de-en", newDay: 0, newCount: 0 });
   S.cur = id;
   if (withSample && name === "Englisch" && !S.cards.some(c => c.unit === SAMPLE_UNIT))
@@ -429,7 +482,7 @@ const ICON = {
 // ---------- Erster Start: Name und Sprache ----------
 function renderHome() {
   if (!S.onboarded) return renderWelcome();
-  if (!S.langs.length) return renderAddLang(true);
+  if (!S.langs.length) return goStart();
   if (L().kind === "verbs") { const id = verbHome(); if (id) { S.cur = id; save(); return renderVerbMenu(); } }   // nach einer Verben-Runde zurück ins Verben-Menü
   renderHomeView();
 }
@@ -452,11 +505,50 @@ function renderWelcome() {
   $("#skip").onclick = () => go("");
   setTimeout(() => $("#nameIn").focus(), 50);
 }
-function renderAddLang(first) {
-  const taken = new Set(S.langs.map(l => l.name.toLowerCase()));
+// ---------- Startkacheln: erst die Sprache wählen, dann ist jede Sprache ein eigener Kasten ----------
+function appInfo(a) {
+  try { const s = JSON.parse(localStorage.getItem(langKey(a.id))); return s && Array.isArray(s.cards) ? s.cards.filter(c => c.lang === a.id).length : 0; } catch (e) { return 0; }
+}
+function renderStart() {
+  S = null; LANG_ID = null;
+  const have = HUB.apps, names = new Set(have.map(a => a.name.toLowerCase()));
+  const tiles = [...have.map(a => ({ ...a, n: appInfo(a) })), ...LANG_PRESETS.slice(0, 2).filter(x => !names.has(x.name.toLowerCase())).map(x => ({ name: x.name, code: x.code, fresh: true }))];
   app.replaceChildren(h(`
-    ${first ? "" : `<div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Sprache hinzufügen</h2></div>`}
-    ${first ? `<div class="welcome" style="padding-top:8px"><p class="eyebrow">${S.name ? `Hallo, ${esc(S.name)}!` : "Hallo!"}</p><h1>Welche Sprache lernst du?</h1></div>` : ""}
+    <div class="start">
+      <div class="welcome" style="padding-top:8px"><p class="eyebrow">${HUB.name ? `Hallo, ${esc(HUB.name)}!` : "Vokabelkasten"}</p><h1>Was lernst du jetzt?</h1></div>
+      <div class="starttiles">${tiles.map((t, i) => `<button class="starttile" data-t="${i}"><span class="flag">${flagOf(t)}</span><b>${esc(t.name)}</b>
+        <span class="muted small">${t.fresh ? "Neu anfangen" : `${t.n} ${t.n === 1 ? "Wort" : "Wörter"}`}</span></button>`).join("")}</div>
+      <button class="link" id="addLang" style="align-self:center">Andere Sprache …</button>
+    </div>`));
+  $$("[data-t]").forEach(b => b.onclick = () => { const t = tiles[+b.dataset.t]; t.fresh ? createApp(t.name, t.code) : openApp(t.id); });
+  $("#addLang").onclick = renderAddLang;
+  window.scrollTo(0, 0);
+}
+function openApp(id) {
+  const s = storeLoad(id);
+  if (!s) { toast("Diese Sprache ließ sich nicht öffnen."); return renderStart(); }
+  S = s; LANG_ID = id;
+  if (!S.langs.some(l => l.id === S.cur)) S.cur = id;
+  history.replaceState(null, "", location.pathname + location.search + "#l=" + encodeURIComponent(id));
+  renderHome();
+}
+// Neue Sprache: eigener leerer Kasten, Name und Einstellungen kommen von einer vorhandenen Sprache
+function createApp(name, code) {
+  const ex = HUB.apps.find(a => a.name.toLowerCase() === name.toLowerCase());
+  if (ex) return openApp(ex.id);
+  const base = HUB.apps.map(a => storeLoad(a.id)).find(Boolean), id = uid();
+  S = defaults(); LANG_ID = id;
+  if (base) SHARED_KEYS.forEach(k => { if (k in base) S[k] = base[k]; });
+  addLang(name, code, true, id);
+  HUB.apps.push(hubApp(L())); hubSave();
+  openApp(id);
+}
+// Zurück zu den Startkacheln: Seite neu laden, damit von der anderen Sprache nichts übrig bleibt
+function goStart() { save(); location.replace(location.pathname + location.search); }
+function renderAddLang() {
+  const taken = new Set(HUB.apps.map(l => l.name.toLowerCase()));
+  app.replaceChildren(h(`
+    <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Sprache hinzufügen</h2></div>
     <section class="panel">
       <div class="langgrid">${LANG_PRESETS.filter(x => !taken.has(x.name.toLowerCase())).map(x =>
         `<button class="langbtn" data-name="${esc(x.name)}" data-code="${x.code}"><span class="flag">${x.flag}</span>${esc(x.name)}</button>`).join("")}</div>
@@ -464,19 +556,14 @@ function renderAddLang(first) {
         <input class="input" id="customName" maxlength="24" placeholder="Andere Sprache …" aria-label="Andere Sprache">
         <button class="btn small" type="submit">Anlegen</button>
       </form>
-      <p class="muted small">Jede Sprache bekommt ihren eigenen Kasten. ${first ? "Weitere Sprachen kannst du später oben über das + anlegen." : ""}</p>
+      <p class="muted small">Jede Sprache ist ein eigener Kasten mit eigenen Wörtern, Punkten und Stickern.</p>
     </section>`));
-  if ($("#back")) $("#back").onclick = renderHome;
-  const make = (name, code) => {
-    const ex = S.langs.find(l => l.name.toLowerCase() === name.toLowerCase());
-    if (ex) S.cur = ex.id; else addLang(name, code, true);
-    save(); toast(`${name} angelegt`); renderHome();
-  };
-  $$("[data-name]").forEach(b => b.onclick = () => make(b.dataset.name, b.dataset.code));
+  $("#back").onclick = renderStart;
+  $$("[data-name]").forEach(b => b.onclick = () => createApp(b.dataset.name, b.dataset.code));
   $("#customLang").onsubmit = e => {
     e.preventDefault(); const n = $("#customName").value.trim();
     if (!n) { toast("Gib den Namen der Sprache ein"); return; }
-    make(n.charAt(0).toUpperCase() + n.slice(1), "");
+    createApp(n.charAt(0).toUpperCase() + n.slice(1), "");
   };
 }
 
@@ -588,8 +675,8 @@ function renderHomeView() {
   app.replaceChildren(h(`
     <div class="spread">
       <nav class="langs" aria-label="Sprachen">
-        ${S.langs.filter(l => l.kind !== "verbs").map(l => `<button class="langflag" data-lang="${l.id}" aria-pressed="${l.id === S.cur || (lang.kind === "verbs" && l.id === verbHome())}" title="${esc(l.name)}" aria-label="${esc(l.name)}">${flagOf(l)}</button>`).join("")}
-        <button class="langflag add" id="addLang" title="Sprache hinzufügen" aria-label="Sprache hinzufügen">+</button>
+        <button class="langflag" id="toStart" aria-pressed="true" title="Sprache wechseln" aria-label="${esc(lang.name)}, Sprache wechseln">${flagOf(lang)}</button>
+        <button class="link small" id="toStart2">Sprache wechseln</button>
       </nav>
       <div class="row" style="gap:6px;flex-wrap:nowrap">
         <button class="streak" id="cal" title="Übungskalender" aria-label="Übungskalender, ${liveStreak()} Tage am Stück">${ICON.flame}<span>${liveStreak()}</span></button>
@@ -640,7 +727,7 @@ function renderHomeView() {
   if ($("#add")) $("#add").onclick = () => renderImport();
   $("#settings").onclick = () => renderSettings();
   $("#cal").onclick = () => { renderCalendar(); scrollTo(0, 0); };
-  $("#addLang").onclick = () => renderAddLang(false);
+  $("#toStart").onclick = $("#toStart2").onclick = goStart;
   $("#lv").onclick = () => renderBadges();
   bindPlay();
   if ($("#units")) $("#units").onclick = () => { confirmDelete = null; renderUnits(); };
@@ -648,7 +735,6 @@ function renderHomeView() {
   save(); pauseNotice(); animateCounter(); if (!qd.length) setTimeout(checkMilestone, 600);
   if ($("#gram")) $("#gram").onclick = () => renderGrammar();
   bindVerbs();
-  $$("[data-lang]").forEach(b => b.onclick = () => { S.cur = b.dataset.lang; confirmDelete = null; save(); renderHome(); });
   $$("[data-tag]").forEach(b => b.onclick = () => startRound(TAG + b.dataset.tag));
   $$("[data-place]").forEach(b => b.onclick = () => startPlace(b.dataset.place));
   bindBackup();
@@ -661,7 +747,7 @@ function exportBackup() {
   S.backupAt = Date.now(); save();
   const blob = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-  a.download = `vokabelkasten-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove();
+  a.download = `vokabelkasten-${String(L().name).toLowerCase().replace(/[^a-zäöüß0-9]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function backupCard() {
@@ -3114,12 +3200,13 @@ function renderSettings(msg) {
         <button class="btn ghost small" type="submit" style="align-self:flex-start">Speichern</button></form>
     </section>
     <section class="panel">
-      <h3>Deine Sprachen</h3>
-      ${S.langs.filter(l => l.kind !== "verbs").map(l => `<div class="spread"><span><span class="flag">${flagOf(l)}</span> ${esc(l.name)} <span class="muted small">· ${S.cards.filter(c => c.lang === l.id).length} Wörter</span></span>
+      <h3>Diese Sprache</h3>
+      ${S.langs.filter(l => l.id === LANG_ID).map(l => `<div class="spread"><span><span class="flag">${flagOf(l)}</span> ${esc(l.name)} <span class="muted small">· ${S.cards.filter(c => c.lang === l.id).length} Wörter</span></span>
         ${confirmLangDelete === l.id
           ? `<span class="row small" style="gap:8px">Mit allen Wörtern löschen?<button class="link" data-ldel-yes="${l.id}">Ja</button><button class="link" data-ldel-no>Nein</button></span>`
           : `<button class="link" data-ldel="${l.id}">Löschen</button>`}</div>`).join("")}
-      <button class="btn ghost small" id="addLang2" style="align-self:flex-start">+ Sprache hinzufügen</button>
+      <p class="muted small">Jede Sprache hat ihren eigenen Kasten. Eine andere Sprache wählst du auf der Startseite.</p>
+      <button class="btn ghost small" id="addLang2" style="align-self:flex-start">Sprache wechseln</button>
     </section>
     <section class="panel">
       <h3>Tagesziel</h3>
@@ -3162,13 +3249,14 @@ function renderSettings(msg) {
   if ($("#install")) $("#install").onclick = async () => { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; renderSettings(); };
   $$("[data-npd]").forEach(b => b.onclick = () => { S.newPerDay = +b.dataset.npd; save(); keepScroll(renderSettings); });
   $("#nameForm").onsubmit = e => { e.preventDefault(); S.name = $("#nameIn").value.trim().slice(0, 30); S.onboarded = true; save(); toast("Name gespeichert"); };
-  $("#addLang2").onclick = () => renderAddLang(false);
+  $("#addLang2").onclick = goStart;
   $$("[data-ldel]").forEach(b => b.onclick = () => { confirmLangDelete = b.dataset.ldel; renderSettings(); });
   $$("[data-ldel-no]").forEach(b => b.onclick = () => { confirmLangDelete = null; renderSettings(); });
   $$("[data-ldel-yes]").forEach(b => b.onclick = () => {
-    const id = b.dataset.ldelYes; S.langs = S.langs.filter(l => l.id !== id); S.cards = S.cards.filter(c => c.lang !== id); delete S.gram[id];
-    if (S.cur === id) S.cur = S.langs[0] ? S.langs[0].id : null;
-    confirmLangDelete = null; save(); renderSettings("Sprache gelöscht.");
+    const id = b.dataset.ldelYes; if (id !== LANG_ID) return;
+    try { localStorage.removeItem(langKey(id)); } catch (e) {}
+    HUB.apps = HUB.apps.filter(a => a.id !== id); hubSave();
+    S = null; LANG_ID = null; location.replace(location.pathname + location.search);
   });
   $("#aiHelp").onchange = e => { S.aiHelp = e.target.checked; save(); };
   $$("[data-goal]").forEach(b => b.onclick = () => { S.goal = +b.dataset.goal; save(); keepScroll(renderSettings); });
@@ -3180,7 +3268,12 @@ function renderSettings(msg) {
     try {
       const data = JSON.parse(await f.text());
       if (!data || !Array.isArray(data.cards)) throw new Error("format");
-      S = migrate(data); save(); renderSettings(`Lernstand geladen: ${S.cards.length} Wörter.`);
+      // Eine Sicherung kann eine Sprache oder (von früher) mehrere enthalten: jede kommt in ihren eigenen Kasten
+      const parts = splitState(data);
+      if (!parts.length) throw new Error("leer");
+      if (!writeParts(parts)) { renderSettings("Der Speicher ist voll. Die Sicherung konnte nicht geladen werden."); return; }
+      const next = (parts.find(x => x.app.id === LANG_ID) || parts[0]).app.id;
+      history.replaceState(null, "", location.pathname + location.search + "#l=" + encodeURIComponent(next)); location.reload();
     } catch (err) { renderSettings("Diese Datei ist keine Sicherung des Vokabelkastens."); }
   };
 }
@@ -3511,15 +3604,18 @@ function weltDistrictNew() { const have = new Set(S.welt.dist || []); return (S.
 function treasureReady() { return !!S.cards.length && goalCount() >= Math.min(S.goal, ROUND_SIZE) && !dayLog().treasure && (S.welt.built || []).length >= 3; }
 
 async function boot() {
+  if (!initHub()) return renderStoreFull();
   const m = location.hash.match(/^#pack=([zj][A-Za-z0-9_-]+)$/);
   if (m) {
     history.replaceState(null, "", location.pathname);
     try {
       const p = await decodePack(m[1]);
       if (p.units.length) {
-        if (!S.onboarded) { S.onboarded = true; }
-        const ex = S.langs.find(l => l.name.toLowerCase() === p.lang.toLowerCase());
-        if (ex) S.cur = ex.id; else addLang(p.lang, p.code);
+        // Der Link gehört zu einer Sprache: deren Kasten öffnen oder anlegen
+        const ex = HUB.apps.find(a => a.name.toLowerCase() === p.lang.toLowerCase());
+        if (ex) openApp(ex.id); else createApp(p.lang, p.code);
+        if (!S) return;
+        if (!S.onboarded) S.onboarded = true;
         save();
         if (p.units.length === 1 && !p.isBook) renderImport({ name: p.units[0].name, rows: p.units[0].rows }); else renderBook(p);
         return;
@@ -3527,7 +3623,19 @@ async function boot() {
     } catch (e) {}
     toast("Dieser Link enthält keine lesbare Unit.");
   }
-  renderHome();
+  const l = location.hash.match(/^#l=(.+)$/), id = l && decodeURIComponent(l[1]);
+  if (id && HUB.apps.some(a => a.id === id)) return openApp(id);
+  renderStart();
+}
+// Nur wenn der Speicher beim Aufteilen voll war: alter Stand bleibt unberührt und lässt sich herunterladen
+function renderStoreFull() {
+  app.replaceChildren(h(`<div class="welcome"><h1>Speicher voll</h1>
+    <section class="panel"><p>Der Vokabelkasten konnte die Sprachen nicht trennen, weil der Speicher auf diesem Gerät voll ist. Dein Lernstand ist nicht verloren.</p>
+    <button class="btn wide" id="oldDl">Lernstand herunterladen</button></section></div>`));
+  $("#oldDl").onclick = () => {
+    const blob = new Blob([localStorage.getItem(KEY) || "{}"], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "vokabelkasten-alt.json"; document.body.append(a); a.click(); a.remove();
+  };
 }
 boot();
 // Neue Fassung: beim Start und jedes Mal, wenn die App wieder in den Vordergrund kommt, nachsehen.
@@ -3542,7 +3650,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   let reloading = false;
   const reloadSoon = () => {
     if (reloading) return;
-    if (R || document.visibilityState === "visible" && !$(".hero")) { setTimeout(reloadSoon, 5000); return; }   // nur auf der Startseite oder im Hintergrund neu laden
+    if (R || document.visibilityState === "visible" && !$(".hero, .start")) { setTimeout(reloadSoon, 5000); return; }   // nur auf der Startseite oder im Hintergrund neu laden
     reloading = true; location.reload();
   };
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtrl) reloadSoon(); });
