@@ -2378,6 +2378,24 @@ async function renderShare(unit) {
 const GRAM = window.GRAMMAR || {};
 let G = null;
 function gData() { return GRAM[L().name]; }
+// Themen mit gen (grammatik-fr.js): Aufgaben entstehen aus den freigeschalteten Wörtern. Neu berechnet nur,
+// wenn sich die freigeschalteten Wörter ändern, damit die Fragennummern einer laufenden Runde stabil bleiben.
+let gGenKey = "";
+function gGen() {
+  const d = gData(); if (!d || !d.topics.some(t => t.gen)) return;
+  const ws = cardsL().filter(c => !isPaused(c)), key = `${S.cur}|${ws.length}|${ws.map(c => c.id + (c.wa || "")).join(",").length}`;
+  if (key === gGenKey) return; gGenKey = key;
+  const words = ws.map(c => ({ c, i: window.wortInfo ? window.wortInfo(c, L().code) : {} }));
+  d.topics.forEach(t => {
+    if (!t.gen) return;
+    if (!t.allCats) t.allCats = t.cats;
+    const r = t.gen(words) || {};
+    t.need = r.need || (r.bank && Object.keys(r.bank).length ? "" : "Noch zu wenige passende Wörter freigeschaltet");
+    if (t.need) { delete t.tasks; delete t.catOf; t.cats = t.allCats; return; }
+    t.tasks = []; t.catOf = []; t.cats = {};
+    Object.entries(r.bank).forEach(([k, ts]) => { t.cats[k] = t.allCats[k]; ts.forEach(x => { t.tasks.push(x); t.catOf.push(k); }); });
+  });
+}
 function gReady(t) { return !!(t.explain && t.tasks); }
 function gStore() { return S.gram[S.cur] || (S.gram[S.cur] = {}); }
 // **fett** in den Texten wird markiert; alles andere wird als Text ausgegeben.
@@ -2387,16 +2405,23 @@ function gStars(r) { if (!r) return ""; const n = r.best >= 1 ? 3 : r.best >= .7
 // Haken für „Wir sind bei“ (Lernlogik): gesperrte Themen kommen nicht in die Tagesrunde.
 // Grammatik aus Camden Town 5 (band ct-N) und 6 (band ct6-N) kommt erst, wenn Theme N im Buch erreicht ist („Wir sind bei“).
 // Mit part ("A"/"B") erst, wenn dieser Part erreicht ist.
+// Buchkarten zu einem band: ct-N / ct6-N (Camden Town 5/6, Theme N), ap1-N (À plus! 1, Unité N); null = kein Buch-band
+function gBandCards(id) {
+  let m = /^ct(6)?-(\d+)$/.exec(id || "");
+  if (m) { const bk = new RegExp(`^Camden Town ${m[1] || 5}`), re = new RegExp(`^Theme ${m[2]}\\b`); return cardsL().filter(c => bk.test(c.book || "") && re.test(c.unit)); }
+  m = /^ap(\d)-(\d+)$/.exec(id || "");
+  if (m) return cardsL().filter(c => c.book === `À plus! ${m[1]}` && c.unit === `Unité ${m[2]}`);
+  return null;
+}
 function gUnlocked(t) {
-  const m = /^ct(6)?-(\d+)$/.exec(t.band || ""); if (!m) return true;
-  const bk = new RegExp(`^Camden Town ${m[1] || 5}`), re = new RegExp(`^Theme ${m[2]}\\b`);
-  const cs = cardsL().filter(c => bk.test(c.book || "") && re.test(c.unit));
+  const cs = gBandCards(t.band); if (!cs) return true;
   if (!cs.length) return true;
   const ps = t.part ? cs.filter(c => String(c.part || "").startsWith(t.part)) : cs;
   return (ps.length ? ps : cs).some(c => !isPaused(c));
 }
 function gDue() {
   const d = gData(); if (!d) return [];
+  gGen();
   const st = gStore(), now = Date.now();
   return d.topics.filter(t => gReady(t) && gUnlocked(t) && st[t.id] && st[t.id].box && st[t.id].due <= now).sort((a, b) => st[a.id].due - st[b.id].due);
 }
@@ -2738,29 +2763,28 @@ function grammarCard() {
 // In jedem Theme Zwischenzeilen „Part A/B“; noch nicht erreichte Themen sind blass, aber antippbar.
 const gOpen = new Set();
 function gTheme(b) {
-  const m = /^ct(6)?-(\d+)$/.exec(b.id || ""); if (!m) return null;
-  const bk = new RegExp(`^Camden Town ${m[1] || 5}`), re = new RegExp(`^Theme ${m[2]}\\b`);
-  const cs = cardsL().filter(c => bk.test(c.book || "") && re.test(c.unit));
+  const cs = gBandCards(b.id); if (!cs) return null;
   return !cs.length ? "none" : cs.some(c => !isPaused(c)) ? "reached" : "later";
 }
 function renderGrammar() {
+  gGen();
   const d = gData(), st = gStore();
   const state = {}; d.bands.forEach(b => state[b.id] = gTheme(b));
   const current = {}; d.bands.forEach(b => { if (b.group && state[b.id] === "reached" && d.topics.some(t => t.band === b.id)) current[b.group] = b.id; });
   let group = null;
   const star = t => `<span class="gstars" aria-label="${st[t.id] ? `beste Runde ${Math.round(st[t.id].best * 100)} Prozent` : "noch nicht geübt"}">${st[t.id] ? gStars(st[t.id]) : "neu"}</span>`;
   const item = (t, sub) => {
-    const lock = !gUnlocked(t);
-    return `<button class="gtopic${lock ? " glocked" : ""}" data-topic="${t.id}"><span><b>${esc(t.t)}</b><span class="muted small">${sub || esc(t.de)}${t.rez ? " · erkennen" : ""}${lock ? ` · ${t.part ? `ab Part ${t.part}` : "noch nicht dran"}` : ""}</span></span>${star(t)}</button>`;
+    const lock = !gUnlocked(t) || !!t.need, pname = p => /^V\d$/.test(p) ? `Volet ${p.slice(1)}` : `Part ${p}`;
+    return `<button class="gtopic${lock ? " glocked" : ""}" data-topic="${t.id}"><span><b>${esc(t.t)}</b><span class="muted small">${sub || esc(t.de)}${t.rez ? " · erkennen" : ""}${!gUnlocked(t) ? ` · ${t.part ? `ab ${pname(t.part)}` : "noch nicht dran"}` : t.need ? ` · ${esc(t.need)}` : ""}</span></span>${star(t)}</button>`;
   };
-  const withParts = ts => { let last; return ts.map(t => { const p = t.part || ""; const head = p !== last ? `<p class="gpart">${p ? `Part ${p}` : "Intro"}</p>` : ""; last = p; return head + item(t); }).join(""); };
+  const withParts = ts => { let last; return ts.map(t => { const p = t.part || ""; const head = p !== last ? `<p class="gpart">${/^V\d$/.test(p) ? `Volet ${p.slice(1)}` : p ? `Part ${p}` : "Intro"}</p>` : ""; last = p; return head + item(t); }).join(""); };
   const bands = d.bands.map(b => {
     const ts = d.topics.filter(t => t.band === b.id);
     const rev = (b.review || []).map(id => d.topics.find(t => t.id === id)).filter(t => t && gReady(t));
     if (!ts.length && !rev.length) return "";
     const head = b.group && b.group !== group ? `<h2 class="ggroup">${esc(b.group)}</h2>` : "";
     group = b.group || null;
-    const ready = ts.filter(gReady);
+    const ready = ts.filter(t => gReady(t) || (t.gen && t.explain));
     if (b.group) {
       const list = ts.length ? ready : rev, done = list.filter(t => st[t.id]).length;
       const info = !list.length ? "Übungen folgen" : state[b.id] === "later" ? "noch nicht dran" : ts.length ? `${done} von ${list.length} geübt` : "Wiederholung";
@@ -2870,6 +2894,7 @@ function renderLernstand(id) {
   window.scrollTo(0, 0);
 }
 function renderTopic(id) {
+  gGen();
   const d = gData(), t = d.topics.find(x => x.id === id), band = d.bands.find(b => b.id === t.band);
   const r = gStore()[t.id];
   app.replaceChildren(h(`
@@ -2877,12 +2902,12 @@ function renderTopic(id) {
     <header><h1>${esc(t.t)}</h1><p class="muted">${esc(t.de)}</p></header>
     <section class="panel">${explainHtml(t)}</section>
     ${t.rez ? `<p class="muted small">Dieses Thema sollst du laut Bildungsplan vor allem erkennen. Die Aufgaben sind deshalb zum Auswählen.</p>` : ""}
-    <button class="btn wide" id="go">Üben: ${t.catOf ? `${G_MIN}–${G_MAX} Aufgaben` : `${t.tasks.length} Aufgaben`}</button>
+    ${t.need ? `<p class="status">${esc(t.need)}. Sobald du mehr Wörter freigeschaltet hast, übst du hier mit deinen eigenen Wörtern.</p>` : `<button class="btn wide" id="go">Üben: ${t.catOf ? `${G_MIN}–${G_MAX} Aufgaben` : `${t.tasks.length} Aufgaben`}</button>
     ${t.catOf ? `<p class="muted small" style="text-align:center">Jede Runde mischt neu aus ${t.tasks.length} Fragen zu ${Object.keys(t.cats).length} Fehlerquellen. Was dir schwerfällt, kommt öfter.</p>
-    <button class="btn ghost wide" id="lstand">Mein Lernstand</button>` : ""}
+    <button class="btn ghost wide" id="lstand">Mein Lernstand</button>` : ""}`}
     ${r ? `<p class="muted small" style="text-align:center">Beste Runde: ${Math.round(r.best * 100)} % ${gStars(r)}</p>` : ""}`));
   $("#back").onclick = renderGrammar;
-  $("#go").onclick = () => startGrammar(t);
+  if ($("#go")) $("#go").onclick = () => startGrammar(t);
   if ($("#lstand")) $("#lstand").onclick = () => renderLernstand(t.id);
   bindSay();
   window.scrollTo(0, 0);
@@ -2967,7 +2992,7 @@ function drawTask(task, area, done) {
       done(sols.some(s => gnorm(s) === gnorm(inp.value)), q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", sols[0]), task[3]);
     };
   } else {
-    const sols = q.split("|"), words = sols[0].replace(/[.!?]$/, "").split(" ");
+    const sols = q.split("|"), words = sols[0].replace(/\s*[.!?]$/, "").split(" ");
     if (words[0] !== "I") words[0] = words[0].charAt(0).toLowerCase() + words[0].slice(1);
     let pool = shuffle(words.map((w, k) => ({ w, k })));
     if (pool.map(x => x.w).join(" ") === words.join(" ")) pool.reverse();   // nie schon fertig gemischt
