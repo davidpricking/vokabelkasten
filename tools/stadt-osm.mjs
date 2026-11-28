@@ -76,7 +76,10 @@ for (const el of osm.elements) {
   for (const g of outers) {
     if (g.length < 2) continue;
     if (t.building && t.building !== "no" && !t.location?.startsWith("under")) {
+      if (/^(wall|roof|ruins|construction|bridge|carport|no)$/.test(t.building) || t["building:part"] || t.layer < 0) continue;
       const pts = ring(g); if (pts.length < 3 || !inside(pts) || Math.abs(area(pts)) < 15) continue;
+      const per = pts.reduce((s, p, i) => s + Math.hypot(p[0] - pts[(i + 1) % pts.length][0], p[1] - pts[(i + 1) % pts.length][1]), 0);
+      if (2 * Math.abs(area(pts)) / per < 1.6) continue;                    // schmale Streifen (Mauern, Durchgänge) sind keine Häuser
       buildings.push({ pts, h: height(t), k: KIND[t.building] || 0, name: t.name || "", c: centroid(pts), a: Math.abs(area(pts)),
         min: parseFloat(t.min_height) || (parseFloat(t["building:min_level"]) * 3.1) || 0, shop: shopKind(t) });
     } else if (t.highway && ROAD_W[t.highway] && !t.tunnel) {
