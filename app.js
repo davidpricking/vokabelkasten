@@ -798,6 +798,9 @@ function renderCard() {
   const card = S.cards.find(c => c.id === R.queue[0]);
   if (!card) { R.queue.shift(); return renderCard(); }
   const vf = verbOf(card);
+  R.seen = R.seen || {}; R.helped = false; R.mode = null;
+  // Ganz neues Wort: erst anschauen, dann kommt es gleich in der Runde zum selbst Legen (das zählt)
+  if (!vf && card.level === 0 && !R.practice && !R.seen[card.id] && !(card.id in R.first)) return renderPreview(card);
   const dir = vf ? "verb" : card.chk && !R.practice ? "de-en" : dirFor();   // Gekonnt einsortiert: einmal in die schwere Richtung prüfen
   const q = vf ? vf[0] : dir === "de-en" ? card.de : card.en;
   const sol = vf ? verbSol(vf) : dir === "de-en" ? card.en : card.de;
@@ -806,8 +809,10 @@ function renderCard() {
   const qHtml = qHot ? spellHtml(q, qHot, "spellq") : esc(q);
   const pool = cardsL().filter(c => c.id !== card.id);
   const fresh = !R.done.has(card.id) && !(card.id in R.first);
-  const useChoice = card.level <= 1 && fresh && pool.length >= 3 && !R.practice;
-  const mode = useChoice ? "choice" : S.input === "keyboard" ? "keyboard" : dir === "en-de" ? "speak" : "tiles";
+  const useChoice = card.level <= 1 && fresh && pool.length >= 3 && !R.practice && !R.seen[card.id];
+  // Hilfe nimmt mit dem Fach ab: Fach 1–3 Kacheln (ab Fach 3 mit mehr Fallen), ab Fach 4 selbst schreiben, Kacheln nur als Hilfe
+  const mode = useChoice ? "choice" : S.input === "keyboard" || (dir === "de-en" && card.level >= 4) ? "keyboard" : dir === "en-de" ? "speak" : "tiles";
+  R.mode = mode;
   const label = R.unit === FREE ? " · Freies Üben" : R.unit && R.unit.startsWith(TAG) ? (R.unit.startsWith(TAG + WB) ? " · Wordbank " + esc(R.unit.slice((TAG + WB).length).replace(/-/g, " ")) : " · #" + esc(R.unit.slice(TAG.length))) : R.practice ? " · Testtraining" : "";
   app.replaceChildren(h(`${roundHead()}
     <div class="icard" id="icard">
@@ -839,7 +844,45 @@ function renderCard() {
     });
   } else if (mode === "tiles") tilesUi(area, sol, card.level, done);
   else if (mode === "speak") speakUi(area, sol, done);
-  else keyboardUi(area, sol, dir, done);
+  else keyboardUi(area, sol, dir, done, dir === "de-en" && S.input !== "keyboard" ? () => {
+    R.helped = true; tilesUi(area, sol, card.level, (res, typed) => done(res === "bad" ? "bad" : "near", typed)); } : null);
+}
+function renderPreview(card) {
+  R.seen[card.id] = 1;
+  R.queue.shift(); R.queue.splice(Math.min(R.queue.length, 2), 0, card.id);
+  const m = card.mn && (card.mn.find(x => x[0] === "b") || card.mn[0]);
+  const hot = hotSpot(card, card.en);
+  app.replaceChildren(h(`${roundHead()}
+    <div class="icard" id="icard">
+      <div class="spread"><span class="eyebrow">Erst anschauen</span>
+        ${canHear() ? `<button class="speak" id="hear">${ICON.speaker}Anhören</button>` : ""}</div>
+      <span class="newtag">Neues Wort</span>
+      <div class="q">${hot ? spellHtml(card.en, hot, "spellq") : esc(card.en)}</div>
+      <p class="pde">${esc(card.de)}</p>
+      ${card.ex ? `<div class="extra"><i>${esc(card.ex)}</i></div>` : ""}
+      ${m ? mnemonicHtml(m, tileTarget(card.en)) : ""}
+      <p class="muted small" style="text-align:center">Gleich legst du es selbst.</p>
+      <button class="btn wide" id="next">Hab ich mir angeschaut</button>
+    </div>`));
+  bindQuit();
+  if ($("#hear")) $("#hear").onclick = () => say(card.en);
+  if (canHear()) say(card.en);
+  playMnemo($("#icard"));
+  const nx = $("#next"); nx.focus({ preventScroll: true }); nx.onclick = renderCard;
+}
+// Multiple Choice richtig = nur erkannt. Das Wort kommt gleich noch einmal zum selbst Legen, erst das zählt fürs Fach.
+function choiceOk(card) {
+  tick();
+  $$("#answerArea button").forEach(x => x.disabled = true);
+  const dl = dayLog(); dl.ans++; dl.right++;
+  R.seen[card.id] = 1;
+  R.queue.shift(); R.queue.splice(Math.min(R.queue.length, 2), 0, card.id);
+  sound("good");
+  $("#fb").replaceChildren(h(`<div class="feedback good"><strong>Richtig erkannt!</strong><span class="fbtext">Gleich legst du es selbst.</span></div>
+    <button class="btn wide auto" id="next" style="margin-top:12px">Weiter</button>`));
+  if (canHear()) say(card.en);
+  addXp(4); checkGoal(); save();
+  nextButton(true);
 }
 
 // Deutsch → Englisch: Das Wort wird aus Buchstaben-Kacheln gelegt. Leerzeichen, Satzzeichen und ein "to" am Anfang stehen schon da.
@@ -861,7 +904,7 @@ function tilesUi(area, sol, level, done) {
   const chars = [...body], isLetter = ch => /\p{L}/u.test(ch);
   const letters = chars.filter(isLetter);
   if (letters.length > 22) return keyboardUi(area, sol, "de-en", done);
-  const n = 5, decoys = shuffle(isEn() ? trapLetters(body) : []).slice(0, 3);   // am Ende bleiben 5 Buchstaben übrig
+  const n = level >= 3 ? 8 : 5, decoys = shuffle(isEn() ? trapLetters(body) : []).slice(0, level >= 3 ? 5 : 3);   // am Ende bleiben 5 (ab Fach 3: 8) Buchstaben übrig
   while (decoys.length < n) { const d = pick([...DECOYS]); if (!decoys.includes(d)) decoys.push(d); }
   const pool = shuffle([...letters, ...decoys]).map(ch => ({ ch, used: false }));
   const holes = letters.length, filled = [];
@@ -951,7 +994,7 @@ function listenDe(sol, cb, fallback) {
 }
 
 // Tastatur, wie früher: tippen oder mit dem Mikrofon sprechen bzw. buchstabieren
-function keyboardUi(area, sol, dir, done) {
+function keyboardUi(area, sol, dir, done, help) {
   const lname = lname0(), lang = dir === "de-en" ? L().code : "de-DE";
   const mic = SR && !!lang, spellOk = /^(en|de)/.test(lang);
   area.replaceChildren(h(`<form id="f" autocomplete="off">
@@ -965,8 +1008,11 @@ function keyboardUi(area, sol, dir, done) {
       <button type="button" class="chip" data-sm="spell" aria-pressed="${S.speechMode === "spell"}">Buchstabieren</button></div>`
       : mic ? ""
       : `<p class="hint" style="margin-top:8px">Tipp: Mit dem Mikrofon der Handy-Tastatur kannst du auch sprechen.</p>`}
-    <button class="btn wide" type="submit" style="margin-top:12px">Prüfen</button></form>`));
+    <button class="btn wide" type="submit" style="margin-top:12px">Prüfen</button>
+    <div class="row lrow">${help ? '<button type="button" class="link" id="khelp">Buchstaben zeigen</button>' : ""}<button type="button" class="link" id="kgive">Weiß ich nicht</button></div></form>`));
   const inp = $("#ans");
+  if (help) $("#khelp").onclick = () => { stopListening(); help(); };
+  $("#kgive").onclick = () => { stopListening(); inp.disabled = true; $$("button", area).forEach(b => b.hidden = true); done("bad", ""); };
   if (!mic) setTimeout(() => inp.focus({ preventScroll: true }), 50);
   $$("[data-sm]", area).forEach(b => b.onclick = () => {
     S.speechMode = b.dataset.sm; save();
@@ -1047,6 +1093,7 @@ function mnemonicHtml(x, word) {
     <span><b class="mnemo-k">Eselsbrücke</b>${spell}${gmark(x[2])}</span></div>`;
 }
 function answered(card, result, sol, dir, typed) {
+  if (R.mode === "choice" && result === "good" && !R.practice && !R.seen[card.id]) return choiceOk(card);
   tick();
   $$("#answerArea button, #answerArea input").forEach(x => x.disabled = true);
   const firstTime = !(card.id in R.first), from = card.level;
@@ -1070,8 +1117,9 @@ function answered(card, result, sol, dir, typed) {
   const where = slipped ? `Zurück in Fach ${to}, kommt morgen wieder.` : rested ? `Bleibt in Fach ${to}, kommt ${whenText(card)} wieder.` : !moved ? "" : from === 0 ? `Ab in Fach ${to}, kommt ${whenText(card)} wieder.`
     : to > from ? `Weiter in Fach ${to}, kommt ${whenText(card)} wieder.` : to < from ? `Zurück in Fach ${to}, kommt morgen wieder.` : `Bleibt in Fach ${to}, kommt ${whenText(card)} wieder.`;
   const msg = result === "good" ? ["good", pick(["Richtig!", "Super!", "Genau!", "Stark!"]), ""]
+    : result === "near" && R.helped ? ["near", "Richtig, mit Hilfe.", "Bleibt im Fach. Nächstes Mal schaffst du es allein."]
     : result === "near" ? ["near", "Fast!", `Achte auf die Schreibweise: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
-    : ["bad", "Noch nicht.", `Richtig ist: <span class="sol">${esc(sol)}</span><span class="small">Das Wort kommt in dieser Runde gleich noch einmal.</span>`];
+    : ["bad", "Noch nicht.", `${typed && norm(typed) !== norm(sol) ? `Deine Antwort: <s class="gwrong">${esc(typed)}</s><br>` : ""}Richtig ist: <span class="sol">${esc(sol)}</span><span class="small">Das Wort kommt in dieser Runde gleich noch einmal.</span>`];
   const mn = pickMnemonic(card, result, typed, dir);
   const hot = dir === "de-en" && hotSpot(card, sol);
   if (hot && result === "bad") msg[2] = msg[2].replace(`<span class="sol">${esc(sol)}</span>`, spellHtml(sol, hot, "sol mword"));

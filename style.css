@@ -167,6 +167,7 @@ details.panel>summary{cursor:pointer}
   background-image:linear-gradient(transparent 58px,var(--margin) 58px,var(--margin) 60px,transparent 60px),repeating-linear-gradient(transparent 0 31px,var(--rule) 31px 32px);
   background-position:0 0,0 60px;background-repeat:no-repeat,repeat;box-shadow:0 10px 24px -14px #0003}
 .icard .q{font-family:var(--hand);font-size:2.3rem;font-weight:700;line-height:1.15;overflow-wrap:anywhere;min-height:2.3rem}
+.icard .pde{font-size:1.25rem;font-weight:600;margin:0}
 .icard.pop{animation:pop .3s ease}
 @keyframes pop{0%{transform:scale(.97)}100%{transform:none}}
 .choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
