@@ -195,7 +195,7 @@ function cardsAll() { return S.cards.filter(c => c.lang === S.cur); }
 // in Units auf „nur fett“ (L().fat) fehlen die nicht fett gedruckten Wörter. Ihre Fächer bleiben gespeichert.
 function hidden(c, off, fat) { return off.includes(c.unit) || (c.nf && fat.includes(c.unit)); }
 function cardsL() { const l = L(), off = l.off || [], fat = l.fat || []; return off.length || fat.length ? cardsAll().filter(c => !hidden(c, off, fat)) : cardsAll(); }
-function lname0() { return L().kind === "verbs" ? "Englisch" : L().name; }   // Anzeigename der Sprache beim Abfragen
+function lname0() { if (L().kind !== "verbs") return L().name; const hm = S.langs.find(l => l.id === verbHome()); return hm ? hm.name : "Englisch"; }   // Anzeigename der Sprache beim Abfragen
 function isEn() { return /^en/.test(L().code); }
 function canHear() { return canSpeak && !!L().code; }
 function addLang(name, code, withSample, id = uid()) {
@@ -1004,6 +1004,7 @@ function renderCard() {
   if (R.queue[0].startsWith("s|")) return renderSpot(R.queue[0].slice(2));
   const card = S.cards.find(c => c.id === R.queue[0]);
   if (!card) { R.queue.shift(); return renderCard(); }
+  const fv = frVerbOf(card); if (fv) return renderFrVerb(card, fv);
   const vf = verbOf(card);
   R.seen = R.seen || {}; R.known = R.known || {}; R.helped = false; R.mode = null;
   // Ganz neues Wort: erst anschauen, dann kommt es gleich in der Runde zum selbst Legen (das zählt)
@@ -1458,6 +1459,7 @@ function answered(card, result, sol, dir, typed) {
   const msg = result === "good" ? ["good", "Richtig!", praiseFor(card, dir, firstTime, from)]
     : result === "near" && R.helped ? ["near", "Richtig, mit Hilfe.", "Bleibt im Fach. Nächstes Mal schaffst du es allein."]
     : result === "near" && card.spell && R.spot && R.spot[card.id] ? ["near", "Fast! Das ist jetzt ein Schreibwort.", `Wir üben gleich nur die schwierige Stelle: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
+    : result === "near" && card.fv && !typed ? ["near", "Fast! Ein Fehler war dabei.", `So heißt die Reihe: <span class="sol">${esc(sol)}</span>`]
     : result === "near" ? ["near", "Fast!", `Achte auf die Schreibweise: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
     : ["bad", "Noch nicht.", `${typed && norm(typed) !== norm(sol) ? `Deine Antwort: <s class="gwrong">${esc(typed)}</s><br>` : ""}Richtig ist: <span class="sol">${esc(sol)}</span><span class="small">Das Wort kommt in dieser Runde gleich noch einmal.</span>`];
   const mn = pickMnemonic(card, result, typed, dir);
@@ -2524,7 +2526,7 @@ function gMove(id, ok) {
 const VERB_UNIT = "Unregelmäßige Verben";
 function verbLang(create) {
   let l = S.langs.find(x => x.kind === "verbs");
-  if (!l && create) { l = { id: uid(), name: VERB_UNIT, code: "en-GB", kind: "verbs", dir: "de-en", newDay: 0, newCount: 0 }; S.langs.push(l); }
+  if (!l && create) { l = { id: uid(), name: VERB_UNIT, code: frHome() ? "fr-FR" : "en-GB", kind: "verbs", dir: "de-en", newDay: 0, newCount: 0 }; S.langs.push(l); }
   return l;
 }
 function verbText(v) { return S.verbPP ? `${v[0]} – ${v[1]} – ${v[2]}` : `${v[0]} – ${v[1]}`; }
@@ -2663,6 +2665,7 @@ function verbSlotsUi(area, v, done) {
 // Alles zu den Verben passiert in der Karte auf der Englisch-Startseite: 1. Üben, 2. Verbenauswahl.
 function withLang(id, f) { const old = S.cur; S.cur = id; try { return f(); } finally { S.cur = old; } }
 function verbCard() {
+  if (L().kind !== "verbs" && frHome()) return frVerbCard();
   if (L().kind === "verbs" || !(isEn() || /^englisch/i.test(L().name))) return "";
   const l = verbLang(), cs = verbCards();
   const counts = Array(8).fill(0); cs.forEach(c => counts[c.level]++);
@@ -2677,6 +2680,7 @@ function verbCard() {
     </section>`;
 }
 function renderVerbMenu() {
+  if (frHome()) return renderFrVerbMenu();
   const l = verbLang(), cs = verbCards(), counts = Array(8).fill(0); cs.forEach(c => counts[c.level]++);
   const due = l ? withLang(l.id, () => dueToday().length) : 0, nw = l ? withLang(l.id, () => Math.min(newAllowed(), newCards().length)) : 0;
   const what = [due && `${due} ${due === 1 ? "Wiederholung" : "Wiederholungen"}`, nw && `${nw} ${nw === 1 ? "neues Verb" : "neue Verben"}`].filter(Boolean).join(" · ");
@@ -2696,8 +2700,200 @@ function renderVerbMenu() {
   bindVerbs();
   if (!keepScroll.on) window.scrollTo(0, 0);
 }
+// ---------- Französische Verben (verbes-fr.js): Hilfe nimmt von Fach zu Fach ab ----------
+// Fach 0–1: Reihe sehen und hören (nur ganz neu), dann selbst bauen · Fach 2: Lücken nur bei den Stolperformen
+// Fach 3–4: eine Form im eigenen Satz, Fallen aus anderen Verben · ab Fach 5: Form selbst tippen (mit é è ê ç).
+// card.fv = Infinitiv, card.pe = Fehler je Person (diese Personen kommen öfter dran).
+// Freigeschaltet wird ein Verb, sobald dasselbe Verb bei den eigenen Vokabeln dran ist (Units, „Wir sind bei“).
+const FR_P = ["je", "tu", "il / elle / on", "nous", "vous", "ils / elles"], FR_PS = ["je", "tu", "il", "nous", "vous", "ils"];
+function frHome() { const r = S.langs.find(l => l.kind !== "verbs"); return !!r && (/^fr/i.test(r.code || "") || /^franz/i.test(r.name)); }
+function frData() { return window.VERBES_FR || []; }
+function frVerbOf(card) { return card.fv ? frData().find(v => v.inf === card.fv) : null; }
+function frFull(i, form) { return (i === 0 && /^[aeiouéêh]/.test(form) ? "j'" : FR_PS[i] + " ") + form; }
+function frRow(v) { return v.f.map((x, i) => frFull(i, x)).join(", "); }
+function frPlain(t) { return String(t).normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+function frBase(t) { return String(t).replace(/\([^)]*\)/g, "").split("/")[0].trim().toLowerCase(); }
+// Welche Verben sind bei den eigenen Vokabeln schon dran?
+function frOpen() {
+  const id = verbHome(); if (!id) return new Set();
+  return withLang(id, () => new Set(cardsL().filter(c => !isPaused(c)).map(c => frBase(c.en))));
+}
+function frSync() {
+  const open = frOpen(), add = frData().filter(v => open.has(v.inf));
+  if (!add.length) return;
+  const l = verbLang(true), have = new Set(S.cards.filter(c => c.lang === l.id && c.fv).map(c => c.fv));
+  let n = 0;
+  add.forEach(v => { if (!have.has(v.inf)) { S.cards.push({ id: uid(), en: v.inf, de: v.de, ex: "", unit: VERB_UNIT, lang: l.id, level: 0, due: 0, fv: v.inf }); n++; } });
+  if (n) save();
+}
+function frCards() { const l = verbLang(); return l ? S.cards.filter(c => c.lang === l.id && c.fv) : []; }
+function frVerbCard() {
+  frSync();
+  const l = verbLang(), cs = frCards(); if (!cs.length) return "";
+  const counts = Array(8).fill(0); cs.forEach(c => counts[c.level]++);
+  const due = withLang(l.id, () => dueToday().length + Math.min(newAllowed(), newCards().length));
+  return `<section class="panel vcard">
+      <div class="spread"><h2>Verben</h2><span class="muted small">${due ? "Heute dran" : "✓ heute geschafft"}</span></div>
+      ${kastenHtml(counts, false, "Verben pro Fach")}
+      <button class="btn wide" id="verbMenu">Öffnen</button>
+    </section>`;
+}
+function renderFrVerbMenu() {
+  frSync();
+  const l = verbLang(), cs = frCards(), counts = Array(8).fill(0); cs.forEach(c => counts[c.level]++);
+  const due = l ? withLang(l.id, () => dueToday().length) : 0, nw = l ? withLang(l.id, () => Math.min(newAllowed(), newCards().length)) : 0;
+  const what = [due && `${due} ${due === 1 ? "Wiederholung" : "Wiederholungen"}`, nw && `${nw} ${nw === 1 ? "neues Verb" : "neue Verben"}`].filter(Boolean).join(" · ");
+  const have = new Set(cs.map(c => c.fv));
+  app.replaceChildren(h(`
+    <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Verben</h2></div>
+    <section><div class="spread"><h2>Dein Verben-Kasten</h2><span class="muted small">${cs.length} Verben</span></div>${kastenHtml(counts)}</section>
+    ${cs.length ? `<section class="hero"><b class="herotitle">${what ? "Heute dran" : "Heute alles geschafft!"}</b>
+      <span class="muted small">${what || "Freies Üben geht immer."}</span>
+      <button class="btn big wide" id="verbGo">${what ? "Üben" : "Frei üben"}</button></section>` : `<p class="muted">Noch kein Verb dran. Verben kommen von selbst dazu, sobald sie bei deinen Vokabeln freigeschaltet sind.</p>`}
+    <section class="panel"><h2>So übst du</h2><p class="muted small">Fach 1: Reihe sehen, hören und bauen · Fach 2: Lücken füllen · Fach 3–4: Form im Satz · ab Fach 5: selbst schreiben</p>
+      <div class="frlist">${frData().map(v => `<span class="${have.has(v.inf) ? "" : "frlock"}">${have.has(v.inf) ? "" : "🔒 "}${esc(v.inf)}</span>`).join("")}</div></section>`));
+  $("#back").onclick = () => renderHome();
+  bindVerbs();
+  if (!keepScroll.on) window.scrollTo(0, 0);
+}
+// Person wählen: Personen mit Fehlern kommen öfter dran
+function frPick(card, list) {
+  const pe = card.pe || [], w = list.map(i => 1 + 3 * (pe[i] || 0)), sum = w.reduce((a, b) => a + b, 0);
+  let r = Math.random() * sum; for (let k = 0; k < list.length; k++) { r -= w[k]; if (r < 0) return list[k]; } return list[0];
+}
+function frMiss(card, i, bad) { const pe = card.pe || (card.pe = [0, 0, 0, 0, 0, 0]); pe[i] = bad ? Math.min(5, pe[i] + 2) : Math.max(0, pe[i] - 1); }
+// Warum ist diese Form falsch? Eigene Erklärung je Fehler.
+function frWhy(v, i, got) {
+  if (v.fake[got]) return esc(v.fake[got]);
+  const pg = frPlain(got), own = v.f.findIndex(x => x === got || frPlain(x) === pg);
+  if (own >= 0 && own !== i) return `<b>${esc(got)}</b> passt zu ${esc(FR_PS[own])}. Hier steht ${esc(FR_PS[i])}: ${esc(frFull(i, v.f[i]))}.`;
+  if (own === i) return `Achte auf die Akzente: ${esc(frFull(i, v.f[i]))}.`;
+  const o = frData().find(x => x !== v && x.f.some(y => y === got || frPlain(y) === pg));
+  if (o) return `<b>${esc(got)}</b> gehört zu ${esc(o.inf)} (${esc(o.de)}). Gesucht ist ${esc(v.inf)}: ${esc(frFull(i, v.f[i]))}.`;
+  return `Richtig ist ${esc(frFull(i, v.f[i]))}.`;
+}
+// Fallen: zuerst Formen der großen vier (être, avoir, aller, faire) bei derselben Person, dann typische Fehlformen, dann andere Personen
+function frTraps(v, i, n) {
+  const big = frData().filter(x => x !== v && ["être", "avoir", "aller", "faire"].includes(x.inf)).map(x => x.f[i]);
+  const out = [];
+  const add = t => { if (t && t !== v.f[i] && !out.includes(t)) out.push(t); };
+  shuffle(big).slice(0, 2).forEach(add);
+  shuffle(Object.keys(v.fake).filter(k => v.fake[k].includes(FR_PS[i] + " ") || (i === 0 && v.fake[k].includes("j'")))).forEach(add);
+  shuffle(v.f.slice()).forEach(add);
+  return out.slice(0, n);
+}
+function renderFrVerb(card, v) {
+  R.seen = R.seen || {}; R.known = R.known || {}; R.helped = false; R.mode = null;
+  const stage = card.level <= 1 ? 1 : card.level === 2 ? 2 : card.level <= 4 ? 3 : 4;
+  const fresh = !R.done.has(card.id) && !(card.id in R.first);
+  const names = ["", "Reihe bauen", "Lücken füllen", "Form im Satz", "Selbst schreiben"];
+  app.replaceChildren(h(`${roundHead()}
+    <div class="icard" id="icard">
+      <div class="spread"><span class="eyebrow">Verben · ${names[stage]}${R.practice ? " · Freies Üben" : ""}</span>
+        ${canHear() ? `<button class="speak" id="hear">${ICON.speaker}Reihe</button>` : ""}</div>
+      ${card.level === 0 && fresh && !R.practice ? '<span class="newtag">Neues Verb</span>' : ""}
+      <div class="q frq">${esc(v.inf)} <span class="muted small">${esc(v.de)}</span></div>
+      <div id="answerArea"></div>
+      <div id="fb"></div>
+    </div>`));
+  bindQuit();
+  if ($("#hear")) $("#hear").onclick = () => say(frRow(v));
+  liftCard(card.level, v.inf);
+  const area = $("#answerArea");
+  const done = (result, sol, typed) => answered(card, result, sol, "verb", typed);
+  if (stage === 1) return card.level === 0 && fresh && !R.practice ? frShow(area, v, () => frBuild(area, card, v, done)) : frBuild(area, card, v, done);
+  if (stage === 2) return frGaps(area, card, v, done);
+  if (stage === 3) return frSentence(area, card, v, done);
+  return frType(area, card, v, done);
+}
+function frTable(v, cell) { return `<table class="frtab">${v.f.map((x, i) => `<tr><td class="frp">${FR_P[i]}</td><td>${cell(x, i)}</td></tr>`).join("")}</table>`; }
+// Ganz neu: Reihe anschauen und anhören, die Stolperformen sind markiert
+function frShow(area, v, next) {
+  area.replaceChildren(h(`<p class="muted small">Schau und hör genau hin. Gelb sind die Stolperformen.</p>
+    ${frTable(v, (x, i) => `<button class="frsay" data-i="${i}"><b class="${v.hard.includes(i) ? "frhard" : ""}">${esc(x)}</b> ${canHear() ? ICON.speaker : ""}</button>`)}
+    <button class="btn wide" id="frgo">Jetzt baust du die Reihe</button>`));
+  $$(".frsay", area).forEach(b => b.onclick = () => say(frFull(+b.dataset.i, v.f[+b.dataset.i])));
+  if (canHear()) say(frRow(v));
+  $("#frgo").onclick = next;
+}
+// Fach 1: Formen der Reihe nach antippen. Fehler werden gleich erklärt.
+function frBuild(area, card, v, done) {
+  const pool = shuffle([...new Set(v.f), ...frTraps(v, 5, 2)].filter((x, k, a) => a.indexOf(x) === k));
+  let pos = 0, err = 0;
+  area.replaceChildren(h(`<p class="muted small">Tippe die Formen der Reihe nach an.</p>
+    ${frTable(v, (x, i) => `<span class="frslot${i ? "" : " next"}" id="frs${i}"></span>`)}
+    <div class="vpool">${pool.map(t => `<button class="vchip frchip">${esc(t)}</button>`).join("")}</div><div id="frwhy"></div>`));
+  $$(".frchip", area).forEach(b => b.onclick = () => {
+    if (pos > 5) return;
+    const t = b.textContent;
+    if (t === v.f[pos]) {
+      const s = $("#frs" + pos, area); s.textContent = t; s.className = "frslot ok"; sound("tap"); say(frFull(pos, t));
+      if (!v.f.slice(pos + 1).includes(t)) b.disabled = true;
+      $("#frwhy", area).replaceChildren(); pos++;
+      if (pos < 6) $("#frs" + pos, area).classList.add("next");
+      else done(err ? "near" : "good", frRow(v));
+    } else {
+      err++; frMiss(card, pos, true); b.classList.add("frno"); setTimeout(() => b.classList.remove("frno"), 700);
+      $("#frwhy", area).replaceChildren(h(`<p class="frwhy">${frWhy(v, pos, t)}</p>`));
+    }
+  });
+}
+// Fach 2: nur die Stolperformen fehlen
+function frGaps(area, card, v, done) {
+  const gaps = v.hard.slice(); let gi = 0, err = 0;
+  const draw = () => {
+    const i = gaps[gi];
+    area.replaceChildren(h(`${frTable(v, (x, j) => gaps.includes(j) ? (gaps.indexOf(j) < gi ? `<span class="frslot ok">${esc(x)}</span>` : `<span class="frslot${j === i ? " next" : ""}">${j === i ? "?" : ""}</span>`) : `<b>${esc(x)}</b>`)}
+      ${i == null ? "" : `<p class="muted small" style="margin-top:10px">Welche Form passt zu <b>${esc(FR_PS[i])}</b>?</p>
+      <div class="vpool">${shuffle([v.f[i], ...frTraps(v, i, 3)]).map(t => `<button class="vchip frchip">${esc(t)}</button>`).join("")}</div><div id="frwhy"></div>`}`));
+    if (i == null) return done(err === 0 ? "good" : err === 1 ? "near" : "bad", frRow(v));
+    let first = true;
+    $$(".frchip", area).forEach(b => b.onclick = () => {
+      const t = b.textContent;
+      if (t === v.f[i]) { if (first) frMiss(card, i, false); sound("tap"); say(frFull(i, t)); gi++; setTimeout(draw, 450); }
+      else { if (first) { err++; frMiss(card, i, true); } first = false; b.disabled = true; b.classList.add("frno"); $("#frwhy", area).replaceChildren(h(`<p class="frwhy">${frWhy(v, i, t)}</p>`)); }
+    });
+  };
+  draw();
+}
+function frSentHtml(s, fill) { return `<p class="frsent">${esc(s[0]).replace("___", `<span class="frgap">${fill ? esc(fill) : "&nbsp;"}</span>`)}</p><p class="muted small">${esc(s[1])}</p>`; }
+// Fach 3–4: eine Form im eigenen Satz
+function frSentence(area, card, v, done) {
+  const i = frPick(card, [0, 1, 2, 3, 4, 5]), s = v.sent.find(x => x[2] === i), sol = v.f[i];
+  area.replaceChildren(h(`${frSentHtml(s)}<div class="vpool">${shuffle([sol, ...frTraps(v, i, 3)]).map(t => `<button class="vchip frchip">${esc(t)}</button>`).join("")}</div><div id="frwhy"></div>`));
+  $$(".frchip", area).forEach(b => b.onclick = () => {
+    const t = b.textContent, ok = t === sol;
+    frMiss(card, i, !ok);
+    $(".frgap", area).textContent = sol;
+    b.classList.add(ok ? "frok" : "frno");
+    if (!ok) $("#frwhy", area).replaceChildren(h(`<p class="frwhy">${frWhy(v, i, t)}</p>`));
+    done(ok ? "good" : "bad", s[0].replace("___", sol), t);
+  });
+}
+// ab Fach 5: selbst tippen. Fehlt nur ein Akzent, ist es „fast“ (bleibt im Fach).
+function frType(area, card, v, done) {
+  const i = frPick(card, [0, 1, 2, 3, 4, 5]), s = v.sent.find(x => x[2] === i), sol = v.f[i];
+  area.replaceChildren(h(`${frSentHtml(s)}<form id="frf" autocomplete="off">
+    <input class="input" id="frin" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Verbform">
+    <div class="frkeys">${["é", "è", "ê", "ç"].map(c => `<button type="button" data-c="${c}">${c}</button>`).join("")}</div>
+    <button class="btn wide" type="submit">Prüfen</button></form><div id="frwhy"></div>`));
+  const inp = $("#frin", area); setTimeout(() => inp.focus(), 50);
+  $$(".frkeys button", area).forEach(b => b.onclick = () => {
+    const p = inp.selectionStart ?? inp.value.length; inp.value = inp.value.slice(0, p) + b.dataset.c + inp.value.slice(inp.selectionEnd ?? p);
+    inp.focus(); inp.setSelectionRange(p + 1, p + 1);
+  });
+  $("#frf", area).onsubmit = e => {
+    e.preventDefault();
+    const t = inp.value.trim().toLowerCase().replace(/^j'|^(je|tu|il|elle|on|nous|vous|ils|elles)\s+/, ""); if (!t) return inp.focus();
+    const res = t === sol ? "good" : frPlain(t) === frPlain(sol) ? "near" : "bad";
+    frMiss(card, i, res === "bad");
+    $(".frgap", area).textContent = sol;
+    if (res !== "good") $("#frwhy", area).replaceChildren(h(`<p class="frwhy">${res === "near" ? `Nur der Akzent stimmt nicht: <b>${esc(sol)}</b>. In der Klassenarbeit zählt das als Fehler.` : frWhy(v, i, t)}</p>`));
+    done(res, s[0].replace("___", sol), t);
+  };
+}
 // Die Englisch-Sprache, zu der der Verben-Kasten gehört
-function verbHome() { const e = S.langs.find(l => l.kind !== "verbs" && /^en/.test(l.code || "")) || S.langs.find(l => /^englisch/i.test(l.name)); return e && e.id; }
+function verbHome() { const e = S.langs.find(l => l.kind !== "verbs" && /^en/.test(l.code || "")) || S.langs.find(l => /^englisch/i.test(l.name)) || S.langs.find(l => l.kind !== "verbs"); return e && e.id; }
 function bindVerbs() {
   if ($("#verbPick")) $("#verbPick").onclick = () => renderVerbs();
   if ($("#verbMenu")) $("#verbMenu").onclick = () => renderVerbMenu();
