@@ -1,6 +1,6 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v65";
+const VERSION = "v66";
 const FILES = [
   "./", "index.html", "style.css", "grammar.js", "verbs.js", "sprachen.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
   "fonts/bricolage.woff2", "fonts/kalam-400.woff2", "fonts/kalam-700.woff2", "fonts/atkinson-400.woff2", "fonts/atkinson-700.woff2",
@@ -23,6 +23,10 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request))
+    caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
+      // Sticker-Bilder werden beim ersten Anzeigen gespeichert, danach gehen sie auch offline
+      if (r.ok && e.request.url.includes("/stickers/")) { const c = r.clone(); caches.open(VERSION).then(k => k.put(e.request, c)); }
+      return r;
+    }))
   );
 });

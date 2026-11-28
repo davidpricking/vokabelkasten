@@ -93,11 +93,13 @@ const MEILEN = {
   2000: "2000 Wörter! Damit verstehst du schon die meisten Wörter in einem Film.", 3000: "3000 Wörter! Das ist ein riesiger Wortschatz.",
   4000: "4000 Wörter! Kaum jemand in deinem Alter kann so viele.", 5000: "5000 Wörter! Unglaublich."
 };
+// Bild-Sticker liegen in stickers/<id>.webp (aus den ChatGPT-Bögen ausgeschnitten); Seiten ohne img zeigen Emojis
+ALBUM_EN.forEach(p => p.img = true);
 window.SPRACHEN = {
   en: { id: "en", farbe: "#1F4E5F", album: ALBUM_EN, welt: "camden", meilen: MEILEN },
   fr: { id: "fr", farbe: "#2338A0",
     album: [
-    { name: "Paris", key: "paris", say: "fr-FR", bg: "#3A6FD8,#C8102E", st: [
+    { name: "Paris", key: "paris", say: "fr-FR", img: true, bg: "#3A6FD8,#C8102E", st: [
       ["p_baguette", "la baguette", "das Baguette", "🥖", 0], ["p_croissant", "le croissant", "das Croissant", "🥐", 0], ["p_fromage", "le fromage", "der Käse", "🧀", 0],
       ["p_crepe", "la crêpe", "der Pfannkuchen", "🥞", 0], ["p_cafe", "le café", "der Kaffee, das Café", "☕", 0], ["p_metro", "le métro", "die U-Bahn", "🚇", 0],
       ["p_eiffel", "la tour Eiffel", "der Eiffelturm", "🗼", 1], ["p_sacre", "le Sacré-Cœur", "die Kirche Sacré-Cœur", "⛪", 1], ["p_arc", "l'Arc de Triomphe", "der Triumphbogen", "🏛️", 1],
