@@ -719,3 +719,4 @@ select.kain{border:2px dotted var(--muted);border-radius:6px;font-size:1.05rem}
 .kaprev{display:flex;gap:8px;align-items:center;margin:6px 0}
 .kamore summary{cursor:pointer;margin:8px 0}
 @media(max-width:560px){.kar{grid-template-columns:1fr}.katask{grid-template-columns:minmax(0,1fr) 42px}}
+.whyq{margin-top:10px;display:flex;flex-direction:column;gap:6px}
