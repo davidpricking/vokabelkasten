@@ -325,6 +325,15 @@ async function openCity(cityUrl, root, api) {
       if (m.h > 5) for (const f of [-.35, .3]) { const p = inner[Math.floor(hash(i + f) * n)]; box(other, lerp(p[0], m.x, .15) + ox, top + rh - .2, lerp(p[1], m.z, .15) + oz, 0, 1.1, 1.9, .8, CHIM, i); }
     }
     if (tier === 3) box(other, m.x + ox, top + (ok ? rh : .3), m.z + oz, 0, Math.min(4, m.r), .5, .5, C("#F2C230"), i);
+    // Pariser Details: durchgehende schmiedeeiserne Balkone im 2. und 5. Stock, Dachgauben in der Mansarde
+    const IRON = C("#24272C"), GAUBE = C("#EDE6D8");
+    for (let k = 0; k < n; k++) {
+      const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < 4) continue;
+      const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, ry = Math.atan2(-(z1 - z0), x1 - x0), mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz;
+      for (const f of [2, 5]) if (m.h > f * 3.1 + 4 && split > lo) { const y = gy0 + 3.8 + (f - 1) * 3.1; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i); }
+      if (ok && m.h > 9) { const cnt = Math.min(6, Math.floor(len / 3.6)); for (let d = 0; d < cnt; d++) { const t = (d + .5) / cnt, px = x0 + (x1 - x0) * t + ox, pz = z0 + (z1 - z0) * t + oz;
+        box(other, px - nx * .9, top + .2, pz - nz * .9, ry, 1.3, 1.6, 1.4, GAUBE, i); box(other, px - nx * .9, top + 1.8, pz - nz * .9, ry, 1.5, .3, 1.6, rc, i); } }
+    }
     // Vorderseite: die längste Wand; dort Markise und Blumenkästen
     const [x0, z0] = pts[le], [x1, z1] = pts[(le + 1) % pts.length], len = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0);
     const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len;
@@ -399,20 +408,68 @@ async function openCity(cityUrl, root, api) {
 
   // ---------- Wahrzeichen (selbst gebaut, Ort aus den Daten) ----------
   const L = c => new THREE.MeshLambertMaterial({ color: c });
-  const stone = new THREE.MeshLambertMaterial({ color: "#F4F0E8", emissive: C("#FFE9C2"), emissiveIntensity: 0 });
+  const stone = new THREE.MeshLambertMaterial({ color: "#F6F1E6", emissive: C("#FFE9C2"), emissiveIntensity: 0 });
   const glowing = [];                                          // Materialien, die nachts leuchten: [Material, Stärke]
   const BUILD = {
     sacrecoeur() {
+      // Nachbau in echten Maßen: Portal mit drei Bögen nach Süden, Hauptkuppel 83 m mit Säulenkranz und Laterne, vier kleine Kuppeln, Apsis, Glockenturm im Norden
       const g = new THREE.Group(), M = (geo, mat = stone) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-      M(new THREE.BoxGeometry(34, 22, 52).translate(0, 11, -4)); M(new THREE.BoxGeometry(46, 16, 18).translate(0, 8, -6));
-      M(new THREE.CylinderGeometry(9, 9.5, 12, 24).translate(0, 28, -6)); M(new THREE.SphereGeometry(9.6, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.5, 1).translate(0, 34, -6));
-      M(new THREE.CylinderGeometry(1.6, 1.8, 5, 12).translate(0, 50, -6)); M(new THREE.ConeGeometry(1.8, 4, 12).translate(0, 54.5, -6));
-      for (const [dx, dz] of [[-13, 14], [13, 14], [-13, -22], [13, -22]]) { M(new THREE.CylinderGeometry(3.6, 3.8, 8, 16).translate(dx, 26, dz)); M(new THREE.SphereGeometry(3.8, 16, 8, 0, 7, 0, Math.PI / 2).scale(1, 1.5, 1).translate(dx, 30, dz)); M(new THREE.ConeGeometry(.8, 3, 8).translate(dx, 37, dz)); }
-      M(new THREE.BoxGeometry(9, 40, 9).translate(0, 20, -36)); M(new THREE.SphereGeometry(4.6, 16, 8, 0, 7, 0, Math.PI / 2).scale(1, 1.4, 1).translate(0, 40, -36));
-      M(new THREE.BoxGeometry(30, 12, 8).translate(0, 6, 25));
-      const dark = L("#5A5348"); for (const dx of [-8, 0, 8]) M(new THREE.BoxGeometry(5, 8, .6).translate(dx, 4, 29.1), dark);
-      M(new THREE.BoxGeometry(70, 1.2, 12).translate(0, -.6, 34), L("#E9E1D2"));
-      glowing.push([stone, .55]); g.userData.top = 56; return g;
+      const roof = new THREE.MeshLambertMaterial({ color: "#E6E1D6", emissive: C("#FFE9C2"), emissiveIntensity: 0 }), dark = L("#4E4A44"), deep = L("#2F2C29");
+      glowing.push([stone, .55], [roof, .5]);
+      // Kuppelform (eiförmig, römisch-byzantinisch) als Drehkörper; Rippen als schmale Leisten
+      const domeGeo = (r, h, n = 24) => { const pts = []; for (let k = 0; k <= 12; k++) { const t = k / 12, a = t * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(.01, r * Math.cos(a) * (1 - .12 * t * t)), h * Math.sin(a))); } return new THREE.LatheGeometry(pts, n); };
+      const dome = (x, y, z, r, h, drumH, cols, lantern) => {
+        M(new THREE.CylinderGeometry(r * 1.08, r * 1.12, drumH * .35, 24).translate(x, y + drumH * .175, z));                         // Sockel
+        M(new THREE.CylinderGeometry(r, r, drumH * .65, 24).translate(x, y + drumH * .35 + drumH * .325, z));                         // Tambour
+        const ci = new THREE.InstancedMesh(new THREE.CylinderGeometry(r * .035, r * .04, drumH * .6, 6), stone, cols), wi = new THREE.InstancedMesh(new THREE.BoxGeometry(r * .12, drumH * .38, .3), deep, cols);
+        for (let k = 0; k < cols; k++) { const a = k / cols * Math.PI * 2, a2 = (k + .5) / cols * Math.PI * 2;
+          _m.compose(_v.set(x + Math.cos(a) * r * 1.04, y + drumH * .35 + drumH * .3, z + Math.sin(a) * r * 1.04), _q.identity(), _s.set(1, 1, 1)); ci.setMatrixAt(k, _m);
+          _m.compose(_v.set(x + Math.cos(a2) * r * 1.005, y + drumH * .35 + drumH * .32, z + Math.sin(a2) * r * 1.005), _q.setFromEuler(_e.set(0, -a2 + Math.PI / 2, 0, "YXZ")), _s.set(1, 1, 1)); wi.setMatrixAt(k, _m); }
+        ci.castShadow = true; g.add(ci, wi);
+        M(new THREE.CylinderGeometry(r * 1.07, r * 1.07, r * .08, 24).translate(x, y + drumH, z));                                    // Gesims
+        M(domeGeo(r, h).translate(x, y + drumH, z), roof);
+        for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, rib = new THREE.Mesh(domeGeo(r * 1.015, h * 1.005, 3).scale(.06, 1, .06), roof); }   // (Rippen fein, über die Form angedeutet)
+        if (lantern) { const ly = y + drumH + h; M(new THREE.CylinderGeometry(r * .16, r * .18, r * .45, 12).translate(x, ly + r * .2, z));
+          const li = new THREE.InstancedMesh(new THREE.CylinderGeometry(r * .012, r * .012, r * .32, 4), stone, 8); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; _m.compose(_v.set(x + Math.cos(a) * r * .19, ly + r * .2, z + Math.sin(a) * r * .19), _q.identity(), _s.set(1, 1, 1)); li.setMatrixAt(k, _m); } g.add(li);
+          M(domeGeo(r * .2, r * .3, 12).translate(x, ly + r * .43, z), roof); M(new THREE.CylinderGeometry(r * .02, r * .03, r * .5, 6).translate(x, ly + r * .95, z), roof); M(new THREE.BoxGeometry(r * .2, r * .03, r * .03).translate(x, ly + r * 1.05, z), roof); }
+        else M(new THREE.ConeGeometry(r * .12, r * .7, 8).translate(x, y + drumH + h + r * .3, z), roof);
+      };
+      // Schiff und Querhaus (Kreuzform), Dächer flach geneigt aus Stein
+      M(new THREE.BoxGeometry(30, 26, 62).translate(0, 13, -2)); M(new THREE.BoxGeometry(52, 24, 24).translate(0, 12, -4));
+      M(new THREE.CylinderGeometry(15, 15, 22, 24, 1, false, Math.PI, Math.PI).translate(0, 11, -33));                                    // Apsis
+      for (let k = 0; k < 5; k++) { const a = Math.PI + (k + .5) / 5 * Math.PI, x = Math.cos(a) * 15, z = -33 + Math.sin(a) * 15;
+        M(new THREE.CylinderGeometry(4.2, 4.2, 14, 16).translate(x, 7, z)); M(domeGeo(4.4, 3.2, 16).translate(x, 14, z), roof); }   // Kapellenkranz
+      // Gesimse oben an Schiff, Querhaus und Apsis
+      M(new THREE.BoxGeometry(31.6, 1.2, 63.6).translate(0, 26.4, -2)); M(new THREE.BoxGeometry(53.6, 1.2, 25.6).translate(0, 24.4, -4)); M(domeGeo(15.6, 5, 24).scale(1, 1, 1).translate(0, 22, -33), roof);
+      M(new THREE.BoxGeometry(28, 4, 60).translate(0, 28.5, -2), roof); M(new THREE.BoxGeometry(50, 4, 22).translate(0, 26.5, -4), roof);
+      // Fensterreihen (dunkle Bogenfenster) an Schiff und Querhaus
+      const wins = []; for (const sx of [-1, 1]) { for (let z = -26; z <= 22; z += 6) if (Math.abs(z + 4) > 13) wins.push([sx * 15.05, 16, z, Math.PI / 2, 1]); for (const z of [-12, -4, 4]) wins.push([sx * 26.05, 14, z, Math.PI / 2, 1.3]); }
+      for (const x of [-20, -12, 12, 20]) wins.push([x, 14, 8.05, 0, 1.3], [x, 14, -16.05, 0, 1.3]);
+      // Bogenfenster: schmales Rechteck mit Halbkreis oben
+      const archW = new THREE.BoxGeometry(2.2, 6, .4).translate(0, -3, 0), archT = new THREE.CylinderGeometry(1.1, 1.1, .4, 12, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateZ(0);
+      const wI = new THREE.InstancedMesh(archW, deep, wins.length), tI = new THREE.InstancedMesh(archT, deep, wins.length);
+      wins.forEach(([x, y, z, ry, sc], k) => { _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0, "YXZ")), _s.set(sc, sc, 1)); wI.setMatrixAt(k, _m); tI.setMatrixAt(k, _m); }); g.add(wI, tI);
+      // Hauptkuppel und vier kleine Kuppeln
+      dome(0, 24, -4, 11, 26, 22, 24, true);
+      for (const [x, z] of [[-11, 24], [11, 24]]) dome(x, 26, z, 4.2, 7, 9, 10, false);
+      for (const [x, z] of [[-17, -18], [17, -18]]) dome(x, 24, z, 4.6, 7.5, 9, 10, false);
+      // Westfassade nach Süden: Vorhalle mit drei Bögen, darüber Giebel, zwei Reiterstandbilder (Bronze, dunkel)
+      M(new THREE.BoxGeometry(32, 18, 10).translate(0, 9, 34)); M(new THREE.BoxGeometry(18, 8, 8).translate(0, 22, 32));
+      for (const x of [-9, 0, 9]) { M(new THREE.BoxGeometry(6, 10, 1).translate(x, 5, 39.1), deep); M(new THREE.CylinderGeometry(3, 3, 1, 16, 1, false, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(x, 10, 39.1), deep); }
+      for (const x of [-13.5, -4.5, 4.5, 13.5]) M(new THREE.CylinderGeometry(.9, 1, 13, 10).translate(x, 6.5, 39.8));                  // Säulen der Vorhalle
+      M(new THREE.BoxGeometry(33, 1.4, 11).translate(0, 18.7, 34));                                                                      // Gesims über der Vorhalle
+      M(new THREE.CylinderGeometry(4.5, 4.5, .6, 24).rotateX(Math.PI / 2).translate(0, 26, 36.2), deep); M(new THREE.TorusGeometry(4.6, .5, 6, 24).translate(0, 26, 36.4));   // großes Rundfenster
+      for (const x of [-15, 15]) { const h = new THREE.Group(); h.position.set(x, 18, 37); g.add(h);
+        [[new THREE.BoxGeometry(1.2, 1.4, 3.2), 0, 1.6, 0], [new THREE.BoxGeometry(.9, 1.6, .9), 0, 2.9, .4], [new THREE.BoxGeometry(.6, 1.2, 1.2), 0, 2.7, 1.8]].forEach(([geo, a, b2, c2]) => { const o = new THREE.Mesh(geo.translate(a, b2, c2), L("#3E4A3C")); o.castShadow = true; h.add(o); }); }
+      M(new THREE.BoxGeometry(5, 2.5, 5).translate(-15, 18 + .0, 37), stone); M(new THREE.BoxGeometry(5, 2.5, 5).translate(15, 18, 37), stone);
+      // Glockenturm im Norden mit kleiner Kuppel
+      M(new THREE.BoxGeometry(11, 52, 11).translate(0, 26, -52)); M(new THREE.BoxGeometry(12, 1.2, 12).translate(0, 52, -52));
+      for (const r of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) M(new THREE.BoxGeometry(3.2, 9, .5).translate(0, 46, 5.6).applyMatrix4(new THREE.Matrix4().makeRotationY(r)).translate(0, 0, -52), deep);
+      dome(0, 53, -52, 5, 9, 8, 8, true);
+      // Freitreppe und Vorplatz
+      for (let k = 0; k < 8; k++) M(new THREE.BoxGeometry(60 - k * 3, .8, 3).translate(0, -k * .8 - .4, 41 + k * 3), L("#E9E1D2"));
+      M(new THREE.BoxGeometry(70, 1.2, 14).translate(0, -.6, 34), L("#E9E1D2"));
+      g.userData.top = 86; return g;
     },
     windmill(red) {
       const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: red ? "#C8102E" : "#7A5A3C", emissive: C(red ? "#FF2A4A" : "#000"), emissiveIntensity: 0 });
@@ -1046,14 +1103,14 @@ async function openCity(cityUrl, root, api) {
       b.g.position.set(p.x - Math.cos(yaw) * lane, hAt(p.x, p.z), p.z + Math.sin(yaw) * lane); b.g.rotation.y = yaw; });
     // Tauben
     birds.forEach((b, k) => {
-      let x, y, z, yaw, pitch = 0, flap, sc = 2.2, sit = false;
+      let x, y, z, yaw, pitch = 0, flap, sc = .8, sit = false;
       if (b.fly) { b.a += b.v * dt * (1 + b.scatter * 2); b.scatter = Math.max(0, b.scatter - dt * .35); const r = b.r + b.scatter * 50;
         x = home.x + Math.cos(b.a) * r; z = home.z + Math.sin(b.a) * r; y = b.y + Math.sin(T * 1.3 + k) * 3 + b.scatter * 25; yaw = -b.a + Math.PI; pitch = Math.cos(T * 1.3 + k) * .15;
-        flap = Math.sin(T * .7 + b.ph) > .3 && !b.scatter ? .15 : Math.sin(T * 14 + b.ph) * .9; sc = 2.6; }
+        flap = Math.sin(T * .7 + b.ph) > .3 && !b.scatter ? .15 : Math.sin(T * 14 + b.ph) * .9; sc = .9; }
       else if (b.up > 0) { b.up += dt; const u = b.up; x = b.x + Math.sin(b.yaw) * u * 9; z = b.z + Math.cos(b.yaw) * u * 9; y = hAt(b.x, b.z) + .3 + u * u * 4 + u * 3; yaw = b.yaw; pitch = -.5; flap = Math.sin(T * 18 + b.ph) * 1.1;
         if (u > 5) { b.up = 0; Object.assign(b, plaza()); } }
       else { x = b.x; z = b.z; y = hAt(x, z) + .32; const hop = (T * .4 + b.ph) % 4; if (hop < .25) { b.x += Math.sin(b.yaw) * dt * 3; b.z += Math.cos(b.yaw) * dt * 3; y += Math.sin(hop / .25 * Math.PI) * .2; } if (hop > 3.9) b.yaw += (Math.random() - .5) * .3;
-        yaw = b.yaw; flap = 0; pitch = Math.max(0, Math.sin(T * 5 + b.ph * 3)) ** 6 * .4; sc = 1.4; sit = true; }
+        yaw = b.yaw; flap = 0; pitch = Math.max(0, Math.sin(T * 5 + b.ph * 3)) ** 6 * .4; sc = .55; sit = true; }
       pM.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(pitch, yaw, 0, "YXZ")), _s.setScalar(sc));
       for (const k2 of ["body", "head", "neck", "tail", "beak"]) bird[k2].setMatrixAt(k, pM);
       for (const side of [0, 1]) { if (sit) pL.makeTranslation(side ? .2 : -.2, .2, .25).multiply(pR.makeRotationY(side ? Math.PI / 2 + .15 : Math.PI / 2 - .15)).multiply(pR.makeRotationX(side ? .35 : -.35)).multiply(pR.makeScale(.9, 1, .7));
