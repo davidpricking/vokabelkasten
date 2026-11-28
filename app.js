@@ -384,6 +384,7 @@ function choiceOpts(card, sol, dir, pool) {
   const side = dir === "de-en" ? "en" : "de", taken = new Set([norm(sol)]), out = [];
   const add = t => { const k = norm(t); if (t && !taken.has(k)) { taken.add(k); out.push(t); } };
   // Jedes Mal anders gemischt: ein bis drei eigene Fallen, der Rest zufällig aus den ähnlichsten Wörtern im Kasten.
+  const cf = card.cf && S.cards.find(x => x.id === card.cf); if (cf) add(cf[side]);
   const own = shuffle([...(card.dx && card.dx[side] || [])]), mine = own.length ? 1 + Math.floor(Math.random() * Math.min(3, own.length)) : 0;
   own.slice(0, mine).forEach(add);
   // Wörter aus dem Kasten, die dasselbe bedeuten oder gleich geschrieben sind, wären auch richtig: die fallen weg.
@@ -774,6 +775,10 @@ function startRound(unit) {
     pick = dueToday().slice(0, ROUND_SIZE);
     if (pick.length < ROUND_SIZE) pick = pick.concat(newCards().slice(0, Math.min(newAllowed(), ROUND_SIZE - pick.length)));
     pick = shuffle(pick);
+    // Verwechslungspaare kommen direkt hintereinander (höchstens 3 Partner extra)
+    const have = new Set(pick); let extra = 0;
+    pick = pick.flatMap(c => { const m = c.cf && S.cards.find(x => x.id === c.cf);
+      return m && m.level > 0 && extra < 3 && !have.has(m) ? (extra++, have.add(m), [c, m]) : [c]; });
   }
   const items = pick.map(c => c.id);
   if (!unit) items.push(...grammarItems());
@@ -782,7 +787,28 @@ function startRound(unit) {
         combo: 0, best: 0, xp: 0, up: 0, down: 0, sat: 0, gram: {}, rc: {}, gused: {}, timer: 0, newBadges: [] };
   renderCard();
 }
-function dirFor() { const d = L().dir; return d === "mix" ? (Math.random() < .5 ? "de-en" : "en-de") : d; }
+// Richtung nach Fach (nur bei der Standard-Einstellung Deutsch → Englisch):
+// ab Fach 3 manchmal Englisch → Deutsch, ab Fach 4 manchmal ein Lückensatz, ab Fach 5 manchmal eine Hörkarte (nur Ton, dann schreiben).
+function dirFor(card) {
+  const d = L().dir;
+  if (d === "mix") return Math.random() < .5 ? "de-en" : "en-de";
+  if (d !== "de-en" || !card) return d;
+  const r = Math.random(), lv = card.level;
+  if (lv >= 5 && canHear() && r < .2) return "hear";
+  if (lv >= 4 && r < .45 && clozeOf(card)) return "cloze";
+  if (lv >= 3 && r >= .75) return "en-de";
+  return "de-en";
+}
+// Lückensatz nur, wenn das englische Wort genau so im Beispielsatz steht (keine Formen-Zeile, keine Mehrdeutigkeit)
+function clozeOf(card) {
+  const ex = String(card.ex || "").trim(); if (!ex || /^formen:/i.test(ex)) return null;
+  let w = tileTarget(card.en || ""); if (isEn()) w = w.replace(/^to\s+/, "");
+  if (w.length < 2 || /[.?!…]/.test(w)) return null;
+  const re = new RegExp(`(^|[^\\p{L}'])(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?=[^\\p{L}]|$)`, "iu");
+  const m = re.exec(ex); if (!m) return null;
+  const at = m.index + m[1].length;
+  return { before: ex.slice(0, at), word: m[2], after: ex.slice(at + m[2].length) };
+}
 function roundHead() {
   const pct = Math.round(R.done.size / R.total * 100);
   return `<div class="progress"><button class="iconbtn" id="quit" aria-label="Runde beenden">${ICON.x}</button>
@@ -801,37 +827,42 @@ function renderCard() {
   const card = S.cards.find(c => c.id === R.queue[0]);
   if (!card) { R.queue.shift(); return renderCard(); }
   const vf = verbOf(card);
-  R.seen = R.seen || {}; R.helped = false; R.mode = null;
+  R.seen = R.seen || {}; R.known = R.known || {}; R.helped = false; R.mode = null;
   // Ganz neues Wort: erst anschauen, dann kommt es gleich in der Runde zum selbst Legen (das zählt)
   if (!vf && card.level === 0 && !R.practice && !R.seen[card.id] && !(card.id in R.first)) return renderPreview(card);
-  const dir = vf ? "verb" : card.chk && !R.practice ? "de-en" : dirFor();   // Gekonnt einsortiert: einmal in die schwere Richtung prüfen
-  const q = vf ? vf[0] : dir === "de-en" ? card.de : card.en;
-  const sol = vf ? verbSol(vf) : dir === "de-en" ? card.en : card.de;
+  // Gekonnt einsortiert, „Kenn ich schon“ oder Schreibwort: in der schweren Richtung prüfen
+  const dir = vf ? "verb" : (card.chk || R.known[card.id] || card.spell) && !R.practice ? "de-en" : dirFor(card);
+  const cz = dir === "cloze" && clozeOf(card), kdir = dir === "en-de" ? "en-de" : "de-en";
+  const q = vf ? vf[0] : dir === "en-de" ? card.en : card.de;
+  const sol = vf ? verbSol(vf) : dir === "en-de" ? card.de : card.en;
   const lname = lname0();
   const qHot = dir === "en-de" && hotSpot(card, q);   // schwierige Schreibstelle im englischen Wort leuchtet mit
-  const qHtml = qHot ? spellHtml(q, qHot, "spellq") : esc(q);
+  const qHtml = dir === "hear" ? `<button class="speak bighear" id="hear2">${ICON.speaker}Nochmal hören</button>`
+    : cz ? `<span class="cloze">${esc(cz.before)}<span class="clozegap">${"_".repeat(Math.max(4, cz.word.length))}</span>${esc(cz.after)}</span>`
+    : qHot ? spellHtml(q, qHot, "spellq") : esc(q);
   const pool = cardsL().filter(c => c.id !== card.id);
   const fresh = !R.done.has(card.id) && !(card.id in R.first);
   const useChoice = card.level <= 1 && fresh && pool.length >= 3 && !R.practice && !R.seen[card.id];
   // Hilfe nimmt mit dem Fach ab: Fach 1–3 Kacheln (ab Fach 3 mit mehr Fallen), ab Fach 4 selbst schreiben, Kacheln nur als Hilfe
-  const spellDay = card.spell && !R.practice && dir === "de-en";   // Schreibwort: am nächsten Tag das ganze Wort ohne Hilfe
-  const mode = useChoice ? "choice" : spellDay || S.input === "keyboard" || (dir === "de-en" && card.level >= 4) ? "keyboard" : dir === "en-de" ? "speak" : "tiles";
+  const spellDay = (card.spell || R.known[card.id]) && !R.practice && dir === "de-en";   // Schreibwort / „Kenn ich schon“: ganzes Wort ohne Hilfe
+  const mode = useChoice ? "choice" : spellDay || S.input === "keyboard" || dir === "hear" || cz || (dir === "de-en" && card.level >= 4) ? "keyboard" : dir === "en-de" ? "speak" : "tiles";
   R.mode = mode;
   const label = R.unit === FREE ? " · Freies Üben" : R.unit && R.unit.startsWith(TAG) ? (R.unit.startsWith(TAG + WB) ? " · Wordbank " + esc(R.unit.slice((TAG + WB).length).replace(/-/g, " ")) : " · #" + esc(R.unit.slice(TAG.length))) : R.practice ? " · Testtraining" : "";
   app.replaceChildren(h(`${roundHead()}
     <div class="icard" id="icard">
-      <div class="spread"><span class="eyebrow">${vf ? (S.verbPP ? "Simple past und past participle" : "Simple past") : dir === "de-en" ? `Deutsch → ${esc(lname)}` : `${esc(lname)} → Deutsch`}${label}</span>
+      <div class="spread"><span class="eyebrow">${vf ? (S.verbPP ? "Simple past und past participle" : "Simple past") : dir === "hear" ? "Hörkarte · schreib, was du hörst" : cz ? "Lückensatz · welches Wort fehlt?" : dir === "de-en" ? `Deutsch → ${esc(lname)}` : `${esc(lname)} → Deutsch`}${label}</span>
         ${dir === "en-de" && canHear() ? `<button class="speak" id="hear">${ICON.speaker}Anhören</button>` : ""}</div>
       ${card.level === 0 && fresh && !R.practice ? '<span class="newtag">Neues Wort</span>' : isMonster(card) ? `<span class="newtag montag">👾 Monster-Wort · noch ${Math.max(1, 3 - card.level)} ♥</span>` : ""}
       ${mode === "speak" ? `<div class="flip" id="flip"><div class="face front"><div class="q">${qHtml}</div></div><div class="face back"><div class="q">${esc(sol)}</div></div></div>`
-        : `<div class="q">${qHtml}</div>`}
+        : `<div class="q${cz ? " clozeq" : ""}">${qHtml}</div>${cz ? `<p class="pde">${esc(card.de)}</p>` : ""}`}
       ${vf ? `<p class="muted small vhint">${esc(vf[3])} · ${S.verbPP ? "Wie heißen die beiden anderen Formen?" : "Wie heißt die Vergangenheit?"}</p>` : ""}
       <div id="answerArea"></div>
       <div id="fb"></div>
     </div>`));
   bindQuit();
   if ($("#hear")) $("#hear").onclick = () => say(card.en);
-  if (dir === "en-de" && canHear() && !useChoice) say(card.en);
+  if ((dir === "en-de" || dir === "hear") && canHear() && !useChoice) say(card.en);
+  if ($("#hear2")) $("#hear2").onclick = () => say(card.en);
   liftCard(card.level, q);
   // Verben: Modus wählt das Kind im Verben-Menü (S.verbMode): Formen ziehen oder selbst schreiben
   if (vf) return (S.verbMode === "type" ? verbTypeUi : verbSlotsUi)($("#answerArea"), vf, (res, typed) => answered(card, res === true ? "good" : res === false ? "bad" : res, sol, dir, typed));
@@ -847,8 +878,8 @@ function renderCard() {
       done(ok ? "good" : "bad", ok ? "" : opts[+b.dataset.i]);
     });
   } else if (mode === "tiles") tilesUi(area, sol, card.level, done);
-  else if (mode === "speak") speakUi(area, sol, done);
-  else keyboardUi(area, sol, dir, done, dir === "de-en" && S.input !== "keyboard" && !spellDay ? () => {
+  else if (mode === "speak") speakUi(area, sol, done, pool.length >= 3 ? choiceOpts(card, sol, dir, pool) : null);
+  else keyboardUi(area, sol, kdir, done, kdir === "de-en" && S.input !== "keyboard" && !spellDay ? () => {
     R.helped = true; tilesUi(area, sol, card.level, (res, typed) => done(res === "bad" ? "bad" : "near", typed)); } : null);
 }
 function renderPreview(card) {
@@ -867,12 +898,15 @@ function renderPreview(card) {
       ${m ? mnemonicHtml(m, tileTarget(card.en)) : ""}
       <p class="muted small" style="text-align:center">Gleich legst du es selbst.</p>
       <button class="btn wide" id="next">Hab ich mir angeschaut</button>
+      <button class="btn ghost wide" id="known" style="margin-top:8px">Kenn ich schon, frag mich gleich</button>
     </div>`));
   bindQuit();
   if ($("#hear")) $("#hear").onclick = () => say(card.en);
   if (canHear()) say(card.en);
   playMnemo($("#icard"));
   const nx = $("#next"); nx.focus({ preventScroll: true }); nx.onclick = renderCard;
+  // Kenn ich schon: sofort ohne Hilfe abfragen. Richtig = weit nach hinten (wie beim Schnell-Sortieren), sonst normal lernen.
+  $("#known").onclick = () => { R.known[card.id] = 1; R.queue.splice(R.queue.indexOf(card.id), 1); R.queue.unshift(card.id); renderCard(); };
 }
 // ---------- Schreibwort: zweimal „Fast“ beim selben Wort ----------
 // Die Stelle kommt aus dem echten Fehler (frend → „ie“). Dann: 1. Stelle aus 3 wählen, 2. Stelle selbst tippen, 3. morgen ganzes Wort ohne Hilfe.
@@ -1038,26 +1072,40 @@ function checkSpoken(heard, sol) {
   const x = norm(heard).replace(/[.,!?]/g, ""), xs = x.replace(/^(der|die|das|ein|eine|einen|sich)\s+/, "");
   return deForms(sol).some(o => o === x || o === xs || (o.length >= 5 && lev(xs, o) <= 1) || (o.length >= 3 && ` ${x} `.includes(` ${o} `)));
 }
-function speakUi(area, sol, done) {
-  let turned = false;
-  const turn = () => {
-    if (turned) return; turned = true;
-    stopListening();
-    $("#flip").classList.add("turned"); sound("flip");
-    area.replaceChildren(h(`<p class="muted small" style="text-align:center">Wusstest du es?</p>
-      <div class="choices"><button class="choice yes" id="yes">✓ Gewusst</button><button class="choice no" id="no">✗ Nicht gewusst</button></div>`));
-    $("#yes").onclick = () => done("good", "");
-    $("#no").onclick = () => done("bad", "");
+// Ohne Mikrofon (oder auf Wunsch): Auswahl aus 4 statt „Gewusst / Nicht gewusst“, denn Kinder schätzen sich oft zu gut ein.
+function speakUi(area, sol, done, opts) {
+  let over = false;
+  const flip = () => { $("#flip").classList.add("turned"); sound("flip"); };
+  const choose = () => {
+    if (over) return; stopListening();
+    if (!opts) {   // zu wenige Wörter im Kasten für eine Auswahl: wie früher umdrehen
+      over = true; flip();
+      area.replaceChildren(h(`<p class="muted small" style="text-align:center">Wusstest du es?</p>
+        <div class="choices"><button class="choice yes" id="yes">✓ Gewusst</button><button class="choice no" id="no">✗ Nicht gewusst</button></div>`));
+      $("#yes").onclick = () => done("good", ""); $("#no").onclick = () => done("bad", "");
+      return;
+    }
+    area.replaceChildren(h(`<div class="choices">${opts.map((o, i) => `<button class="choice" data-i="${i}">${esc(o)}</button>`).join("")}</div>
+      <div class="row lrow"><button class="link" id="sgive">Weiß ich nicht</button></div>`));
+    $$(".choice", area).forEach(b => b.onclick = () => {
+      if (over) return; over = true;
+      const ok = opts[+b.dataset.i] === sol;
+      $$(".choice", area).forEach(x => { if (opts[+x.dataset.i] === sol) x.classList.add("right"); });
+      if (!ok) b.classList.add("wrong");
+      flip(); done(ok ? "good" : "bad", ok ? "" : opts[+b.dataset.i]);
+    });
+    $("#sgive").onclick = () => { if (over) return; over = true; flip(); done("bad", ""); };
   };
+  if (!SR) return choose();
   area.replaceChildren(h(`<div class="speakbox">
-    ${SR ? `<button class="bigmic" id="bigmic">${ICON.mic}<span>Sag es auf Deutsch</span></button><p class="muted small" id="heard" aria-live="polite"></p>` : ""}
-    <button class="btn ${SR ? "ghost " : ""}wide" id="turn">Karte umdrehen</button></div>`));
-  $("#turn").onclick = turn;
-  $("#flip").onclick = turn;
-  if (SR) $("#bigmic").onclick = () => listenDe(sol, (ok, heard) => {
-    if (ok) { $("#flip").classList.add("turned"); done("good", heard); }
-    else $("#heard").textContent = heard ? `Ich habe „${heard}“ verstanden. Sag es noch einmal oder dreh die Karte um.` : "Nichts gehört. Tipp noch einmal aufs Mikrofon.";
-  }, turn);
+    <button class="bigmic" id="bigmic">${ICON.mic}<span>Sag es auf Deutsch</span></button><p class="muted small" id="heard" aria-live="polite"></p>
+    <button class="btn ghost wide" id="turn">Lieber auswählen</button></div>`));
+  $("#turn").onclick = choose;
+  $("#bigmic").onclick = () => listenDe(sol, (ok, heard) => {
+    if (over) return;
+    if (ok) { over = true; flip(); done("good", heard); }
+    else $("#heard").textContent = heard ? `Ich habe „${heard}“ verstanden. Sag es noch einmal oder wähl aus.` : "Nichts gehört. Tipp noch einmal aufs Mikrofon.";
+  }, choose);
 }
 function listenDe(sol, cb, fallback) {
   if (rec) { stopListening(); return; }
@@ -1185,6 +1233,11 @@ function answered(card, result, sol, dir, typed) {
   const dl = dayLog(); dl.ans++; if (result !== "bad") dl.right++;
   if (firstTime && !R.practice) { delete card.chk; taskDone(); }
   if (firstTime) { R.first[card.id] = result; if (result !== "bad") R.good++; if (!R.practice) grade(card, result); else if (card.level > 0) { if (result === "bad") grade(card, "bad"); else if (result === "good") rest(card); } }
+  if (firstTime && !R.practice && R.known && R.known[card.id] && from === 0 && result === "good") { card.level = 5; card.st = 30; card.df = 5; card.ivl = 30; card.due = spreadDue(7, 56); }
+  // Verwechslung: Die Antwort ist ein anderes Wort aus dem Kasten. Beide werden als Paar gemerkt und gleich zusammen abgefragt.
+  const side = dir === "en-de" ? "de" : "en";
+  const mix = result === "bad" && typed && dir !== "verb" ? cardsL().find(c => c.id !== card.id && c[side] && check(typed, c[side]) === "good") : null;
+  if (mix) { card.cf = mix.id; mix.cf = card.id; if (!R.practice && mix.level > 0 && !R.queue.includes(mix.id) && !R.done.has(mix.id)) { R.queue.splice(Math.min(R.queue.length, 1), 0, mix.id); R.total++; } }
   // Beim freien Üben: falsch rutscht zwei Fächer zurück, richtig bleibt im Fach und die Wartezeit beginnt von vorn.
   const to = card.level, moved = firstTime && !R.practice, slipped = firstTime && R.practice && to < from, rested = firstTime && R.practice && result === "good" && to > 0;
   R.queue.shift();
@@ -1193,7 +1246,7 @@ function answered(card, result, sol, dir, typed) {
   if (result === "bad") { R.combo = 0; card.miss = (card.miss || 0) + 1; }
   else if (firstTime) { R.combo++; R.best = Math.max(R.best, R.combo); }
   if (moved && from < 3 && to >= 3) { R.sat++; dl.sat = (dl.sat || 0) + 1; }
-  if (firstTime && !R.practice && dir === "de-en") spellTrack(card, result, typed);
+  if (firstTime && !R.practice && dir !== "en-de" && dir !== "verb") spellTrack(card, result, typed);
   if (moved && to > from && result === "good") dl.up = (dl.up || 0) + 1;
   monsterHit(card, from, to, result, moved);
   if (result !== "bad" && firstTime) dl.combo = Math.max(dl.combo || 0, R.combo);
@@ -1214,6 +1267,8 @@ function answered(card, result, sol, dir, typed) {
   const bot = BOTS[S.bot] || BOTS.chatgpt;
   $("#fb").replaceChildren(h(`<div class="feedback ${msg[0]}"><strong>${msg[1]}</strong>${msg[2] ? `<span class="fbtext">${msg[2]}</span>` : ""}
       ${where ? `<span class="fachinfo">${where}</span>` : ""}
+      ${dir === "hear" || dir === "cloze" ? `<span class="fbtext">= ${esc(card.de)}</span>` : ""}
+      ${mix ? `<div class="pair"><b>Verwechselt mit:</b><span><b>${esc(mix.en)}</b> = ${esc(mix.de)}</span><span><b>${esc(card.en)}</b> = ${esc(card.de)}</span><span class="small">Gleich kommen beide noch einmal.</span></div>` : ""}
       ${mn ? mnemonicHtml(mn, tileTarget(card.en)) : ""}
       ${card.ex ? `<div class="extra"><i>${esc(card.ex)}</i></div>` : ""}
       <div class="row">${canHear() ? `<button class="speak" id="say2">${ICON.speaker}${esc(card.en)}</button>` : ""}
