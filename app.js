@@ -769,6 +769,9 @@ function bindBackup() {
 // ---------- Klassenarbeit: Datum + Units, die App plant bis dahin ----------
 // Ein Wort ist „sicher“, wenn es an zwei verschiedenen Tagen ohne Hilfe gewusst wurde (card.xok, card.xday).
 const EXAM = "\u0000exam", MOCK = "\u0000mock";
+// Probe-Klassenarbeit als Arbeitsbogen: klassenarbeit.js (Vorlage zum Umbauen steht dort)
+let kaInst = null;
+function KA() { return kaInst || (kaInst = window.KA_MAKE({ L, exam, examCards, cardsAll, gData, gStore, shuffle, clozeOf, tileTarget, canHear, say, check, gnorm, esc, $, h, toast, renderHome, startRound, MOCK, save, getApp: () => app })); }
 function exam() { const l = L(), e = l.exam; if (e && e.date < today()) { delete l.exam; save(); return null; } return e || null; }
 function examDays() { const e = exam(); return e ? Math.round((e.date - today()) / DAY) : 0; }
 function examCards() { const e = exam(); if (!e) return []; const off = L().off || []; return cardsAll().filter(c => e.units.includes(c.unit) && !off.includes(c.unit)); }
@@ -777,21 +780,21 @@ function examCard() {
   if (L().kind === "verbs" || !cardsAll().length) return "";
   const e = exam();
   if (!e) return `<details class="panel"><summary><b>📝 Klassenarbeit eintragen</b></summary>
-    <p class="muted small">Datum und Units eintragen. Die App plant bis dahin, fragt ohne Hilfe ab wie in der Arbeit und macht kurz vorher eine Probearbeit.</p>
+    <p class="muted small">Datum, Units und Grammatik eintragen. Die App plant bis dahin, fragt ohne Hilfe ab wie in der Arbeit und macht Probearbeiten wie auf Papier.</p>
     <button class="btn ghost" id="examNew">Eintragen</button></details>`;
   const cs = examCards(), ok = cs.filter(examSafe).length, d = examDays(), pct = cs.length ? Math.round(ok / cs.length * 100) : 0;
-  const left = cs.length - ok, perDay = d > 1 ? Math.ceil(left / (d - 1)) : left;
+  const mk = (L().mocks || []).slice(-1)[0], left = cs.length - ok, perDay = d > 1 ? Math.ceil(left / (d - 1)) : left;
   return `<section class="panel exam"><div class="spread"><div><span class="eyebrow">📝 Klassenarbeit ${d === 0 ? "heute" : d === 1 ? "morgen" : `in ${d} Tagen`}</span><br><b>${esc(e.units.join(", "))}</b></div>
       <button class="link" id="examEdit">Ändern</button></div>
     <div class="bar exambar"><i style="width:${pct}%"></i></div>
     <p class="small">${ok} von ${cs.length} Wörtern sicher.${left && d > 1 ? ` Schaff heute etwa ${perDay}.` : ""}</p>
-    <div class="row"><button class="btn" id="examGo">Für die Arbeit üben</button>${d <= 3 ? `<button class="btn ghost" id="examMock">Probearbeit</button>` : ""}</div>
-    <p class="muted small">Sicher heißt: an zwei verschiedenen Tagen ohne Hilfe gewusst.${d > 3 ? " Die Probearbeit kommt in den letzten 3 Tagen." : ""}</p></section>`;
+    <div class="row"><button class="btn" id="examGo">Für die Arbeit üben</button><button class="btn ghost" id="examMock">Probearbeit</button></div>
+    <p class="muted small">Sicher heißt: an zwei verschiedenen Tagen ohne Hilfe gewusst.${mk ? ` Letzte Probearbeit: ${mk.sum} von ${mk.max} Punkten.` : " Die Probearbeit ist ein Arbeitsbogen wie in der Schule."}</p></section>`;
 }
 function bindExam() {
   [$("#examNew"), $("#examEdit")].forEach(b => b && (b.onclick = () => renderExamEdit()));
   if ($("#examGo")) $("#examGo").onclick = () => startRound(EXAM);
-  if ($("#examMock")) $("#examMock").onclick = () => startRound(MOCK);
+  if ($("#examMock")) $("#examMock").onclick = () => KA().renderMockPaper();
 }
 function renderExamEdit() {
   const old = exam(), e = old || { date: today() + 14 * DAY, units: L().pos && L().pos.u ? [L().pos.u] : [] }, us = unitList(), sel = new Set(e.units);
@@ -799,8 +802,10 @@ function renderExamEdit() {
     <section class="panel"><label><b>Wann ist die Arbeit?</b><br><input type="date" id="exDate" class="answer" value="${dayKey(e.date)}" min="${dayKey()}"></label>
       <h3>Welche Units?</h3><div class="chips">${us.map((u, i) => `<button class="chip" data-exu="${i}" aria-pressed="${sel.has(u)}">${esc(u)}</button>`).join("")}</div>
       <p class="muted small">Wähl nur, was die Lehrerin angesagt hat. Die Wörter dieser Units kommen bis zur Arbeit dran, auch wenn ihr im Buch noch nicht ganz so weit seid.</p>
+      ${KA().kaGramHtml(e)}
       <div class="row"><button class="btn" id="exSave">Speichern</button>${old ? '<button class="btn ghost" id="exDel">Löschen</button>' : ""}<button class="link" id="exBack">Zurück</button></div></section>`));
-  $$("[data-exu]").forEach(b => b.onclick = () => { const u = us[+b.dataset.exu]; sel.has(u) ? sel.delete(u) : sel.add(u); b.setAttribute("aria-pressed", sel.has(u)); });
+  const gram = KA().kaGramBind(e, () => us.filter(u => sel.has(u)));
+  $$("[data-exu]").forEach(b => b.onclick = () => { const u = us[+b.dataset.exu]; sel.has(u) ? sel.delete(u) : sel.add(u); b.setAttribute("aria-pressed", sel.has(u)); gram.redraw && gram.redraw(); });
   $("#exBack").onclick = () => renderHome();
   if ($("#exDel")) $("#exDel").onclick = () => { delete L().exam; save(); renderHome(); };
   $("#exSave").onclick = () => {
@@ -808,17 +813,11 @@ function renderExamEdit() {
     const date = new Date(v[0], v[1] - 1, v[2]).getTime(); if (date < today()) return toast("Das Datum liegt in der Vergangenheit.");
     if (!sel.size) return toast("Wähl mindestens eine Unit.");
     const fresh = !old || old.date !== date;
-    L().exam = { date, units: us.filter(u => sel.has(u)), set: Date.now() };
+    L().exam = { date, units: us.filter(u => sel.has(u)), set: Date.now(), ...(gram.get ? gram.get() : {}) };
+    if (fresh) delete L().mocks;
     if (fresh) examCards().forEach(c => { delete c.xok; delete c.xday; });
     save(); renderHome();
   };
-}
-function mockHtml() {
-  const n = R.total, g = R.good, pct = n ? Math.round(g / n * 100) : 0;
-  const note = pct >= 90 ? "1" : pct >= 78 ? "2" : pct >= 64 ? "3" : pct >= 50 ? "4" : pct >= 30 ? "5" : "6";
-  const wrong = Object.entries(R.first).filter(([, r]) => r === "bad").map(([id]) => S.cards.find(c => c.id === id)).filter(Boolean);
-  return `<p class="mocknote">${pct} % richtig · grobe Einschätzung: Note ${note}</p>
-    ${wrong.length ? `<div class="pair"><b>Diese Wörter noch üben:</b>${wrong.map(c => `<span><b>${esc(c.en)}</b> = ${esc(c.de)}</span>`).join("")}</div>` : "<p>Alles gewusst. Du bist bereit!</p>"}`;
 }
 function wordsCard(nu, nw) {
   if (L().kind === "verbs") return "";
@@ -916,7 +915,7 @@ function startRound(unit) {
     if (!p.length) p = shuffle(all.slice());
     pick = shuffle(p.slice(0, ROUND_SIZE));
   } else if (unit === MOCK) {
-    pick = shuffle(examCards().slice()).slice(0, 20);
+    const ids = L().mockFix || []; pick = shuffle(cardsAll().filter(c => ids.includes(c.id)));   // Fehler aus der Probearbeit
   } else if (unit === FREE) {
     const all = cardsL().filter(c => c.level || !isPaused(c));
     pick = shuffle([...all]).sort((a, b) => a.level - b.level).slice(0, Math.max(ROUND_SIZE, Math.ceil(all.length / 3)));
@@ -939,7 +938,7 @@ function startRound(unit) {
   const items = pick.map(c => c.id);
   if (!unit) items.push(...grammarItems());
   if (!items.length) { toast("Noch keine Vokabeln vorhanden"); return; }
-  R = { practice: !!unit && unit !== EXAM, exam: unit === EXAM || unit === MOCK, mock: unit === MOCK, unit, queue: items, total: items.length, done: new Set(), first: {}, good: 0, last: Date.now(),
+  R = { practice: !!unit && unit !== EXAM, exam: unit === EXAM || unit === MOCK, mock: false, fix: unit === MOCK, unit, queue: items, total: items.length, done: new Set(), first: {}, good: 0, last: Date.now(),
         combo: 0, best: 0, xp: 0, up: 0, down: 0, sat: 0, gram: {}, rc: {}, gused: {}, timer: 0, newBadges: [] };
   renderCard();
 }
@@ -1004,7 +1003,7 @@ function renderCard() {
   const spellDay = ((card.spell || R.known[card.id]) && !R.practice && dir === "de-en") || (R.exam && (R.mock || card.level >= 2));   // Schreibwort / „Kenn ich schon“: ganzes Wort ohne Hilfe
   const mode = useChoice ? "choice" : spellDay || S.input === "keyboard" || dir === "hear" || cz || (dir === "de-en" && card.level >= 4) ? "keyboard" : dir === "en-de" ? "speak" : "tiles";
   R.mode = mode;
-  const label = R.unit === FREE ? " · Freies Üben" : R.unit && R.unit.startsWith(TAG) ? (R.unit.startsWith(TAG + WB) ? " · Wordbank " + esc(R.unit.slice((TAG + WB).length).replace(/-/g, " ")) : " · #" + esc(R.unit.slice(TAG.length))) : R.mock ? " · Probearbeit" : R.exam ? " · Klassenarbeit" : R.practice ? " · Testtraining" : "";
+  const label = R.unit === FREE ? " · Freies Üben" : R.unit && R.unit.startsWith(TAG) ? (R.unit.startsWith(TAG + WB) ? " · Wordbank " + esc(R.unit.slice((TAG + WB).length).replace(/-/g, " ")) : " · #" + esc(R.unit.slice(TAG.length))) : R.fix ? " · Fehler aus der Probearbeit" : R.exam ? " · Klassenarbeit" : R.practice ? " · Testtraining" : "";
   app.replaceChildren(h(`${roundHead()}
     <div class="icard" id="icard">
       <div class="spread"><span class="eyebrow">${vf ? (S.verbPP ? "Simple past und past participle" : "Simple past") : dir === "hear" ? "Hörkarte · schreib, was du hörst" : cz ? "Lückensatz · welches Wort fehlt?" : dir === "de-en" ? `Deutsch → ${esc(lname)}` : `${esc(lname)} → Deutsch`}${label}</span>
@@ -1495,11 +1494,11 @@ function renderSummary() {
   if (R.unit && R.unit.startsWith(TAG)) dayLog().tag = 1;
   const doneQ = checkQuests();
   checkBadges(); save();
-  const what = R.mock ? "Probearbeit geschafft" : R.unit === FREE || (R.unit && R.unit.startsWith(TAG)) ? "Übungsrunde geschafft" : R.practice ? "Testtraining geschafft" : "Runde geschafft";
+  const what = R.fix ? "Fehler aus der Probearbeit geübt" : R.unit === FREE || (R.unit && R.unit.startsWith(TAG)) ? "Übungsrunde geschafft" : R.practice ? "Testtraining geschafft" : "Runde geschafft";
   app.replaceChildren(h(`<div class="done">
     <p class="eyebrow">${what}</p>
     <div class="score">${g}/${n}</div>
-    ${R.mock ? mockHtml() : `<p>${g === n ? (S.name ? `Stark, ${esc(S.name)}! Alles beim ersten Versuch gewusst.` : "Alles beim ersten Versuch gewusst.") : "beim ersten Versuch gewusst. Die anderen hast du am Ende auch geschafft."}</p>`}
+    ${`<p>${g === n ? (S.name ? `Stark, ${esc(S.name)}! Alles beim ersten Versuch gewusst.` : "Alles beim ersten Versuch gewusst.") : "beim ersten Versuch gewusst. Die anderen hast du am Ende auch geschafft."}</p>`}
     ${R.mock ? "" : R.practice ? '<p class="muted small">Beim freien Üben und beim Testtraining bleiben richtige Wörter in ihrem Fach, ihre Wartezeit beginnt neu. Falsche rutschen zwei Fächer zurück und kommen morgen wieder.</p>'
       : `<div class="moves">${R.up ? `<span class="up">${R.up} ${R.up === 1 ? "Karte" : "Karten"} nach hinten</span>` : ""}${R.down ? `<span class="down">${R.down} zurück</span>` : ""}</div>
          ${kastenHtml(levelCounts())}`}
