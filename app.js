@@ -676,7 +676,8 @@ function renderHomeView() {
   const units = [...new Set(every.map(c => c.unit))];
   const lv = levelOf(S.xp), todo = due + nl + gd;
   const placeU = units.find(u => !paused.includes(u) && !off.includes(u) && canPlace(u));
-  const parts = [due && `${due} ${due === 1 ? "Wiederholung" : "Wiederholungen"}`, nl && `${nl} neue ${nl === 1 ? "Wort" : "Wörter"}`, gd && `${gd} Grammatik`].filter(Boolean);
+  const nlUnits = [...new Set(newCards().slice(0, nl).map(c => c.unit + (c.part ? " " + c.part : "")))];
+  const parts = [due && `${due} ${due === 1 ? "Wiederholung" : "Wiederholungen"}`, nl && `${nl} neue ${nl === 1 ? "Wort" : "Wörter"}${nlUnits.length && nlUnits.length <= 2 ? ` aus ${esc(nlUnits.join(" und "))}` : ""}`, gd && `${gd} Grammatik`].filter(Boolean);
   app.replaceChildren(h(`
     <div class="spread">
       <nav class="langs" aria-label="Sprachen">
@@ -1026,7 +1027,10 @@ function renderCard() {
   const done = (result, typed) => answered(card, result, sol, dir, typed);
   if (mode === "choice") {
     const opts = choiceOpts(card, sol, dir, pool);
-    area.replaceChildren(h(`<div class="choices">${opts.map((o, i) => `<button class="choice" data-i="${i}">${esc(o)}</button>`).join("")}</div>`));
+    area.replaceChildren(h(`<div class="choices">${opts.map((o, i) => `<button class="choice" data-i="${i}">${esc(o)}</button>`).join("")}</div>
+      <div class="row lrow"><button class="link" id="cgive">Weiß ich nicht</button></div>`));
+    // Nicht raten: Wer es nicht weiß, sieht die Lösung, und das Wort kommt in der Runde gleich noch einmal.
+    $("#cgive").onclick = () => { $$(".choice", area).forEach(x => { if (opts[+x.dataset.i] === sol) x.classList.add("right"); }); done("bad", ""); };
     $$(".choice", area).forEach(b => b.onclick = () => {
       const ok = opts[+b.dataset.i] === sol;
       $$(".choice", area).forEach(x => { if (opts[+x.dataset.i] === sol) x.classList.add("right"); });
@@ -1381,6 +1385,17 @@ function mnemonicHtml(x, word) {
   return `<div class="mnemo"><span class="mnemo-pic" aria-hidden="true" data-frames="${esc(x[1])}">${esc(fr[0])}</span>
     <span><b class="mnemo-k">Eselsbrücke</b>${spell}${gmark(x[2])}</span></div>`;
 }
+// Lob zur Aufgabe, nicht zur Person: Was genau war richtig? (Leitfaden R4)
+function praiseFor(card, dir, firstTime, from) {
+  if (!firstTime) return "Jetzt sitzt es. Genau dafür kam es noch einmal.";
+  if (card.spell || (card.sp && card.nearN)) { const w = tileTarget(card.en), sp = card.sp; return sp ? `Diesmal mit ${esc(w.substr(sp.at, sp.len))} an der richtigen Stelle.` : "Richtig geschrieben."; }
+  if (dir === "hear") return "Richtig gehört und geschrieben.";
+  if (dir === "cloze") return "Richtig eingesetzt.";
+  if (dir === "en-de") return "Richtig verstanden.";
+  if (R.mode === "keyboard") return from >= 4 ? "Ohne Hilfe richtig geschrieben." : "Richtig geschrieben.";
+  if (R.mode === "tiles") return "Richtig gelegt.";
+  return "";
+}
 function answered(card, result, sol, dir, typed) {
   if (R.mode === "choice" && result === "good" && !R.practice && !R.seen[card.id]) return choiceOk(card);
   tick();
@@ -1418,7 +1433,7 @@ function answered(card, result, sol, dir, typed) {
   sound(result === "bad" ? "bad" : "good");
   const where = slipped ? `Zurück in Fach ${to}, kommt morgen wieder.` : rested ? `Bleibt in Fach ${to}, kommt ${whenText(card)} wieder.` : !moved ? "" : from === 0 ? `Ab in Fach ${to}, kommt ${whenText(card)} wieder.`
     : to > from ? `Weiter in Fach ${to}, kommt ${whenText(card)} wieder.` : to < from ? `Zurück in Fach ${to}, kommt morgen wieder.` : `Bleibt in Fach ${to}, kommt ${whenText(card)} wieder.`;
-  const msg = result === "good" ? ["good", pick(["Richtig!", "Super!", "Genau!", "Stark!"]), ""]
+  const msg = result === "good" ? ["good", "Richtig!", praiseFor(card, dir, firstTime, from)]
     : result === "near" && R.helped ? ["near", "Richtig, mit Hilfe.", "Bleibt im Fach. Nächstes Mal schaffst du es allein."]
     : result === "near" && card.spell && R.spot && R.spot[card.id] ? ["near", "Fast! Das ist jetzt ein Schreibwort.", `Wir üben gleich nur die schwierige Stelle: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
     : result === "near" ? ["near", "Fast!", `Achte auf die Schreibweise: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
@@ -1474,12 +1489,14 @@ function renderRoundTask() {
     if (ok) { R.done.add(item); if (first) { R.combo++; R.best = Math.max(R.best, R.combo); } }
     else { R.combo = 0; R.queue.splice(Math.min(R.queue.length, 3), 0, item); }
     sound(ok ? "good" : "bad");
-    $("#fb").replaceChildren(h(taskFeedback(ok, full, why, t) + (ok ? "" : gTip(t, +ti)) + `<button class="btn wide${ok ? " auto" : ""}" id="next" style="margin-top:12px">Weiter</button>`));
+    const wq = ok && first ? whyHtml(t, +ti) : "";
+    $("#fb").replaceChildren(h(taskFeedback(ok, full, why, t, !!wq) + (ok ? "" : gTip(t, +ti)) + wq + `<button class="btn wide${ok && !wq ? " auto" : ""}" id="next" style="margin-top:12px">Weiter</button>`));
     bindSay($("#fb"));
     if ($("#say2")) $("#say2").onclick = () => say(full);
     addXp(ok ? (first ? 10 : 4) : 0);
     checkGoal(); checkBadges(); save();
-    nextButton(ok);
+    nextButton(ok && !wq);
+    bindWhy($("#fb"), t, save);
   });
 }
 function renderSummary() {
@@ -1498,7 +1515,9 @@ function renderSummary() {
   app.replaceChildren(h(`<div class="done">
     <p class="eyebrow">${what}</p>
     <div class="score">${g}/${n}</div>
-    ${`<p>${g === n ? (S.name ? `Stark, ${esc(S.name)}! Alles beim ersten Versuch gewusst.` : "Alles beim ersten Versuch gewusst.") : "beim ersten Versuch gewusst. Die anderen hast du am Ende auch geschafft."}</p>`}
+    ${`<p>${g === n ? "Alles beim ersten Versuch gewusst." : "beim ersten Versuch gewusst. Die anderen hast du am Ende auch geschafft."}</p>`}
+    ${(() => { const fixed = Object.entries(R.first).filter(([id, r]) => r === "bad" && !id.startsWith("g|") && R.done.has(id)).map(([id]) => S.cards.find(c => c.id === id)).filter(Boolean);
+      return fixed.length ? `<p class="small">Am Ende geschafft: ${fixed.slice(0, 6).map(c => `<b>${esc(c.en)}</b>`).join(", ")}${fixed.length > 6 ? " …" : ""}. Morgen kommen sie wieder, dann zählt es.</p>` : ""; })()}
     ${R.mock ? "" : R.practice ? '<p class="muted small">Beim freien Üben und beim Testtraining bleiben richtige Wörter in ihrem Fach, ihre Wartezeit beginnt neu. Falsche rutschen zwei Fächer zurück und kommen morgen wieder.</p>'
       : `<div class="moves">${R.up ? `<span class="up">${R.up} ${R.up === 1 ? "Karte" : "Karten"} nach hinten</span>` : ""}${R.down ? `<span class="down">${R.down} zurück</span>` : ""}</div>
          ${kastenHtml(levelCounts())}`}
@@ -2894,7 +2913,8 @@ function drawTask(task, area, done) {
     const right = task[2][0], opts = shuffle([...task[2]]);
     // Antippen setzt die Wahl nur in die Lücke; bewertet wird erst mit „Prüfen“.
     area.replaceChildren(h(`<div class="choices">${opts.map((o, k) => `<button class="choice" data-k="${k}" aria-pressed="false">${esc(o)}</button>`).join("")}</div>
-      <button class="btn wide" id="chk" style="margin-top:12px" disabled>Prüfen</button>`));
+      <button class="btn wide" id="chk" style="margin-top:12px" disabled>Prüfen</button>
+      <div class="row lrow"><button class="link" id="ggive">Weiß ich nicht</button></div>`));
     const gap = area.closest(".icard") && area.closest(".icard").querySelector(".gapline");
     let sel = null;
     $$(".choice", area).forEach(b => b.onclick = () => {
@@ -2908,9 +2928,15 @@ function drawTask(task, area, done) {
       const ok = opts[+sel.dataset.k] === right;
       $$(".choice, #chk", area).forEach(x => { x.disabled = true; if (opts[+x.dataset.k] === right) x.classList.add("right"); });
       sel.classList.remove("sel"); if (!ok) sel.classList.add("wrong");
-      $("#chk", area).hidden = true;
+      $("#chk", area).hidden = true; $("#ggive", area).hidden = true;
       if (gap) gap.classList.add(ok ? "ok" : "bad");
       done(ok, q.includes("___") ? q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", right) : right, task[3]);
+    };
+    $("#ggive", area).onclick = () => {
+      $$(".choice, #chk", area).forEach(x => { x.disabled = true; if (opts[+x.dataset.k] === right) x.classList.add("right"); });
+      $("#chk", area).hidden = true; $("#ggive", area).hidden = true;
+      if (gap) { gap.textContent = right; gap.classList.add("filled", "bad"); }
+      done(false, q.includes("___") ? q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", right) : right, task[3]);
     };
   } else if (type === "gap") {
     const sols = task[2].split("|");
@@ -2943,10 +2969,30 @@ function drawTask(task, area, done) {
     draw();
   }
 }
-function taskFeedback(ok, full, why, t) {
+// Warum-Frage: Welche Regel steckt dahinter? Auswahl aus der richtigen Fehlerquelle und zwei anderen des Themas.
+function whyHtml(t, i) {
+  const ks = t && t.cats && t.catOf ? Object.keys(t.cats) : [], k = ks.length >= 2 && t.catOf[i];
+  if (!k || !t.cats[k]) return "";
+  const opts = shuffle([k, ...shuffle(ks.filter(x => x !== k)).slice(0, 2)]);
+  return `<div class="whyq" data-right="${esc(k)}"><b>Warum ist das richtig?</b>
+    <div class="choices">${opts.map(x => `<button class="choice" data-why="${esc(x)}">${esc(t.cats[x].n)}</button>`).join("")}</div><div class="whyfb"></div></div>`;
+}
+function bindWhy(root, t, after) {
+  const box = $(".whyq", root); if (!box) return false;
+  $$("[data-why]", box).forEach(b => b.onclick = () => {
+    const ok = b.dataset.why === box.dataset.right, c = t.cats[box.dataset.right];
+    $$("[data-why]", box).forEach(x => { x.disabled = true; if (x.dataset.why === box.dataset.right) x.classList.add("right"); });
+    if (!ok) b.classList.add("wrong");
+    sound(ok ? "good" : "bad"); if (ok) addXp(2);
+    $(".whyfb", box).replaceChildren(h(`<p class="small">${ok ? "Genau. " : "Nicht ganz. "}${gmark(c.tip)}</p>`));
+    after && after();
+  });
+  return true;
+}
+function taskFeedback(ok, full, why, t, hideWhy) {
   const say1 = canHear() ? `<button class="speak" id="say2">${ICON.speaker}Anhören</button>` : "";
   return ok
-    ? `<div class="feedback good"><strong>${pick(["Richtig!", "Super!", "Genau!", "Stark!"])}</strong><span class="sol">${esc(full)}</span><div class="row">${say1}</div></div>`
+    ? `<div class="feedback good"><strong>Richtig!</strong><span class="sol">${esc(full)}</span>${why && !hideWhy ? `<span class="small">${esc(why)}</span>` : ""}<div class="row">${say1}</div></div>`
     : `<div class="feedback bad"><strong>Noch nicht.</strong><span class="fbtext">Richtig ist: <span class="sol">${esc(full)}</span>
         ${why ? `<span class="small">${esc(why)}</span>` : ""}<span class="small">Die Aufgabe kommt gleich noch einmal.</span></span><div class="row">${say1}</div>
         ${t ? `<details class="gagain" open><summary><b>Erklärung</b></summary>${explainHtml(t)}</details>` : ""}</div>`;
@@ -2978,7 +3024,9 @@ function gAnswered(ok, full, why) {
   if (firstTime && G.t.catOf) { const j = gCatAnswer(G.rc, G.t, i, ok, G.used); if (j >= 0) { G.queue.splice(Math.min(G.queue.length + (ok ? 0 : 1), 5), 0, j); G.total++; } }
   if (ok) G.done.add(i); else G.queue.splice(Math.min(G.queue.length, 3), 0, i);
   sound(ok ? "good" : "bad");
-  $("#fb").replaceChildren(h(taskFeedback(ok, full, why) + (ok ? "" : gTip(G.t, i))));
+  const wq = ok && firstTime ? whyHtml(G.t, i) : "";
+  $("#fb").replaceChildren(h(taskFeedback(ok, full, why, null, !!wq) + (ok ? "" : gTip(G.t, i)) + wq));
+  bindWhy($("#fb"), G.t, save);
   $("#fb").append(h(`<button class="btn wide" id="next" style="margin-top:12px">Weiter</button>`));
   if ($("#say2")) $("#say2").onclick = () => say(full);
   addXp(ok ? (firstTime ? 10 : 4) : 0);
@@ -3000,7 +3048,7 @@ function renderGSummary() {
   app.replaceChildren(h(`<div class="done">
     <p class="eyebrow">${esc(t.t)} geschafft</p>
     <div class="score">${g}/${n}</div>
-    <p>${g === n ? (S.name ? `Stark, ${esc(S.name)}! Alles beim ersten Versuch richtig.` : "Alles beim ersten Versuch richtig.") : "beim ersten Versuch richtig. Die anderen hast du am Ende auch geschafft."}</p>
+    <p>${g === n ? "Alles beim ersten Versuch richtig." : "beim ersten Versuch richtig. Die anderen hast du am Ende auch geschafft."}</p>
     <p class="gstars big" aria-label="Sterne">${gStars(st[t.id])}</p>
     ${G.miss && G.miss.size ? `<div class="panel gfocus"><p class="eyebrow">Darauf achtest du nächstes Mal</p>${[...G.miss].map(k => `<p class="small"><b>${esc(t.cats[k].n)}:</b> ${gmark(t.cats[k].tip)}</p>`).join("")}</div>` : ""}
     ${moved && moved.length ? `<button class="btn ghost" id="lstand">Mein Lernstand: ${moved.filter(m => m[2] > m[1]).length} Fehlerquellen gestiegen</button>` : ""}
