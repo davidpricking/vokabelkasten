@@ -511,6 +511,7 @@ function appInfo(a) {
 }
 function renderStart() {
   S = null; LANG_ID = null;
+  delete document.documentElement.dataset.lang;
   const have = HUB.apps, names = new Set(have.map(a => a.name.toLowerCase()));
   const tiles = [...have.map(a => ({ ...a, n: appInfo(a) })), ...LANG_PRESETS.slice(0, 2).filter(x => !names.has(x.name.toLowerCase())).map(x => ({ name: x.name, code: x.code, fresh: true }))];
   app.replaceChildren(h(`
@@ -1853,6 +1854,8 @@ let PROFIL = null;
 function profileFor(l) { const SP = window.SPRACHEN; return /^en/i.test(l.code || "") ? SP.en : /^fr/i.test(l.code || "") ? SP.fr : SP.andere; }
 function useProfile(l) {
   PROFIL = profileFor(l);
+  document.documentElement.dataset.lang = PROFIL.id;   // eigene Farben je Sprache (style.css)
+  const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = PROFIL.farbe;
   ALBUM = PROFIL.album.map((pg, i) => ({ ...pg, kind: pg.kind || "base", key: pg.key || "base" + i }));
   STICKERS = ALBUM.flatMap((pg, pi) => pg.st.map(([id, en, de, e, r], k) => ({ id, en, de, e, r, pg: pi, no: pi * 10 + k + 1 })));
   STK = Object.fromEntries(STICKERS.map(x => [x.id, x]));
