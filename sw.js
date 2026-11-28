@@ -1,8 +1,8 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v70";
+const VERSION = "v71";
 const FILES = [
-  "./", "index.html", "style.css", "grammar.js", "verbs.js", "sprachen.js", "klassenarbeit.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
+  "./", "index.html", "style.css", "grammar.js", "verbs.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
   "fonts/bricolage.woff2", "fonts/kalam-400.woff2", "fonts/kalam-700.woff2", "fonts/atkinson-400.woff2", "fonts/atkinson-700.woff2",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   "welt/welt.js", "welt/camden.json", "vendor/three.module.min.js", "vendor/OrbitControls.js", "vendor/MapControls.js",
