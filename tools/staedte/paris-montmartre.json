@@ -1,0 +1,27 @@
+{
+  "name": "Montmartre",
+  "stadt": "Paris",
+  "out": "welt/paris/montmartre.json",
+  "origin": [48.88671, 2.34310],
+  "radius": 870,
+  "hill": { "lat": 48.88650, "lon": 2.34140, "height": 70, "sigma": 300 },
+  "mainRoads": ["Boulevard de Clichy", "Boulevard de Rochechouart", "Rue Caulaincourt", "Rue Lepic", "Rue des Abbesses", "Rue de Clignancourt", "Rue Custine", "Rue Lamarck"],
+  "busRoads": ["Boulevard de Clichy", "Boulevard de Rochechouart"],
+  "districts": [
+    ["Sacré-Cœur", 48.88640, 2.34330, 90],
+    ["Place du Tertre", 48.88690, 2.33930, 0],
+    ["Abbesses", 48.88440, 2.33760, 0],
+    ["Lamarck", 48.88960, 2.34080, 0],
+    ["Pigalle", 48.88250, 2.33520, 0],
+    ["Anvers", 48.88330, 2.34800, 0]
+  ],
+  "landmarks": [
+    { "name": "Sacré-Cœur", "type": "sacrecoeur", "lat": 48.88671, "lon": 2.34310, "d": 0, "at": 0, "clear": 62, "rot": 0 },
+    { "name": "Le Funiculaire", "type": "funicular", "lat": 48.88520, "lon": 2.34280, "d": 0, "at": 4, "clear": 0 },
+    { "name": "Le Carrousel", "type": "carousel", "lat": 48.88385, "lon": 2.34324, "d": 0, "at": 9, "clear": 9 },
+    { "name": "Place du Tertre", "type": "tertre", "lat": 48.88647, "lon": 2.34073, "d": 1, "at": 3, "clear": 0 },
+    { "name": "Moulin de la Galette", "type": "windmill", "lat": 48.88735, "lon": 2.33735, "d": 1, "at": 12, "clear": 10, "rot": 0.6 },
+    { "name": "Le Mur des je t'aime", "type": "wall", "lat": 48.88473, "lon": 2.33865, "d": 2, "at": 6, "clear": 6, "rot": 0.5 },
+    { "name": "Moulin Rouge", "type": "redmill", "lat": 48.88412, "lon": 2.33232, "d": 4, "at": 8, "clear": 16, "rot": -0.35 }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "stadt": "Paris",
+  "sprache": "fr-FR",
+  "farbe": "#1C3F94",
+  "busfarbe": "#2E8B57",
+  "boden": "#D9CCB4",
+  "teile": ["montmartre.json"],
+  "horizont": { "name": "Eiffelturm", "lat": 48.85837, "lon": 2.29448 },
+  "fassade": {
+    "waende": ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"],
+    "dach": "#7E8E9C", "laden": "#7D95AC",
+    "markisen": ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]
+  },
+  "texte": { "weiter": "Jedes neue Wort baut weiter.", "alleOffen": "Alle Viertel von Montmartre sind offen." },
+  "wahrzeichen": {
+    "Sacré-Cœur": "Die weiße Basilika ganz oben auf dem Hügel. Von ihren Stufen sieht man über ganz Paris.",
+    "Le Funiculaire": "Die Standseilbahn fährt den steilen Hang hinauf, damit man nicht alle Stufen laufen muss.",
+    "Le Carrousel": "Das Karussell unten am Hang dreht sich schon seit vielen Jahren.",
+    "Place du Tertre": "Auf diesem Platz malen Künstlerinnen und Künstler unter roten Schirmen.",
+    "Moulin de la Galette": "Eine der letzten Windmühlen von Montmartre. Früher mahlten hier viele Mühlen Mehl.",
+    "Le Mur des je t'aime": "Eine Wand, auf der „Ich liebe dich“ in vielen Sprachen steht.",
+    "Moulin Rouge": "Die rote Mühle am Boulevard leuchtet jeden Abend."
+  },
+  "raeume": {
+    "boulangerie": {
+      "titel": "La boulangerie",
+      "fertig": "Du kennst jetzt die ganze Bäckerei.",
+      "tafel": ["Aujourd'hui", "baguette 1,20", "croissant 1,10", "tarte 3,50"],
+      "woerter": [
+        ["la baguette", "das Baguette", "brot"],
+        ["le pain", "das Brot", "brot2"],
+        ["le croissant", "das Croissant", "gebaeck"],
+        ["le gâteau", "der Kuchen", "kuchen"],
+        ["le comptoir", "die Theke", "theke"],
+        ["la vitrine", "die Vitrine", "vitrine"],
+        ["la caisse", "die Kasse", "kasse"],
+        ["l'étagère", "das Regal", "regal"],
+        ["la fenêtre", "das Fenster", "fenster"],
+        ["la lampe", "die Lampe", "lampe"],
+        ["le chat", "die Katze", "tier"],
+        ["le boulanger", "der Bäcker", "person"]
+      ]
+    },
+    "cafe": {
+      "titel": "Le café",
+      "fertig": "Du kennst jetzt das ganze Café.",
+      "tafel": ["Menu", "café 2,00", "chocolat 3,00", "croissant 1,50"],
+      "woerter": [
+        ["la tasse", "die Tasse", "tasse"],
+        ["la table", "der Tisch", "tisch"],
+        ["la chaise", "der Stuhl", "stuhl"],
+        ["le comptoir", "die Theke", "theke"],
+        ["le miroir", "der Spiegel", "spiegel"],
+        ["la machine à café", "die Kaffeemaschine", "maschine"],
+        ["le croissant", "das Croissant", "gebaeck"],
+        ["le journal", "die Zeitung", "zeitung"],
+        ["le tableau", "die Tafel", "tafel"],
+        ["la fenêtre", "das Fenster", "fenster"],
+        ["le chien", "der Hund", "tier"],
+        ["le serveur", "der Kellner", "person"]
+      ]
+    }
+  }
+}
