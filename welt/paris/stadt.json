@@ -8,7 +8,7 @@
   "horizont": { "name": "Eiffelturm", "lat": 48.85837, "lon": 2.29448 },
   "fassade": {
     "waende": ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"],
-    "dach": "#7E8E9C", "laden": "#7D95AC",
+    "dach": "#9AA6B2", "laden": "#7D95AC",
     "markisen": ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]
   },
   "texte": { "weiter": "Jedes neue Wort baut weiter.", "alleOffen": "Alle Viertel von Montmartre sind offen." },
