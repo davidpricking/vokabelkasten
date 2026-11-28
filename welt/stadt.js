@@ -170,7 +170,7 @@ async function openCity(cityUrl, root, api) {
 
   // ---------- Gelände: ein Hügel aus den Daten (OSM kennt keine Höhen) ----------
   const HL = data.hill;
-  const hAt = HL ? (x, z) => { const dx = x - HL.xz[0], dz = z - HL.xz[1]; return HL.height * Math.exp(-(dx * dx + dz * dz) / (HL.sigma * HL.sigma)); } : () => 0;
+  const hAt = HL ? (x, z) => { const dx = x - HL.xz[0], dz = z - HL.xz[1]; return HL.height * Math.exp(-Math.pow((dx * dx + dz * dz) / (HL.sigma * HL.sigma), (HL.power || 2) / 2)); } : () => 0;
 
   // ---------- Häuser aus den Daten ----------
   const DIST = data.districts;                    // [Name, x, z, Vorsprung]
@@ -473,6 +473,13 @@ async function openCity(cityUrl, root, api) {
       const slI = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, .14, .26), wood, sleepers.length);
       sleepers.forEach((q, k) => { _m.compose(local(q.x, hAt(q.x, q.z) + BED + .07, q.z), _q.setFromEuler(_e.set(0, q.a, 0, "YXZ")), _s.set(1, 1, 1)); slI.setMatrixAt(k, _m); });
       slI.receiveShadow = true; g.add(slI);
+      // Treppe neben den Gleisen (außen an beiden Seiten)
+      const steps = [];
+      lines.forEach((path, li) => { const o = lines[1 - li], q0 = at(path, 1), q1 = at(o, 1), ox = q0.x - q1.x, oz = q0.z - q1.z, ol = Math.hypot(ox, oz) || 1;
+        for (let d = .3; d < path.len; d += .42) { const q = at(path, d); steps.push([q.x + ox / ol * 3.3, q.z + oz / ol * 3.3, q.a]); } });
+      const stI = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, .34, .46), L("#CFC6B6"), steps.length);
+      steps.forEach(([x, z, a], k) => { _m.compose(local(x, hAt(x, z) + .1, z), _q.setFromEuler(_e.set(0, a, 0, "YXZ")), _s.set(1, 1, 1)); stI.setMatrixAt(k, _m); });
+      stI.castShadow = stI.receiveShadow = true; g.add(stI);
       // Mittelmauer mit Geländer zwischen den Gleisen
       const mid = { p: lines[0].p.map((q, k) => { const r = lines[1].p[Math.min(k, lines[1].p.length - 1)]; return [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2]; }) }; mid.len = pathLen(mid.p);
       slab(mid, .35, BED + 1, 0, conc); slab(mid, .06, .06, BED + 2.1, dark);
@@ -497,11 +504,15 @@ async function openCity(cityUrl, root, api) {
       const shear = geo => { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + P.getZ(i) * grade); geo.computeVertexNormals(); return geo; };
       const glass = new THREE.MeshLambertMaterial({ color: "#BFD9EA", emissive: C("#FFE3A0"), emissiveIntensity: 0 });
       glowing.push([glass, .7]);
-      const body = L("#E9EEF2"), skirt = L("#2B4F7E"), roofM = L("#F4F6F8");
+      // wie die echten Wagen: graues Metall mit Querrillen, große Scheiben, schwarzes Fahrgestell, Stirnseite schräg
+      const metal = L("#9AA3AA"), body = L("#C9CFD4"), roofM = L("#B8BEC3"), black = L("#1E2126");
       const cabins = lines.map(() => { const c = new THREE.Group();
         const part = (w, h, d, y, mat, x = 0, z = 0) => { const o = new THREE.Mesh(shear(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z)), mat); o.castShadow = true; c.add(o); return o; };
-        part(2.4, .55, 9.6, 0, dark); part(2.7, 1.0, 10, .55, skirt); part(2.66, 1.55, 9.9, 1.55, glass); part(2.72, .3, 10.1, 3.1, roofM); part(2.2, .25, 8.6, 3.4, body);
-        for (const z of [-4.9, -2.5, 0, 2.5, 4.9]) for (const x of [-1.34, 1.34]) part(.06, 1.55, .14, 1.55, body, x, z);   // Fensterstreben
+        part(2.3, .9, 9.4, -.2, black);                                         // Fahrgestell
+        part(2.7, 1.25, 10, .7, metal); for (let k = 0; k < 4; k++) part(2.74, .05, 10.04, .85 + k * .28, body);   // Blech mit Rillen
+        part(2.66, 1.7, 9.9, 1.95, glass); part(2.74, .35, 10.1, 3.65, roofM); part(2.3, .2, 9, 4.0, metal);
+        for (const z of [-4.95, -1.65, 1.65, 4.95]) for (const x of [-1.34, 1.34]) part(.1, 1.7, .12, 1.95, metal, x, z);   // Fensterstreben
+        for (const z of [-5.1, 5.1]) part(2.2, .35, .1, 3.1, L("#F3E6B5"), 0, z);    // Leuchtband an der Stirn
         for (const z of [-3.6, 3.6]) for (const x of [-1, 1]) part(.25, .5, .7, -.05, dark, x, z);                           // Räder
         g.add(c); return c; });
       g.userData = { cabins, paths: lines, base: [mk.x, by, mk.z], bed: BED, top: 14 }; return g;
@@ -513,6 +524,24 @@ async function openCity(cityUrl, root, api) {
     meta.forEach(m => { if (Math.hypot(m.x - mk.x, m.z - mk.z) < 8) markHide.add(m.i); });
     return o;
   });
+  // Echte 3D-Modelle (frei lizenziert, Quelle in stadt.json) ersetzen die gebauten Wahrzeichen, sobald sie geladen sind
+  const photoMats = [];
+  (async () => {
+    const want = marks.filter(o => (city.modelle || {})[o.userData.mk.name]); if (!want.length) return;
+    try {
+      const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+      const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      for (const o of want) {
+        const md = city.modelle[o.userData.mk.name], gl = await loader.loadAsync(new URL(md.datei, cityUrl).href); if (!alive) return;
+        const m = gl.scene; m.traverse(c => { if (!c.isMesh) return; if (!c.geometry.attributes.normal) c.geometry.computeVertexNormals(); const old = c.material, mat = new THREE.MeshLambertMaterial({ map: old.map, emissive: C("#FFFFFF"), emissiveMap: old.map, emissiveIntensity: .7 });
+          old.dispose(); c.material = mat; photoMats.push(mat); c.castShadow = c.receiveShadow = true; c.userData.mark = o.userData.mk; });
+        const holder = new THREE.Group(); holder.add(m); m.position.set(-md.mitte[0], -md.boden, -md.mitte[1]); holder.scale.setScalar(md.skala); holder.rotation.y = (md.dreh || 0) * Math.PI / 180;
+        o.children.slice().forEach(c => { c.visible = false; }); o.add(holder);
+        if (md.oben) o.userData.top = md.oben;
+      }
+      applyTime();
+    } catch (e) { console.warn("Modell nicht geladen", e); }
+  })();
 
   // ---------- Leben: Menschen gehen auf Wegen und Gassen ----------
   const roadsAll = data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })).filter(r => r.p.length > 1).map(r => ({ ...r, len: pathLen(r.p) }));
@@ -638,7 +667,7 @@ async function openCity(cityUrl, root, api) {
       <button class="s-btn" id="s-dist" aria-label="Viertel">🗺️ <b id="s-dn"></b></button>
       <button class="s-btn" id="s-home" aria-label="Zur Übersicht">⌂</button>
     </div>
-    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende</div>
+    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${city.modelle ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
     <div class="s-bottom" id="s-bottom">
       <button class="s-btn s-hint" id="s-hint" hidden></button>
       <div class="s-goal" id="s-goal"></div>
@@ -743,6 +772,7 @@ async function openCity(cityUrl, root, api) {
   }
   function sheet(html) { $("#s-sheet").innerHTML = `<button class="s-btn s-x" aria-label="Schließen">✕</button>` + html; $("#s-sheet").classList.add("on"); $("#s-bottom").style.visibility = "hidden"; $("#s-sheet .s-x").onclick = hideSheet; }
   function hideSheet() { $("#s-sheet").classList.remove("on"); $("#s-bottom").style.visibility = ""; }
+  if ($("#s-src")) $("#s-src").onclick = e => { e.preventDefault(); sheet(`<div class="s-en" style="font-size:22px">Quellen</div><div class="s-how">Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0.<br>${Object.entries(city.modelle).map(([n, md]) => `${esc(n)}: ${esc(md.quelle)}`).join("<br>")}<br>3D-Grafik: three.js (MIT).</div>`); };
   $("#s-home").onclick = () => { hideSheet(); flyTo(overviewTarget().x, 15, overviewTarget().z, overviewDist(), .95, undefined, 1.4); };
   $("#s-dist").onclick = () => {
     if (tour) return;
@@ -763,7 +793,7 @@ async function openCity(cityUrl, root, api) {
     sun.color.copy(sky.sun); sun.intensity = sky.sunI; hemi.color.copy(sky.hemi); hemi.groundColor.copy(sky.ground); hemi.intensity = sky.hemiI;
     scene.fog.color.copy(sky.hor); el.style.background = `linear-gradient(#${sky.top.getHexString()},#${sky.hor.getHexString()} 75%)`;
     NIGHT = sky.night; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
-    car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k]) => m.emissiveIntensity = NIGHT * k);
+    car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k]) => m.emissiveIntensity = NIGHT * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
     if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9;
     skyC.forEach(c => c.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7));
     clouds.forEach(c => c && c.children.forEach(s => s.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7)));
@@ -1070,5 +1100,5 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { flyTo, enterRoom, select, meta, W } };
+  return { close, _probe: { flyTo, enterRoom, select, meta, W, scene } };
 }

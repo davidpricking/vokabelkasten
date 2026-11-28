@@ -4,7 +4,7 @@
   "out": "welt/paris/montmartre.json",
   "origin": [48.88671, 2.34310],
   "radius": 870,
-  "hill": { "lat": 48.88650, "lon": 2.34140, "height": 70, "sigma": 300 },
+  "hill": { "lat": 48.88650, "lon": 2.34140, "height": 70, "sigma": 225, "power": 2.6 },
   "mainRoads": ["Boulevard de Clichy", "Boulevard de Rochechouart", "Rue Caulaincourt", "Rue Lepic", "Rue des Abbesses", "Rue de Clignancourt", "Rue Custine", "Rue Lamarck"],
   "busRoads": ["Boulevard de Clichy", "Boulevard de Rochechouart"],
   "districts": [

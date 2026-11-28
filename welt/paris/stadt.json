@@ -12,6 +12,10 @@
     "markisen": ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]
   },
   "texte": { "weiter": "Jedes neue Wort baut weiter.", "alleOffen": "Alle Viertel von Montmartre sind offen." },
+  "modelle": {
+    "Sacré-Cœur": { "datei": "modelle/sacre-coeur.glb", "skala": 3, "dreh": 180, "mitte": [1.5, 3.8], "boden": 16, "oben": 85,
+      "quelle": "„Sacre Coeur“ von 333DDD-oficial, sketchfab.com/3d-models/bd117d1bb7164bd4940af806dde08298, CC BY 4.0, verkleinert und zugeschnitten" }
+  },
   "wahrzeichen": {
     "Sacré-Cœur": "Die weiße Basilika ganz oben auf dem Hügel. Von ihren Stufen sieht man über ganz Paris.",
     "Le Funiculaire": "Die Standseilbahn fährt den steilen Hang hinauf, damit man nicht alle Stufen laufen muss.",
