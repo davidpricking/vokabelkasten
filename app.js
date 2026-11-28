@@ -58,10 +58,23 @@ function tagListForPrompt() {
   const n = tagCounts(), used = Object.keys(n).sort((a, b) => n[b] - n[a]).slice(0, 80);
   return [...new Set([...used, ...BASE_TAGS])];
 }
+// Wortangaben für den Auftrag (bisher nur Französisch); Bedeutung der Kürzel steht in wortangaben.js
+function waPrompt() {
+  if (!/^fr/.test(L().code || "")) return "";
+  return `
+Wortangaben: Hänge an jede Zeile ein letztes Feld mit @ an, darin kurze Kürzel mit Leerzeichen getrennt. Nur diese Kürzel:
+- Wortart, genau eine: n (Nomen) v (Verb) adj adv prep pron konj art (Begleiter) zahl expr (Wendung, Satz) name (Eigenname ohne Artikel)
+- Nomen: m oder f oder mf (beides möglich); pl=… nur wenn der Plural nicht auf -s endet (pl=animaux); plonly (nur Plural, z. B. les vacances); menge (nicht zählbar, mit du/de la, z. B. le pain); h-asp (h aspiré, z. B. le hip-hop); eigen (Eigenname mit Artikel, z. B. la France); genau eine Sachgruppe: person tier essen ort ding fach zeit hobby körper kleidung abstrakt
+- Verb: Gruppe er oder ir oder re oder irr (unregelmäßig); être (passé composé mit être); refl (reflexiv); pp=… nur bei unregelmäßigem Partizip (pp=fait); Schreibbesonderheit ge (manger) ç (commencer) è (acheter) ll (appeler) é-è (préférer); Ergänzungen, wenn das Buch sie nennt: qc qn à-qn à-qc de-qn de-qc inf à-inf de-inf
+- Adjektiv: fem=… wenn die weibliche Form nicht einfach +e ist oder anders geschrieben wird (fem=bonne); pl=… wenn nicht +s; avant (steht vor dem Nomen, z. B. petit); inv (unveränderlich, z. B. super)
+- Leerzeichen in einem Wert schreibst du als _ (pl=pommes_de_terre).
+Beispiele: la ville ; die Stadt ; ; #stadt ; @n f ort   |   venir ; kommen ; ; #allgemein ; @v irr être pp=venu   |   bon/bonne ; gut ; ; #allgemein ; @adj fem=bonne avant
+Wenn du dir bei einer Angabe nicht sicher bist, lass sie weg.`;
+}
 function photoPrompt() {
   const n = L().name;
   return `Im Anhang ist eine Vokabelliste aus einem ${n}-Schulbuch (Foto, PDF oder Datei). Schreib alle Vokabeln als Liste, eine Vokabel pro Zeile, in diesem Format:
-${n.toLowerCase()} ; deutsch ; Beispielsatz ; #tag #tag
+${n.toLowerCase()} ; deutsch ; Beispielsatz ; #tag #tag${waPrompt() ? " ; @angaben" : ""}
 
 Regeln:
 - Übernimm den Beispielsatz auf ${n}, wenn einer dasteht. Sonst lass das Feld leer, aber behalte das Semikolon: ${n.toLowerCase()} ; deutsch ; ; #tag
@@ -71,7 +84,7 @@ Regeln:
 - Themen-Tags: ${[...new Set([...tagListForPrompt().filter(t => !GRAM_TAGS.includes(t)), ...THEME_TAGS])].map(t => "#" + t).join(" ")}
 - Wortart-Tags: ${GRAM_TAGS.map(t => "#" + t).join(" ")}
 - Wenn in der Vorlage schon Themen oder Kategorien stehen, nimm den passenden Themen-Tag dafür.
-- Passt kein Thema, nimm #allgemein. Erfinde keine neuen Tags.
+- Passt kein Thema, nimm #allgemein. Erfinde keine neuen Tags.${waPrompt()}
 Gib nur die Liste als Codeblock aus, ohne weiteren Text.`;
 }
 
@@ -418,7 +431,7 @@ async function packCode(obj) {
   return "j" + b64u(bytes);
 }
 function packRows(cards) {
-  return cards.map(c => { const r = [c.en, c.de, c.ex || "", c.mn || 0, c.dx || 0, c.tags && c.tags.length ? c.tags : 0, c.part || 0, c.nf ? 1 : 0]; while (r.length > 2 && !r[r.length - 1]) r.pop(); return r; });
+  return cards.map(c => { const r = [c.en, c.de, c.ex || "", c.mn || 0, c.dx || 0, c.tags && c.tags.length ? c.tags : 0, c.part || 0, c.nf ? 1 : 0, c.imp || 0, c.wa || 0]; while (r.length > 2 && !r[r.length - 1]) r.pop(); return r; });
 }
 // Fallen: falsche, aber leicht verwechselbare Antworten für die Auswahl, {en: [...], de: [...]}.
 function dxList(d) {
@@ -463,7 +476,7 @@ async function decodePack(code) {
   let bytes = unb64u(code.slice(1));
   if (code[0] === "z") bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
   const obj = JSON.parse(new TextDecoder().decode(bytes));
-  const rows = w => (w || []).filter(r => r && r[0] && r[1]).map(r => ({ en: String(r[0]), de: String(r[1]), ex: String(r[2] || ""), mn: mnList(r[3]), dx: dxList(r[4]), tags: Array.isArray(r[5]) ? r[5].map(normTag).filter(Boolean).slice(0, 5) : undefined, part: r[6] ? String(r[6]).slice(0, 8) : undefined, nf: r[7] ? 1 : undefined, imp: r[8] > 0 ? Math.min(100, +r[8] || 0) : undefined }));
+  const rows = w => (w || []).filter(r => r && r[0] && r[1]).map(r => ({ en: String(r[0]), de: String(r[1]), ex: String(r[2] || ""), mn: mnList(r[3]), dx: dxList(r[4]), tags: Array.isArray(r[5]) ? r[5].map(normTag).filter(Boolean).slice(0, 5) : undefined, part: r[6] ? String(r[6]).slice(0, 8) : undefined, nf: r[7] ? 1 : undefined, imp: r[8] > 0 ? Math.min(100, +r[8] || 0) : undefined, wa: waClean(r[9]) || undefined }));
   const units = (Array.isArray(obj.u) ? obj.u.map(u => ({ name: String(u.n || "Unit"), rows: rows(u.w) })) : [{ name: String(obj.n || "Neue Unit"), rows: rows(obj.w) }])
     .filter(u => u.rows.length);
   return { title: String(obj.t || obj.n || ""), lang: String(obj.l || "Englisch"), code: String(obj.c ?? "en-GB"), units, isBook: Array.isArray(obj.u), paused: (obj.p || []).map(String) };
@@ -2135,10 +2148,13 @@ function parseList(text) {
     if (parts.length < 2) parts = line.split(/\s*(?:\t|\s=\s|\s[–—-]\s|\|)\s*/);
     if (parts.length < 2 || !parts[0] || !parts[1]) continue;
     // #tags dürfen in jedem Feld ab dem zweiten stehen, meist im letzten
-    const tags = [];
+    const tags = [], wa = [];
+    // Wortangaben: ein Feld (oder Feldende) mit @ davor, z. B. "@n f ort"
+    parts = parts.map((f, i) => i ? f.replace(/(^|\s)@(.*)$/, (m, a, w) => { wa.push(w); return a; }) : f);
     const rest = parts.slice(1).map(f => f.replace(/(^|\s)#([\p{L}\d_-]+)/gu, (m, a, t) => { const k = normTag(t); if (k && !tags.includes(k)) tags.push(k); return a; }).trim());
     const r = { en: parts[0].trim(), de: rest[0], ex: rest.slice(1).filter(Boolean).join("; ") };
     if (tags.length) r.tags = tags.slice(0, 5);
+    if (wa.length) r.wa = waClean(wa.join(" ")) || undefined;
     if (r.de) out.push(r);
   }
   return { name, rows: out };
@@ -2249,7 +2265,7 @@ function addCards(unit, list, book) {
   let added = 0;
   list.forEach(r => {
     const k = norm(r.en) + "|" + norm(r.de), old = existing.get(k);
-    if (existing.has(k)) { if (old) { if (r.mn) old.mn = r.mn; if (r.dx) old.dx = r.dx; if (r.ex && !old.ex) old.ex = r.ex.trim(); if (r.tags) old.tags = [...new Set([...(old.tags || []), ...r.tags])]; if (r.part) old.part = r.part; if (r.imp) old.imp = r.imp; if (book) old.book = book; if (r.nf) old.nf = 1; else if (book) delete old.nf; } return; }
+    if (existing.has(k)) { if (old) { if (r.mn) old.mn = r.mn; if (r.dx) old.dx = r.dx; if (r.ex && !old.ex) old.ex = r.ex.trim(); if (r.tags) old.tags = [...new Set([...(old.tags || []), ...r.tags])]; if (r.part) old.part = r.part; if (r.imp) old.imp = r.imp; if (r.wa) old.wa = r.wa; if (book) old.book = book; if (r.nf) old.nf = 1; else if (book) delete old.nf; } return; }
     existing.set(k, null);
     const c = { id: uid(), en: r.en.trim(), de: r.de.trim(), ex: (r.ex || "").trim(), unit, lang: S.cur, level: 0, due: 0 };
     if (r.mn) c.mn = r.mn;
@@ -2258,6 +2274,7 @@ function addCards(unit, list, book) {
     if (r.part) c.part = r.part;
     if (r.nf) c.nf = 1;
     if (r.imp) c.imp = r.imp;
+    if (r.wa) c.wa = r.wa;
     if (book) c.book = book;
     S.cards.push(c); added++;
   });
