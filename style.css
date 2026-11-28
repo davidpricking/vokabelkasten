@@ -633,3 +633,5 @@ body.weltopen .confetti{z-index:60}
 .glist{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
 .glrow>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none}
 .glrow>summary::-webkit-details-marker{display:none}.glrow>summary>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.spotword .spotgap{color:var(--accent,#E07A00);letter-spacing:.1em;padding:0 2px;border-bottom:3px solid currentColor}
+.spotword .spotgap.ok{color:var(--good)}.spotword .spotgap.no{color:#C0392B}
