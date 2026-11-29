@@ -420,14 +420,14 @@ async function openCity(cityUrl, root, api) {
       arr.forEach(([x, y, z, ry, w, d], k) => { _m.compose(_v.set(x, y + hgt, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(w, 1.2, d + .03)); I.setMatrixAt(k, _m); }); I.count = arr.length; I.receiveShadow = true; scene.add(I); return I; };
     mk(st, "#E4DBCB", .12); mk(ch, "#C9BEAB", .7); }
   // Mauern, Stützmauern, Zäune und Geländer, Hecken (OSM) folgen dem Gelände
-  if (data.walls) { const balu = [], wb = Bag(), sC = C("#DCD3C3"), hC = C("#3F7A35"), fC = C("#6E757C");
+  if (data.walls) { const balu = [], wb = Bag(), sC = C("#DCD3C3"), hC = C("#3F7A35"), fC = C("#6E757C"), aC = C("#4B443C"); let arcRun = 0;
     const quad = (a, b, c, d, nx, ny, nz, col) => { for (const q of [a, b, c, a, c, d]) vert(wb, q[0], q[1], q[2], nx, ny, nz, col, 0); };
     data.walls.forEach(r => { const kind = r[0], hh = r[1] / 10, p = decode(r, 2);
       if (kind === 1) {     // Stützmauer als durchgehendes Band: unten der tiefe Hang, oben die hohe Seite plus Brüstung, mit Deckplatte
         const pts = []; for (let k = 0; k + 1 < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[k + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .2) continue;
           const nx = (z1 - z0) / l, nz = -(x1 - x0) / l, n = Math.max(1, Math.ceil(l / 2));
           for (let j = 0; j <= n; j++) { if (j === 0 && pts.length) continue; const x = x0 + (x1 - x0) * j / n, z = z0 + (z1 - z0) * j / n, a = hAt(x + nx * 3, z + nz * 3), b = hAt(x - nx * 3, z - nz * 3), y = hAt(x, z);
-            pts.push({ x, z, nx, nz, top: Math.max(a, b, y) + .15, bot: Math.min(a, b, y) - .4 }); } }     // OSM-Höhe zählt ab dem unteren Hang, oben nur 1 m Brüstung
+            pts.push({ x, z, nx, nz, top: Math.max(a, b, y) + .15, bot: Math.min(a, b, y) - .4, low: a < b ? 1 : -1, gy: Math.min(a, b) }); } }     // OSM-Höhe zählt ab dem unteren Hang, oben nur 1 m Brüstung
         for (let k = 1; k < pts.length - 1; k++) pts[k].top = (pts[k - 1].top + 2 * pts[k].top + pts[k + 1].top) / 4;
         for (let k = 0; k + 1 < pts.length; k++) { const A = pts[k], B = pts[k + 1];
           for (const sd of [-1, 1]) { const ox = A.nx * .35 * sd, oz = A.nz * .35 * sd;
@@ -437,7 +437,14 @@ async function openCity(cityUrl, root, api) {
           const l = Math.hypot(B.x - A.x, B.z - A.z), ry = Math.atan2(B.x - A.x, B.z - A.z);                        // Balustrade: Docken, Handlauf, Pfeiler
           for (let d = .2; d < l; d += .42) balu.push([A.x + (B.x - A.x) * d / l, A.top + (B.top - A.top) * d / l, A.z + (B.z - A.z) * d / l]);
           box(wb, (A.x + B.x) / 2, (A.top + B.top) / 2 + .82, (A.z + B.z) / 2, ry, .42, .14, l + .05, C("#EEE8DC"), 0);
-          if (k % 3 === 0) box(wb, A.x, A.top, A.z, ry, .5, 1.05, .5, C("#E9E2D4"), 0); }
+          if (k % 3 === 0) box(wb, A.x, A.top, A.z, ry, .5, 1.05, .5, C("#E9E2D4"), 0);
+          // Hohe Stützmauern (ab 5 m) bekommen auf der tiefen Seite Bogennischen mit Pfeilern dazwischen, wie die Mauern am Hang von Montmartre
+          arcRun += l; const hw = A.top - A.gy;
+          if (hw > 5 && arcRun > 7) { arcRun = 0; const sd = A.low, fx = A.nx * .37 * sd, fz = A.nz * .37 * sd, tx = (B.x - A.x) / l, tz = (B.z - A.z) / l, cx = A.x + fx, cz = A.z + fz;
+            const w = Math.min(1.7, hw * .22), rh = Math.min(hw * .5, 6), y0 = A.gy - .1, P = (u, v) => [cx + tx * u, y0 + v, cz + tz * u];
+            quad(P(-w, 0), P(w, 0), P(w, rh), P(-w, rh), A.nx * sd, 0, A.nz * sd, aC);
+            for (let s2 = 0; s2 < 8; s2++) { const a0 = s2 / 8 * Math.PI, a1 = (s2 + 1) / 8 * Math.PI; for (const q of [P(0, rh), P(Math.cos(a0) * w, rh + Math.sin(a0) * w), P(Math.cos(a1) * w, rh + Math.sin(a1) * w)]) vert(wb, q[0], q[1], q[2], A.nx * sd, 0, A.nz * sd, aC, 0); }
+            box(wb, A.x + A.nx * .5 * sd - tx * 3.5, y0, A.z + A.nz * .5 * sd - tz * 3.5, ry, .5, rh + w + .8, .9, C("#D2C8B6"), 0); } }
         return; }
       for (let k = 0; k + 1 < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[k + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .2) continue;
         const ry = Math.atan2(x1 - x0, z1 - z0), nx = (z1 - z0) / l, nz = -(x1 - x0) / l, n = Math.max(1, Math.ceil(l / 2.5));
