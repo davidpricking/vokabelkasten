@@ -168,9 +168,33 @@ async function openCity(cityUrl, root, api) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const small = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700;
 
-  // ---------- Gelände: ein Hügel aus den Daten (OSM kennt keine Höhen) ----------
-  const HL = data.hill;
-  const hAt = HL ? (x, z) => { const dx = x - HL.xz[0], dz = z - HL.xz[1]; return HL.height * Math.exp(-Math.pow((dx * dx + dz * dz) / (HL.sigma * HL.sigma), (HL.power || 2) / 2)); } : () => 0;
+  // ---------- Gelände: echte Höhen (IGN) als Raster, sonst ein Hügel aus den Daten ----------
+  const HL = data.hill, DEM = data.dem, EXTW = data.radius + 260, GNW = DEM ? (small ? 320 : 480) : small ? 120 : 170;
+  const demH = DEM ? Float32Array.from(DEM.h, v => v / 10) : null;
+  const hRaw = DEM ? (x, z) => { const n = DEM.n, fx = clamp((x - DEM.x0) / DEM.step, 0, n - 1.001), fz = clamp((z - DEM.z0) / DEM.step, 0, n - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i;
+      return (demH[k] * (1 - u) + demH[k + 1] * u) * (1 - v) + (demH[k + n] * (1 - u) + demH[k + n + 1] * u) * v; }
+    : null;
+  // feines Raster (1 m) am Hügel; zum Rand hin über 12 m in das grobe Raster übergeblendet
+  const DF = data.demf, dfH = DF ? Float32Array.from(DF.h, v => v / 10) : null;
+  const hFine = (x, z, c) => { const fx = (x - DF.x0) / DF.step, fz = (z - DF.z0) / DF.step; if (fx < 0 || fz < 0 || fx > DF.nx - 1.001 || fz > DF.nz - 1.001) return c;
+    const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * DF.nx + i, h = (dfH[k] * (1 - u) + dfH[k + 1] * u) * (1 - v) + (dfH[k + DF.nx] * (1 - u) + dfH[k + DF.nx + 1] * u) * v;
+    const e = Math.min(fx, fz, DF.nx - 1 - fx, DF.nz - 1 - fz) * DF.step, f = clamp(e / 12, 0, 1); return c + (h - c) * f * f * (3 - 2 * f); };
+  const hBase = DEM ? (DF ? (x, z) => hFine(x, z, hRaw(x, z)) : hRaw) : null;
+  // Stützmauern (OSM): hinter der Mauer liegt eine Ebene auf Höhe der Mauerkrone (aufgefüllt bis der Hang höher ist), am Ende sanft auslaufend
+  const RW = [], RWB = new Map(), RWC = 16, RWD = 22;
+  if (DEM && !DF && data.walls) data.walls.forEach(r => { if (r[0] !== 1) return; const p = decode(r, 2), H = r[1] / 10;     // mit feinen LiDAR-Höhen nicht nötig
+    for (let k = 0; k + 1 < p.length; k++) { const [ax, az] = p[k], [bx, bz] = p[k + 1], l = Math.hypot(bx - ax, bz - az); if (l < .3) continue;
+      let nx = (bz - az) / l, nz = -(bx - ax) / l; const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      if (hBase(mx + nx * 4, mz + nz * 4) < hBase(mx - nx * 4, mz - nz * 4)) { nx = -nx; nz = -nz; }          // n zeigt zur hohen Seite
+      const lo = Math.min(hBase(ax - nx * 1.5, az - nz * 1.5), hBase(bx - nx * 1.5, bz - nz * 1.5)), hi = Math.max(hBase(mx + nx * 4, mz + nz * 4), lo + 1.5), top = H > 1 ? Math.max(lo + H, hi) : hi;
+      const w = { ax, az, bx, bz, l, nx, nz, top }; RW.push(w);
+      for (let cx = Math.floor((Math.min(ax, bx) - RWD) / RWC); cx <= Math.floor((Math.max(ax, bx) + RWD) / RWC); cx++) for (let cz = Math.floor((Math.min(az, bz) - RWD) / RWC); cz <= Math.floor((Math.max(az, bz) + RWD) / RWC); cz++) { const key = cx * 4096 + cz; if (!RWB.has(key)) RWB.set(key, []); RWB.get(key).push(w); } } });
+  const hAt = DEM ? (x, z) => { const h0 = hBase(x, z), list = RW.length && RWB.get(Math.floor(x / RWC) * 4096 + Math.floor(z / RWC)); if (!list) return h0;
+      let h = h0; for (const w of list) { const dx = w.bx - w.ax, dz = w.bz - w.az, t = ((x - w.ax) * dx + (z - w.az) * dz) / (w.l * w.l); if (t < -.02 || t > 1.02) continue;
+        const sd = (x - w.ax - dx * t) * w.nx + (z - w.az - dz * t) * w.nz; if (sd < 0 || sd > RWD) continue;
+        const f = clamp((sd - RWD * .6) / (RWD * .4), 0, 1), lift = Math.max(0, w.top - h0) * (1 - f * f * (3 - 2 * f)); h = Math.max(h, h0 + lift); }
+      return h; }
+    : HL ? (x, z) => { const dx = x - HL.xz[0], dz = z - HL.xz[1]; return HL.height * Math.exp(-Math.pow((dx * dx + dz * dz) / (HL.sigma * HL.sigma), (HL.power || 2) / 2)); } : () => 0;
 
   // ---------- Häuser aus den Daten ----------
   const DIST = data.districts;                    // [Name, x, z, Vorsprung]
@@ -181,7 +205,7 @@ async function openCity(cityUrl, root, api) {
     for (let k = 0, j = pts.length - 1; k < pts.length; j = k++) a += (pts[j][0] + pts[k][0]) * (pts[j][1] - pts[k][1]);
     a = Math.abs(a / 2); pts.forEach(p => { cx += p[0]; cz += p[1]; lo = Math.min(lo, hAt(p[0], p[1])); }); cx /= pts.length; cz /= pts.length;
     const kind = row[1], g = hAt(cx, cz);
-    const est = kind === 6 ? 4 + hash(i) * 3 : a < 25 ? 3.2 : (g > HL?.height * .55 ? 2 + Math.floor(hash(i) * 3) : 4 + Math.floor(hash(i + 7) * 3)) * 3.1 + .8;
+    const est = kind === 6 ? 4 + hash(i) * 3 : a < 25 ? 3.2 : (g > (HL?.height ?? 60) * .55 ? 2 + Math.floor(hash(i) * 3) : 4 + Math.floor(hash(i + 7) * 3)) * 3.1 + .8;
     const h = row[0] ? row[0] / 10 : est;
     let d = 0, dd = 1e9; DIST.forEach(([, x, z, bonus], k) => { const q = Math.hypot(cx - x, cz - z) - bonus; if (q < dd) { dd = q; d = k; } });
     meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d };
@@ -353,22 +377,97 @@ async function openCity(cityUrl, root, api) {
   const markHide = new Set();
 
   // ---------- Boden: Hang, Straßen, Grün als Bild von oben ----------
-  const EXT = data.radius + 260, GN = small ? 120 : 170;
-  const groundT = canvasTex(2048, 2048, g => {
-    const S = 2048 / (2 * EXT), X = v => (v + EXT) * S;
-    g.fillStyle = city.boden || "#D9CCB4"; g.fillRect(0, 0, 2048, 2048);
-    for (let k = 0; k < 9000; k++) { g.fillStyle = `rgba(${90 + hash(k) * 60},${80 + hash(k + 1) * 50},${60 + hash(k + 2) * 40},.05)`; g.fillRect(hash(k * 3) * 2048, hash(k * 7) * 2048, 3, 3); }
+  const EXT = EXTW, GN = GNW;
+  const TX = small ? 3072 : 4096, groundT = canvasTex(TX, TX, g => {
+    const S = TX / (2 * EXT), X = v => (v + EXT) * S;
+    g.fillStyle = city.boden || "#D9CCB4"; g.fillRect(0, 0, TX, TX);
+    for (let k = 0; k < 9000; k++) { g.fillStyle = `rgba(${90 + hash(k) * 60},${80 + hash(k + 1) * 50},${60 + hash(k + 2) * 40},.05)`; g.fillRect(hash(k * 3) * TX, hash(k * 7) * TX, 3, 3); }
     data.green.forEach(a => { const p = decode(a, 1); g.fillStyle = a[0] === 1 ? "#9BAA8A" : a[0] === 2 ? "#6E9A4E" : "#7FAE63"; g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.fill(); });
+    // Wege klar gezeichnet: Fußwege hell mit Rand, Treppen mit Stufen, Fahrstraßen dunkler Asphalt mit Bordstein, Hauptstraßen mit Mittellinie
     g.lineCap = g.lineJoin = "round";
-    [...data.roads].sort((a, b) => a[0] - b[0]).forEach(r => { const p = decode(r, 2); g.strokeStyle = r[1] === 4 ? "#EFE9DD" : r[1] === 0 ? "#E4DACA" : "#EDE6DA"; g.lineWidth = Math.max(1.5, r[0] / 10 * S);
-      g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.stroke();
-      if (r[1] === 4) { g.strokeStyle = "rgba(120,110,95,.35)"; g.lineWidth = 1; g.setLineDash([1, 3]); g.stroke(); g.setLineDash([]); } });
+    const poly = (p, fill, edge) => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.closePath(); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = Math.max(1, .4 * S); g.stroke(); } };
+    (data.plazas || []).forEach(a => poly(decode(a, 0), "#E7DDCB", "#BDB09A"));                                       // Plätze gepflastert
+    (data.water || []).forEach(a => poly(decode(a, 0), "#8FC3DA", "#E9E2D4"));                                        // Brunnenbecken
+    const RD = data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })), line = r => { g.beginPath(); r.p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); };
+    const foot = RD.filter(r => r.k === 0 || r.k === 4), car = RD.filter(r => r.k > 0 && r.k < 4).sort((a, b) => a.w - b.w);
+    foot.forEach(r => { line(r); g.strokeStyle = "#A89C88"; g.lineWidth = Math.max(2.5, (r.w + 1) * S); g.stroke(); });
+    foot.forEach(r => { line(r); g.strokeStyle = r.k === 4 ? "#E6DED0" : "#F4EEE2"; g.lineWidth = Math.max(1.5, r.w * S); g.stroke();
+      if (r.k === 4) { g.lineCap = "butt"; g.strokeStyle = "#9C907C"; g.setLineDash([.18 * S, .42 * S]); g.stroke(); g.setLineDash([]); g.lineCap = "round"; } });
+    car.forEach(r => { line(r); g.strokeStyle = "#CFC6B6"; g.lineWidth = (r.w + 3.2) * S; g.stroke(); });           // Gehsteig
+    car.forEach(r => { line(r); g.strokeStyle = "#8F877B"; g.lineWidth = (r.w + .5) * S; g.stroke(); });            // Bordstein
+    car.forEach(r => { line(r); g.strokeStyle = r.k === 1 ? "#77746F" : "#6B6966"; g.lineWidth = r.w * S; g.stroke(); });
+    car.filter(r => r.k > 1 && r.w >= 9).forEach(r => { line(r); g.strokeStyle = "rgba(245,243,235,.85)"; g.lineWidth = Math.max(1, .18 * S); g.setLineDash([3 * S, 4 * S]); g.stroke(); g.setLineDash([]); });
     data.rail.forEach(a => { const p = decode(a, 0); g.strokeStyle = "#B3AEA6"; g.lineWidth = 6 * S; g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.stroke(); });
   });
   groundT.anisotropy = 8; dispose.push(groundT);
   const gGeo = new THREE.PlaneGeometry(2 * EXT, 2 * EXT, GN, GN).rotateX(-Math.PI / 2);
   { const P = gGeo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, hAt(P.getX(i), P.getZ(i))); gGeo.computeVertexNormals(); }
   const ground = new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({ map: groundT })); ground.receiveShadow = true; scene.add(ground);
+  if (DF) {      // feines Geländenetz über dem Hügel; das grobe Netz darunter wird dort etwas abgesenkt
+    const W2 = DF.nx - 1, D2 = DF.nz - 1, st = small ? 2.5 : 1.5, fGeo = new THREE.PlaneGeometry(W2, D2, Math.round(W2 / st), Math.round(D2 / st)).rotateX(-Math.PI / 2).translate(DF.x0 + W2 / 2, 0, DF.z0 + D2 / 2);
+    const P = fGeo.attributes.position, UV = fGeo.attributes.uv; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, hAt(x, z)); UV.setXY(i, (x + EXT) / (2 * EXT), (EXT - z) / (2 * EXT)); }
+    fGeo.computeVertexNormals(); const fine = new THREE.Mesh(fGeo, ground.material); fine.receiveShadow = true; scene.add(fine);
+    const G = gGeo.attributes.position, cell = 2 * EXT / GN; for (let i = 0; i < G.count; i++) { const x = G.getX(i), z = G.getZ(i); if (x > DF.x0 + cell && x < DF.x0 + W2 - cell && z > DF.z0 + cell && z < DF.z0 + D2 - cell) G.setY(i, G.getY(i) - 2); }
+    G.needsUpdate = true; }
+  // Treppen (OSM) als echte Stufen mit Wangen links und rechts
+  { const st = [], ch = [];
+    data.roads.filter(r => r[1] === 4).forEach(r => { const p = decode(r, 2), w = r[0] / 10;
+      for (let k = 0; k + 1 < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[k + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .3) continue;
+        const ry = Math.atan2(x1 - x0, z1 - z0), nx = (z1 - z0) / l, nz = -(x1 - x0) / l, n = Math.max(1, Math.round(l / .45));
+        for (let j = 0; j < n; j++) { const t = (j + .5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = hAt(x, z);
+          st.push([x, y, z, ry, w, l / n]); for (const sd of [-1, 1]) ch.push([x + nx * (w / 2 + .2) * sd, y, z + nz * (w / 2 + .2) * sd, ry, .35, l / n]); } } });
+    const mk = (arr, col, hgt) => { const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, -.5, 0), new THREE.MeshLambertMaterial({ color: col }), Math.max(1, arr.length));
+      arr.forEach(([x, y, z, ry, w, d], k) => { _m.compose(_v.set(x, y + hgt, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(w, 1.2, d + .03)); I.setMatrixAt(k, _m); }); I.count = arr.length; I.receiveShadow = true; scene.add(I); return I; };
+    mk(st, "#E4DBCB", .12); mk(ch, "#C9BEAB", .7); }
+  // Mauern, Stützmauern, Zäune und Geländer, Hecken (OSM) folgen dem Gelände
+  if (data.walls) { const balu = [], wb = Bag(), sC = C("#DCD3C3"), hC = C("#3F7A35"), fC = C("#3A3F44");
+    const quad = (a, b, c, d, nx, ny, nz, col) => { for (const q of [a, b, c, a, c, d]) vert(wb, q[0], q[1], q[2], nx, ny, nz, col, 0); };
+    data.walls.forEach(r => { const kind = r[0], hh = r[1] / 10, p = decode(r, 2);
+      if (kind === 1) {     // Stützmauer als durchgehendes Band: unten der tiefe Hang, oben die hohe Seite plus Brüstung, mit Deckplatte
+        const pts = []; for (let k = 0; k + 1 < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[k + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .2) continue;
+          const nx = (z1 - z0) / l, nz = -(x1 - x0) / l, n = Math.max(1, Math.ceil(l / 2));
+          for (let j = 0; j <= n; j++) { if (j === 0 && pts.length) continue; const x = x0 + (x1 - x0) * j / n, z = z0 + (z1 - z0) * j / n, a = hAt(x + nx * 3, z + nz * 3), b = hAt(x - nx * 3, z - nz * 3), y = hAt(x, z);
+            pts.push({ x, z, nx, nz, top: Math.max(a, b, y) + .15, bot: Math.min(a, b, y) - .4 }); } }     // OSM-Höhe zählt ab dem unteren Hang, oben nur 1 m Brüstung
+        for (let k = 1; k < pts.length - 1; k++) pts[k].top = (pts[k - 1].top + 2 * pts[k].top + pts[k + 1].top) / 4;
+        for (let k = 0; k + 1 < pts.length; k++) { const A = pts[k], B = pts[k + 1];
+          for (const sd of [-1, 1]) { const ox = A.nx * .35 * sd, oz = A.nz * .35 * sd;
+            quad([A.x + ox, A.bot, A.z + oz], [B.x + ox, B.bot, B.z + oz], [B.x + ox, B.top, B.z + oz], [A.x + ox, A.top, A.z + oz], A.nx * sd, 0, A.nz * sd, sC); }
+          const ox = A.nx * .5, oz = A.nz * .5;
+          quad([A.x - ox, A.top, A.z - oz], [B.x - ox, B.top, B.z - oz], [B.x + ox, B.top, B.z + oz], [A.x + ox, A.top, A.z + oz], 0, 1, 0, C("#E9E2D4"));
+          const l = Math.hypot(B.x - A.x, B.z - A.z), ry = Math.atan2(B.x - A.x, B.z - A.z);                        // Balustrade: Docken, Handlauf, Pfeiler
+          for (let d = .2; d < l; d += .42) balu.push([A.x + (B.x - A.x) * d / l, A.top + (B.top - A.top) * d / l, A.z + (B.z - A.z) * d / l]);
+          box(wb, (A.x + B.x) / 2, (A.top + B.top) / 2 + .82, (A.z + B.z) / 2, ry, .42, .14, l + .05, C("#EEE8DC"), 0);
+          if (k % 3 === 0) box(wb, A.x, A.top, A.z, ry, .5, 1.05, .5, C("#E9E2D4"), 0); }
+        return; }
+      for (let k = 0; k + 1 < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[k + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .2) continue;
+        const ry = Math.atan2(x1 - x0, z1 - z0), nx = (z1 - z0) / l, nz = -(x1 - x0) / l, n = Math.max(1, Math.ceil(l / 2.5));
+        for (let j = 0; j < n; j++) { const t = (j + .5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, len = l / n + .04, y = hAt(x, z);
+          if (kind === 0) { box(wb, x, y - .3, z, ry, .45, (hh || 1.8) + .3, len, sC, 0); box(wb, x, y + (hh || 1.8), z, ry, .6, .15, len, sC, 0); }
+          else if (kind === 3) box(wb, x, y - .2, z, ry, 1.1, (hh || 1.4) + .2, len, hC, 0);
+          else { box(wb, x, y + (hh || 1.1) - .07, z, ry, .07, .07, len, fC, 0); box(wb, x, y + .3, z, ry, .04, .04, len, fC, 0); } }
+        if (kind === 2) for (let d = 0; d <= l; d += 2) { const x = x0 + (x1 - x0) * d / l, z = z0 + (z1 - z0) * d / l; box(wb, x, hAt(x, z) - .2, z, ry, .06, (hh || 1.1) + .2, .06, fC, 0); } } });
+    const wm = meshOf(wb, flatMat); wm.receiveShadow = true; scene.add(wm);
+    if (balu.length) { const bI = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .11, .68, 6).translate(0, .48, 0), new THREE.MeshLambertMaterial({ color: "#EEE8DC" }), balu.length);
+      balu.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); bI.setMatrixAt(k, _m); }); bI.castShadow = true; scene.add(bI); } }
+  // Brunnenbecken: niedriger Steinrand entlang der echten Form
+  if (data.water) { const rb = Bag(), rc = C("#E4DCCC");
+    data.water.forEach(a => { const p = decode(a, 0); for (let k = 0; k < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[(k + 1) % p.length], l = Math.hypot(x1 - x0, z1 - z0); if (l < .1) continue;
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; box(rb, mx, hAt(mx, mz) - .2, mz, Math.atan2(x1 - x0, z1 - z0), .45, .75, l + .2, rc, 0); } });
+    scene.add(meshOf(rb, flatMat)); }
+  // Bänke (zur nächsten Straße gedreht) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
+  if (data.benches) { const bp = decode(data.benches, 0), seg = [];
+    data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) seg.push(p[k - 1], p[k]); });
+    const face = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < seg.length; k += 2) { const a = seg[k], b = seg[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), qx = a[0] + t * dx, qz = a[1] + t * dz, d = Math.hypot(x - qx, z - qz);
+      if (d < bd) { bd = d; ry = Math.atan2(qx - x, qz - z); } } return ry; };
+    const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .08, .5).translate(0, .45, 0), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), back = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .45, .06).translate(0, .75, -.24), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), legs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .45, .4).translate(0, .22, 0), new THREE.MeshLambertMaterial({ color: "#2B2E31" }), bp.length);
+    bp.forEach(([x, z], k) => { _m.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(0, face(x, z), 0)), _s.set(1, 1, 1)); bench.setMatrixAt(k, _m); back.setMatrixAt(k, _m); _s.set(1, 1, .25); _m.compose(_v, _q, _s); legs.setMatrixAt(k, _m); });
+    bench.castShadow = back.castShadow = true; scene.add(bench, back, legs); }
+  if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
+    for (let k = 0; k + 2 < data.fountains.length; k += 3) { const x = data.fountains[k] / 10, z = data.fountains[k + 1] / 10, y = hAt(x, z);
+      if (data.fountains[k + 2]) { for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2; box(fb, x + Math.sin(t) * 2.6, y - .2, z + Math.cos(t) * 2.6, t, 1.4, .8, .35, sC, 0); }
+        box(fb, x, y, z, 0, 4.8, .45, 4.8, wC, 0); box(fb, x, y, z, 0, .5, 1.8, .5, sC, 0); box(fb, x, y + 1.8, z, 0, 1.2, .2, 1.2, sC, 0); }
+      else { box(fb, x, y, z, 0, .5, 2.2, .5, gC, 0); box(fb, x, y + 2.2, z, Math.PI / 4, .9, .5, .9, gC, 0); } }
+    scene.add(meshOf(fb, flatMat)); }
   const outer = new THREE.Mesh(new THREE.RingGeometry(EXT * .98, 9000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: city.boden || "#D2C4AA" })); outer.position.y = -.3; outer.receiveShadow = true; scene.add(outer);
 
   // Bäume (OSM) und Laternen
@@ -466,9 +565,9 @@ async function openCity(cityUrl, root, api) {
       M(new THREE.BoxGeometry(11, 52, 11).translate(0, 26, -52)); M(new THREE.BoxGeometry(12, 1.2, 12).translate(0, 52, -52));
       for (const r of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) M(new THREE.BoxGeometry(3.2, 9, .5).translate(0, 46, 5.6).applyMatrix4(new THREE.Matrix4().makeRotationY(r)).translate(0, 0, -52), deep);
       dome(0, 53, -52, 5, 9, 8, 8, true);
-      // Freitreppe und Vorplatz
-      for (let k = 0; k < 8; k++) M(new THREE.BoxGeometry(60 - k * 3, .8, 3).translate(0, -k * .8 - .4, 41 + k * 3), L("#E9E1D2"));
-      M(new THREE.BoxGeometry(70, 1.2, 14).translate(0, -.6, 34), L("#E9E1D2"));
+      // Vorplatz: kommt jetzt aus dem echten Gelände; nur der Sockel vor dem Portal
+      if (!DEM) for (let k = 0; k < 8; k++) M(new THREE.BoxGeometry(60 - k * 3, .8, 3).translate(0, -k * .8 - .4, 41 + k * 3), L("#E9E1D2"));
+      M(new THREE.BoxGeometry(70, 3, 14).translate(0, -1.5, 34), L("#E9E1D2"));
       g.userData.top = 86; return g;
     },
     windmill(red) {
@@ -724,7 +823,7 @@ async function openCity(cityUrl, root, api) {
       <button class="s-btn" id="s-dist" aria-label="Viertel">🗺️ <b id="s-dn"></b></button>
       <button class="s-btn" id="s-home" aria-label="Zur Übersicht">⌂</button>
     </div>
-    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${city.modelle ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
+    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · Höhen © IGN" : ""}${city.modelle ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
     <div class="s-bottom" id="s-bottom">
       <button class="s-btn s-hint" id="s-hint" hidden></button>
       <div class="s-goal" id="s-goal"></div>

@@ -1,14 +1,17 @@
 // Baut die Daten eines Stadtteils für welt/stadt.js aus einer Overpass-Antwort (OpenStreetMap, "out geom").
-//   node tools/stadt-osm.mjs tools/staedte/paris-montmartre.json osm-montmartre.json
+//   node tools/stadt-osm.mjs tools/staedte/paris-montmartre.json osm-montmartre.json [ausgabe.json|-] [hoehe-montmartre.json] [hoehe-fein-montmartre.json]
+// Die feine Höhendatei (1 m) gilt nur für ihren Ausschnitt, z. B. den Hügel; außen bleibt das grobe Raster.
+// Die Höhen (IGN RGE ALTI, Licence Ouverte Etalab 2.0) lädt tools/welt-daten-laden.ps1 auf dem eigenen PC.
 // Die Abfrage steht neben der Einstellungsdatei (tools/paris-montmartre.overpassql).
 // Daten © OpenStreetMap-Mitwirkende, ODbL 1.0. Die erzeugte Datei ist eine abgeleitete Datenbank und steht ebenfalls unter der ODbL.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const [, , cfgFile, inFile, outArg] = process.argv;
+const [, , cfgFile, inFile, outArg, demFile, fineFile] = process.argv;
+const strip = t => t.replace(/^\uFEFF/, "");
 if (!cfgFile || !inFile) { console.error("Aufruf: node tools/stadt-osm.mjs <einstellungen.json> <overpass.json> [ausgabe.json]"); process.exit(1); }
 const cfg = JSON.parse(readFileSync(cfgFile, "utf8"));
-const osm = JSON.parse(readFileSync(inFile, "utf8"));
-const outFile = outArg || cfg.out;
+const osm = JSON.parse(strip(readFileSync(inFile, "utf8")));
+const outFile = outArg && outArg !== "-" ? outArg : cfg.out;
 
 const [LAT0, LON0] = cfg.origin;
 const KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 110540;
@@ -59,7 +62,9 @@ const CAR_ROAD = /^(primary|secondary|tertiary|unclassified|residential|trunk)$/
 const SHOPS = [];
 const shopKind = t => t.shop === "bakery" || t.shop === "pastry" || t.shop === "confectionery" ? 1 : /^(cafe|restaurant|bar)$/.test(t.amenity) ? 2 : t.shop === "art" ? 3 : t.shop ? 4 : 0;
 
-const buildings = [], roads = [], green = [], rail = [], funi = [], trees = [], lamps = [], names = [];
+const plazas = [], water = [], buildings = [], roads = [], green = [], rail = [], funi = [], trees = [], lamps = [], names = [], walls = [], benches = [], fountains = [];
+// Mauern, Stützmauern, Zäune/Geländer, Hecken: [Art (0 Mauer, 1 Stützmauer, 2 Zaun/Geländer, 3 Hecke), Höhe dm (0 = Regel), x0, z0, …]
+const WALL = { wall: 0, city_wall: 0, retaining_wall: 1, fence: 2, railing: 2, handrail: 2, guard_rail: 2, hedge: 3 };
 const nameIdx = n => { let i = names.indexOf(n); if (i < 0) { i = names.length; names.push(n); } return i; };
 
 for (const el of osm.elements) {
@@ -68,6 +73,8 @@ for (const el of osm.elements) {
     const p = xy(el); if (Math.hypot(...p) > R) continue;
     if (t.natural === "tree") trees.push(q(p[0]), q(p[1]));
     else if (t.highway === "street_lamp") lamps.push(q(p[0]), q(p[1]));
+    else if (t.amenity === "bench") benches.push(q(p[0]), q(p[1]));
+    else if (t.amenity === "fountain" || t.amenity === "drinking_water") fountains.push(q(p[0]), q(p[1]), t.amenity === "fountain" ? 1 : 0);
     else if (shopKind(t)) SHOPS.push({ p, k: shopKind(t), name: t.name || "" });
     continue;
   }
@@ -82,6 +89,10 @@ for (const el of osm.elements) {
       if (2 * Math.abs(area(pts)) / per < 1.6) continue;                    // schmale Streifen (Mauern, Durchgänge) sind keine Häuser
       buildings.push({ pts, h: height(t), k: KIND[t.building] || 0, name: t.name || "", c: centroid(pts), a: Math.abs(area(pts)),
         min: parseFloat(t.min_height) || (parseFloat(t["building:min_level"]) * 3.1) || 0, shop: shopKind(t) });
+    } else if ((t.area === "yes" && /^(pedestrian|footway)$/.test(t.highway)) || /^(pedestrian|footway|steps|traffic_island)$/.test(t["area:highway"])) {
+      const pts = ring(g, .2); if (pts.length < 3 || !inside(pts)) continue; plazas.push(flat(pts));             // Plätze und Fußgängerflächen als Fläche
+    } else if (t.amenity === "fountain" && el.type === "way" && g.length > 3) {
+      const pts = ring(g, .15); if (pts.length < 3 || !inside(pts)) continue; water.push(flat(pts));            // Brunnenbecken in echter Form
     } else if (t.highway && ROAD_W[t.highway] && !t.tunnel) {
       const pts = simplify(g.map(xy), .6); if (!inside(pts)) continue;
       const w = parseFloat(t.width) > 1 ? parseFloat(t.width) : ROAD_W[t.highway];
@@ -90,6 +101,13 @@ for (const el of osm.elements) {
     } else if (/^(park|garden|playground|pitch|common)$/.test(t.leisure) || /^(grass|recreation_ground|village_green|meadow|cemetery|allotments|vineyard)$/.test(t.landuse)) {
       const pts = ring(g); if (pts.length < 3 || !inside(pts)) continue;
       green.push([t.landuse === "cemetery" ? 1 : t.landuse === "vineyard" ? 2 : 0, ...flat(pts)]);
+    } else if (t.barrier in WALL) {
+      const pts = simplify(g.map(xy), .3); if (!inside(pts)) continue;
+      walls.push([WALL[t.barrier], Math.round((parseFloat(t.height) > 0 && parseFloat(t.height) < 15 ? parseFloat(t.height) : 0) * 10), ...flat(pts)]);
+    } else if (t.amenity === "fountain" && el.type === "way") {
+      const pts = ring(g); if (pts.length < 3 || !inside(pts)) continue; const c = centroid(pts); fountains.push(q(c[0]), q(c[1]), 1);
+    } else if (/^(tree_row)$/.test(t.natural)) {
+      const pts = g.map(xy); for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); for (let d = 0; d < l; d += 8) { const f = d / l; trees.push(q(pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f), q(pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f)); } }
     } else if (t.railway === "funicular") {
       funi.push(flat(g.map(xy)));
     } else if (/^(rail|light_rail)$/.test(t.railway) && !t.tunnel) {
@@ -117,8 +135,31 @@ const out = {
   // je Gebäude: [Höhe dm (0 = unbekannt), Art, Name-Index (-1), Laden (0 keiner, 1 Bäckerei, 2 Café, 3 Atelier, 4 Laden), Sockel dm, x0, z0, x1, z1, …]
   b: kept.map(b => [b.h ? Math.round(b.h * 10) : 0, b.k, b.name ? nameIdx(b.name) : -1, b.shop || 0, Math.round(b.min * 10), ...flat(b.pts)]),
   // Straßen: [Breite dm, Art (0 Fußweg, 1 Gasse, 2 Hauptstraße, 3 Busstraße, 4 Treppe), x0, z0, …]
-  roads, green, rail, funi, trees, lamps
+  roads, green, rail, funi, trees, lamps, walls, benches, fountains, plazas, water
 };
+// Echtes Gelände (IGN): Raster in Metern rund um die Mitte, Höhen in dm über dem tiefsten Punkt
+if (demFile) {
+  const sampler = D => { const Z = D.z; return (x, z) => { const lon = LON0 + x / KX, lat = LAT0 - z / KZ, fc = (lon - D.west) / D.dLon, fr = (D.nord - lat) / D.dLat;
+    const c = Math.max(0, Math.min(D.spalten - 2, Math.floor(fc))), r = Math.max(0, Math.min(D.zeilen - 2, Math.floor(fr))), u = Math.max(0, Math.min(1, fc - c)), v = Math.max(0, Math.min(1, fr - r));
+    const g = (rr, cc) => { const h = Z[rr * D.spalten + cc]; return h > -100 ? h : null; };
+    const a = g(r, c), b = g(r, c + 1), cc2 = g(r + 1, c), d = g(r + 1, c + 1), vals = [a, b, cc2, d];
+    if (vals.some(h => h === null)) { const ok = vals.filter(h => h !== null); return ok.length ? ok.reduce((s2, h) => s2 + h, 0) / ok.length : 0; }
+    return (a * (1 - u) + b * u) * (1 - v) + (cc2 * (1 - u) + d * u) * v; }; };
+  const D = JSON.parse(strip(readFileSync(demFile, "utf8"))), at = sampler(D), STEP = 4, EXT = R + 260, N = Math.round(2 * EXT / STEP) + 1;
+  const hs = []; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) hs.push(at(-EXT + i * STEP, -EXT + j * STEP));
+  const base = Math.floor(hs.reduce((m, h) => Math.min(m, h), Infinity));
+  out.dem = { quelle: D.quelle, x0: -EXT, z0: -EXT, step: STEP, n: N, base, h: hs.map(h => Math.round((h - base) * 10)) };
+  out.hill = null;
+  if (fineFile) {       // feines Raster (1 m) im eigenen Ausschnitt, gleiche Grundhöhe
+    const F = JSON.parse(strip(readFileSync(fineFile, "utf8"))), atF = sampler(F);
+    const [xa, za] = ll(F.nord, F.west), [xb, zb] = ll(F.nord - (F.zeilen - 1) * F.dLat, F.west + (F.spalten - 1) * F.dLon);
+    const x0 = Math.ceil(xa) + 1, z0 = Math.ceil(za) + 1, nx = Math.floor(xb - x0) - 1, nz = Math.floor(zb - z0) - 1, h = [];
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) h.push(Math.round((atF(x0 + i, z0 + j) - base) * 10));
+    out.demf = { x0, z0, step: 1, nx: nx + 1, nz: nz + 1, h };
+    console.log(`Feines Gelände ${nx + 1}×${nz + 1} m ab (${x0}, ${z0})`);
+  }
+}
 writeFileSync(outFile, JSON.stringify(out));
+console.log(`${plazas.length} Plätze, ${water.length} Becken, ${walls.length} Mauern/Zäune/Hecken, ${benches.length / 2} Bänke, ${fountains.length / 3} Brunnen${out.dem ? `, Gelände ${out.dem.n}×${out.dem.n} Punkte (IGN)` : ""}`);
 const kb = Math.round(Buffer.byteLength(JSON.stringify(out)) / 1024);
 console.log(`${kept.length} Gebäude (${buildings.length - kept.length} unter Wahrzeichen), ${roads.length} Straßen, ${green.length} Grünflächen, ${funi.length} Standseilbahn, ${trees.length / 2} Bäume, ${lamps.length / 2} Laternen, ${SHOPS.length} Läden → ${outFile} (${kb} KB)`);
