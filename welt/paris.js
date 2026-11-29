@@ -1,0 +1,5 @@
+// Paris-Welt (Französisch): der Baukasten welt/stadt.js mit den Daten aus welt/paris/.
+import { makeWorld } from "./stadt.js";
+const w = makeWorld(new URL("./paris/stadt.json", import.meta.url).href);
+export const open = w.open;
+export const pending = w.pending;

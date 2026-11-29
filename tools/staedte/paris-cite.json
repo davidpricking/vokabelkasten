@@ -1,0 +1,137 @@
+{
+  "name": "Île de la Cité",
+  "stadt": "Paris",
+  "out": "welt/paris/cite.json",
+  "origin": [
+    48.85175,
+    2.34587
+  ],
+  "radius": 700,
+  "mainRoads": [
+    "Boulevard du Palais",
+    "Boulevard Saint-Michel",
+    "Boulevard Saint-Germain",
+    "Rue de Rivoli",
+    "Quai des Grands Augustins",
+    "Quai de la Mégisserie",
+    "Pont Neuf",
+    "Pont au Change",
+    "Pont Saint-Michel"
+  ],
+  "busRoads": [
+    "Boulevard Saint-Michel",
+    "Rue de Rivoli",
+    "Boulevard du Palais"
+  ],
+  "districts": [
+    [
+      "Notre-Dame",
+      48.85296,
+      2.3499,
+      90
+    ],
+    [
+      "Sainte-Chapelle",
+      48.8554,
+      2.34502,
+      0
+    ],
+    [
+      "Pont Neuf",
+      48.857,
+      2.3411,
+      0
+    ],
+    [
+      "Saint-Michel",
+      48.8532,
+      2.3443,
+      0
+    ],
+    [
+      "Hôtel de Ville",
+      48.8566,
+      2.3522,
+      0
+    ],
+    [
+      "Île Saint-Louis",
+      48.8517,
+      2.3566,
+      0
+    ]
+  ],
+  "landmarks": [
+    {
+      "name": "Notre-Dame de Paris",
+      "type": "notredame",
+      "lat": 48.85288,
+      "lon": 2.34993,
+      "d": 0,
+      "at": 0,
+      "clear": 70,
+      "rot": -0.55
+    },
+    {
+      "name": "Sainte-Chapelle",
+      "type": "chapelle",
+      "lat": 48.85539,
+      "lon": 2.345,
+      "d": 1,
+      "at": 4,
+      "clear": 20,
+      "rot": -0.55,
+      "cut": [
+        -42,
+        22,
+        -10,
+        38
+      ]
+    },
+    {
+      "name": "La Conciergerie",
+      "type": "conciergerie",
+      "lat": 48.8562,
+      "lon": 2.34617,
+      "d": 1,
+      "at": 9,
+      "clear": 0,
+      "rot": 2.725,
+      "cut": [
+        -9,
+        113,
+        -15,
+        8
+      ]
+    },
+    {
+      "name": "Le Pont Neuf",
+      "type": "label",
+      "lat": 48.857,
+      "lon": 2.3411,
+      "d": 2,
+      "at": 6,
+      "clear": 0
+    },
+    {
+      "name": "Les Bouquinistes",
+      "type": "bouquinistes",
+      "lat": 48.8539,
+      "lon": 2.3452,
+      "d": 3,
+      "at": 8,
+      "clear": 0,
+      "rot": -0.3
+    },
+    {
+      "name": "L'Hôtel de Ville",
+      "type": "label",
+      "lat": 48.8564,
+      "lon": 2.35225,
+      "d": 4,
+      "at": 10,
+      "clear": 0
+    }
+  ],
+  "river": true
+}

@@ -96,7 +96,7 @@ const MEILEN = {
 // Bild-Sticker liegen in stickers/<id>.webp (aus den ChatGPT-Bögen ausgeschnitten); Seiten ohne img zeigen Emojis
 ALBUM_EN.forEach(p => p.img = true);
 window.SPRACHEN = {
-  en: { id: "en", farbe: "#1F4E5F", album: ALBUM_EN, welt: "camden", meilen: MEILEN },
+  en: { id: "en", farbe: "#1F4E5F", album: ALBUM_EN, welt: "camden", weltName: "Camden-Welt", weltOrt: "in Camden", weltViertel: 7, weltSay: "en-GB", meilen: MEILEN },
   fr: { id: "fr", farbe: "#2338A0",
     album: [
     { name: "Paris", key: "paris", say: "fr-FR", img: true, bg: "#3A6FD8,#C8102E", st: [
@@ -131,7 +131,7 @@ window.SPRACHEN = {
       ["f_drapeau", "le drapeau", "die Flagge", "🇫🇷", 1], ["f_feu", "le feu d'artifice", "das Feuerwerk (am 14. Juli)", "🎆", 1], ["f_lavande", "la lavande", "der Lavendel", "🪻", 1],
       ["f_montblanc", "le mont Blanc", "der Mont Blanc (höchster Berg der Alpen)", "🏔️", 2]] }
     ],
-    welt: null,   // Paris-Welt kommt später
+    welt: "paris", weltName: "Paris-Welt", weltOrt: "in Montmartre", weltViertel: 6, weltSay: "fr-FR",   // Paris-Welt: zuerst Montmartre (welt/paris.js)
     meilen: { ...MEILEN, 300: "300 Wörter! Damit kommst du in Paris durch einen ganzen Tag.", 400: "400 Wörter! Französische Lieder ergeben langsam Sinn." }
   },
   // Andere Sprachen: neutrale Texte, Album wie bisher
