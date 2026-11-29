@@ -1503,7 +1503,7 @@ function renderSummary() {
     ${monsterSummary()}
     ${gl.map(x => `<p class="small">${x}</p>`).join("")}
     ${doneQ.map(q => `<p class="questdone">✓ Tagesaufgabe geschafft: ${esc(q)}</p>`).join("")}
-    ${weltNew() || weltDistrictNew() || treasureReady() ? `<button class="packbtn welt" id="toWelt" type="button"><span class="weltmini" aria-hidden="true">${SKYLINE}</span><span><b>${weltDistrictNew() ? "Ein neues Viertel in Camden!" : weltNew() ? (weltNew() === 1 ? "Ein neues Haus in Camden!" : weltNew() + " neue Häuser in Camden!") : "🎁 In Camden ist ein Schatz versteckt!"}</b><span class="small">${weltNew() || weltDistrictNew() ? "Antippen und zuschauen, wie es wächst" : "Folge dem Lichtstrahl und tipp ihn an"}</span></span></button>` : ""}
+    ${weltNew() || weltDistrictNew() || treasureReady() ? `<button class="packbtn welt" id="toWelt" type="button"><span class="weltmini" aria-hidden="true">${SKYLINE}</span><span><b>${weltDistrictNew() ? `Ein neues Viertel ${PROFIL.weltOrt || "in Camden"}!` : weltNew() ? (weltNew() === 1 ? `Ein neues Haus ${PROFIL.weltOrt || "in Camden"}!` : weltNew() + ` neue Häuser ${PROFIL.weltOrt || "in Camden"}!`) : `🎁 ${(PROFIL.weltOrt || "in Camden").replace(/^in/, "In")} ist ein Schatz versteckt!`}</b><span class="small">${weltNew() || weltDistrictNew() ? "Antippen und zuschauen, wie es wächst" : "Folge dem Lichtstrahl und tipp ihn an"}</span></span></button>` : ""}
     ${earned ? `<button class="packbtn" id="openPack" type="button"><span class="pack mini" aria-hidden="true"><i></i></span><span><b>${S.packQ.length > 1 ? S.packQ.length + " Sticker-Päckchen!" : "Neues Sticker-Päckchen!"}</b><span class="small">Antippen und aufreißen</span></span></button>` : ""}
     <div class="xpline"><b>+${R.xp} Punkte</b><span class="lvchip static"><span>Level ${lv}</span><i><b style="width:${levelPct(S.xp)}%"></b></i></span></div>
     ${R.newBadges.length ? `<div class="newbadges">${R.newBadges.map(b => `<div class="badge got"><span>${b.icon}</span><b>${esc(b.name)}</b></div>`).join("")}</div>` : ""}
@@ -1946,7 +1946,7 @@ function playSection() {
     ${S.packQ.length ? `<button class="btn wide gold" id="homePack">🎁 ${S.packQ.length === 1 ? "Päckchen öffnen" : S.packQ.length + " Päckchen öffnen"}</button>` : ""}
     ${questCard()}
     <div class="tiles">
-      ${PROFIL.welt ? tile("tWelt", SKYLINE, "Camden-Welt", `${n} ${n === 1 ? "Haus" : "Häuser"} · Viertel ${nd}/7`, dn ? "Neues Viertel!" : fresh ? `+${fresh} ${fresh === 1 ? "Haus" : "Häuser"}` : tr ? "🎁 Schatz" : "") : ""}
+      ${PROFIL.welt ? tile("tWelt", SKYLINE, PROFIL.weltName || "Camden-Welt", `${n} ${n === 1 ? "Haus" : "Häuser"} · Viertel ${nd}/${PROFIL.weltViertel || 7}`, dn ? "Neues Viertel!" : fresh ? `+${fresh} ${fresh === 1 ? "Haus" : "Häuser"}` : tr ? "🎁 Schatz" : "") : ""}
       ${tile("tAlbum", "📒", "Sticker-Album", albumOpenCount().join(" von "), S.albumNew ? "Neue Seite!" : "")}
       ${duel ? tile("tSprint", "⏱️", "Auf Zeit üben", recs ? `${recs} ${recs === 1 ? "Rekord" : "Rekorde"}` : "Jag deinen Rekord", "") : ""}
       ${duel ? tile("tDuel", "⚔️", "Duell", tally.length ? tally.slice(0, 2).map(([nm, w]) => `${esc(nm)} ${w}`).join(" : ") : "Zu zweit an einem Handy", "") : ""}
@@ -1964,10 +1964,10 @@ function bindPlay() {
 }
 function renderWelt() {
   document.body.classList.add("weltopen");
-  import("./welt/welt.js").then(m => m.open(document.body, {
+  import(PROFIL.welt === "camden" ? "./welt/welt.js" : `./welt/${PROFIL.welt}.js`).then(m => m.open(document.body, {
     cards: () => S.cards, state: S.welt, save, units: weltUnits,
     treasure: { ready: treasureReady(), day: dayKey(), claim: () => { dayLog().treasure = 1; earnPack({ up: 6, sat: 1 }, true); save(); } },
-    say: canSpeak ? t => say(t, "en-GB") : null,
+    say: canSpeak ? t => say(t, PROFIL.weltSay || "en-GB") : null,
     sound: k => sound(k), confetti,
     onClose: () => { document.body.classList.remove("weltopen"); renderHome(); }
   })).catch(() => { document.body.classList.remove("weltopen"); toast("Die Welt braucht einmal Internet zum Laden."); });
@@ -3515,7 +3515,7 @@ function weltUnits() {
   S.cards.forEach(c => { if (c.unit === SAMPLE_UNIT) return; const k = c.lang + "|" + c.unit; const u = g[k] || (g[k] = { key: k, name: c.unit, n: 0, sit: 0 }); u.n++; if (c.level >= 3) u.sit++; });
   return Object.values(g).map(u => ({ ...u, pct: u.sit / u.n, done: u.n >= 8 && u.sit / u.n >= .8 }));
 }
-function weltDistrictNew() { if (!PROFIL.welt) return false; const have = new Set(S.welt.dist || []); return (S.welt.dist || []).length < 6 && weltUnits().some(u => u.done && !have.has(u.key)); }
+function weltDistrictNew() { if (!PROFIL.welt) return false; const have = new Set(S.welt.dist || []); return (S.welt.dist || []).length < (PROFIL.weltViertel || 7) - 1 && weltUnits().some(u => u.done && !have.has(u.key)); }
 function treasureReady() { return !!PROFIL.welt && !!S.cards.length && goalCount() >= Math.min(S.goal, ROUND_SIZE) && !dayLog().treasure && (S.welt.built || []).length >= 3; }
 
 async function boot() {

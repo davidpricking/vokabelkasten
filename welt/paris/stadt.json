@@ -37,6 +37,651 @@
     "Le Champ de Mars": "Ein langer Park vor dem Eiffelturm. Im Sommer picknicken hier viele Leute.",
     "Le Pont de Bir-Hakeim": "Eine Brücke mit zwei Etagen: oben fährt die Métro, unten Autos und Fußgänger."
   },
+  "steckbriefe": {
+    "Sacré-Cœur": {
+      "fakten": [
+        [
+          "Gebaut",
+          "1875 bis 1914, geweiht 1919"
+        ],
+        [
+          "Architekt",
+          "Paul Abadie"
+        ],
+        [
+          "Höhe der Kuppel",
+          "83 m"
+        ],
+        [
+          "Lage",
+          "auf dem Montmartre, dem höchsten Hügel von Paris"
+        ]
+      ],
+      "wusstest": [
+        "Der Stein gibt bei Regen einen weißen Stoff ab. Deshalb bleibt die Basilika so hell.",
+        "Im Glockenturm hängt „La Savoyarde“, eine der schwersten Glocken Frankreichs (etwa 19 Tonnen).",
+        "Von der Kuppel sieht man an klaren Tagen weit über ganz Paris."
+      ],
+      "woerter": [
+        [
+          "la basilique",
+          "die Basilika"
+        ],
+        [
+          "la coupole",
+          "die Kuppel"
+        ],
+        [
+          "la cloche",
+          "die Glocke"
+        ]
+      ]
+    },
+    "Le Funiculaire": {
+      "fakten": [
+        [
+          "Eröffnet",
+          "1900"
+        ],
+        [
+          "Länge",
+          "etwa 108 m"
+        ],
+        [
+          "Höhenunterschied",
+          "etwa 36 m"
+        ],
+        [
+          "Fahrzeit",
+          "gut eine Minute"
+        ]
+      ],
+      "wusstest": [
+        "Man fährt mit einem normalen Métro-Fahrschein.",
+        "Die zwei Kabinen fahren heute unabhängig voneinander."
+      ],
+      "woerter": [
+        [
+          "le funiculaire",
+          "die Standseilbahn"
+        ],
+        [
+          "monter",
+          "hinauffahren"
+        ],
+        [
+          "descendre",
+          "hinunterfahren"
+        ]
+      ]
+    },
+    "Le Carrousel": {
+      "fakten": [
+        [
+          "Art",
+          "Karussell mit zwei Etagen im Stil der Belle Époque"
+        ],
+        [
+          "Ort",
+          "am Fuß der Treppen unter Sacré-Cœur"
+        ]
+      ],
+      "wusstest": [
+        "Pariser Karussells haben oft Holzpferde, die sich auf und ab bewegen."
+      ],
+      "woerter": [
+        [
+          "le carrousel",
+          "das Karussell"
+        ],
+        [
+          "le cheval",
+          "das Pferd"
+        ],
+        [
+          "tourner",
+          "sich drehen"
+        ]
+      ]
+    },
+    "Place du Tertre": {
+      "fakten": [
+        [
+          "Bekannt für",
+          "Malerinnen und Maler im Freien"
+        ],
+        [
+          "Lage",
+          "mitten im alten Dorf Montmartre"
+        ]
+      ],
+      "wusstest": [
+        "Wer hier malen will, braucht eine Erlaubnis der Stadt und teilt sich den Platz mit anderen.",
+        "Viele Künstler wie Picasso lebten früher in der Nähe."
+      ],
+      "woerter": [
+        [
+          "le peintre",
+          "der Maler"
+        ],
+        [
+          "le tableau",
+          "das Bild"
+        ],
+        [
+          "la place",
+          "der Platz"
+        ]
+      ]
+    },
+    "Moulin de la Galette": {
+      "fakten": [
+        [
+          "Gebaut",
+          "1622 (die Mühle Blute-Fin)"
+        ],
+        [
+          "Früher",
+          "Mühle, später Tanzlokal"
+        ]
+      ],
+      "wusstest": [
+        "Der Maler Renoir malte 1876 das berühmte Bild „Bal du moulin de la Galette“. Es hängt heute im Musée d’Orsay.",
+        "Einst standen auf dem Montmartre über zehn Windmühlen."
+      ],
+      "woerter": [
+        [
+          "le moulin",
+          "die Mühle"
+        ],
+        [
+          "la farine",
+          "das Mehl"
+        ],
+        [
+          "danser",
+          "tanzen"
+        ]
+      ]
+    },
+    "Le Mur des je t'aime": {
+      "fakten": [
+        [
+          "Entstanden",
+          "2000"
+        ],
+        [
+          "Künstler",
+          "Frédéric Baron und Claire Kito"
+        ],
+        [
+          "Größe",
+          "etwa 40 m²"
+        ],
+        [
+          "Kacheln",
+          "612 Kacheln aus emailliertem Lavastein"
+        ]
+      ],
+      "wusstest": [
+        "„Ich liebe dich“ steht hier in über 250 Sprachen.",
+        "Die roten Flecken sollen Teile eines zerbrochenen Herzens sein."
+      ],
+      "woerter": [
+        [
+          "je t'aime",
+          "ich liebe dich"
+        ],
+        [
+          "le mur",
+          "die Mauer"
+        ],
+        [
+          "la langue",
+          "die Sprache"
+        ]
+      ]
+    },
+    "Moulin Rouge": {
+      "fakten": [
+        [
+          "Eröffnet",
+          "1889"
+        ],
+        [
+          "Bekannt für",
+          "den Cancan-Tanz"
+        ],
+        [
+          "Ort",
+          "Boulevard de Clichy, unten am Montmartre"
+        ]
+      ],
+      "wusstest": [
+        "Der Maler Toulouse-Lautrec malte die berühmten Plakate des Moulin Rouge.",
+        "Die rote Mühle auf dem Dach ist keine echte Mühle, sie hat nie Mehl gemahlen."
+      ],
+      "woerter": [
+        [
+          "rouge",
+          "rot"
+        ],
+        [
+          "le spectacle",
+          "die Show"
+        ],
+        [
+          "la nuit",
+          "die Nacht"
+        ]
+      ]
+    },
+    "Notre-Dame de Paris": {
+      "fakten": [
+        [
+          "Baubeginn",
+          "1163"
+        ],
+        [
+          "Fertig",
+          "um 1345"
+        ],
+        [
+          "Höhe der Türme",
+          "69 m"
+        ],
+        [
+          "Höhe der Spitze",
+          "96 m"
+        ],
+        [
+          "Brand",
+          "15. April 2019"
+        ],
+        [
+          "Wiedereröffnung",
+          "Dezember 2024"
+        ]
+      ],
+      "wusstest": [
+        "Auf dem Platz davor liegt der „Point zéro“: Von hier aus werden die Entfernungen in ganz Frankreich gemessen.",
+        "Die größte Glocke heißt „Emmanuel“ und wiegt etwa 13 Tonnen.",
+        "Die Strebebögen außen stützen die hohen Wände, damit es innen viel Platz für Fenster gibt."
+      ],
+      "woerter": [
+        [
+          "la cathédrale",
+          "die Kathedrale"
+        ],
+        [
+          "la tour",
+          "der Turm"
+        ],
+        [
+          "la rosace",
+          "die Fensterrose"
+        ]
+      ]
+    },
+    "Sainte-Chapelle": {
+      "fakten": [
+        [
+          "Gebaut",
+          "1242 bis 1248"
+        ],
+        [
+          "Bauherr",
+          "König Ludwig IX. (Saint Louis)"
+        ],
+        [
+          "Fenster",
+          "15 Fenster, jedes etwa 15 m hoch"
+        ]
+      ],
+      "wusstest": [
+        "Die Kapelle wurde für die Dornenkrone gebaut, die der König gekauft hatte.",
+        "Die Fenster zeigen über 1.100 Bilder aus der Bibel."
+      ],
+      "woerter": [
+        [
+          "la chapelle",
+          "die Kapelle"
+        ],
+        [
+          "le vitrail",
+          "das Kirchenfenster"
+        ],
+        [
+          "la lumière",
+          "das Licht"
+        ]
+      ]
+    },
+    "La Conciergerie": {
+      "fakten": [
+        [
+          "Früher",
+          "Teil des Königspalastes auf der Insel"
+        ],
+        [
+          "Später",
+          "Gefängnis während der Französischen Revolution"
+        ],
+        [
+          "Uhr",
+          "am Uhrturm, die älteste öffentliche Uhr von Paris (1370)"
+        ]
+      ],
+      "wusstest": [
+        "Königin Marie-Antoinette war hier 1793 gefangen.",
+        "Die runden Türme heißen Tour César, Tour d’Argent und Tour Bonbec."
+      ],
+      "woerter": [
+        [
+          "le palais",
+          "der Palast"
+        ],
+        [
+          "la prison",
+          "das Gefängnis"
+        ],
+        [
+          "l'horloge",
+          "die Uhr"
+        ]
+      ]
+    },
+    "Le Pont Neuf": {
+      "fakten": [
+        [
+          "Gebaut",
+          "1578 bis 1607"
+        ],
+        [
+          "Länge",
+          "etwa 238 m"
+        ],
+        [
+          "Bögen",
+          "12"
+        ]
+      ],
+      "wusstest": [
+        "Obwohl sie „Neue Brücke“ heißt, ist sie heute die älteste Brücke von Paris.",
+        "Sie war die erste Brücke in Paris ohne Häuser darauf und mit Gehwegen."
+      ],
+      "woerter": [
+        [
+          "le pont",
+          "die Brücke"
+        ],
+        [
+          "traverser",
+          "überqueren"
+        ],
+        [
+          "la Seine",
+          "die Seine"
+        ]
+      ]
+    },
+    "Les Bouquinistes": {
+      "fakten": [
+        [
+          "Seit",
+          "über 400 Jahren"
+        ],
+        [
+          "Händler",
+          "rund 200"
+        ],
+        [
+          "Ort",
+          "auf den Ufermauern der Seine"
+        ]
+      ],
+      "wusstest": [
+        "Die grünen Kästen werden abends zugeklappt und abgeschlossen.",
+        "Alle Kästen haben dieselbe grüne Farbe, so will es die Stadt."
+      ],
+      "woerter": [
+        [
+          "le livre",
+          "das Buch"
+        ],
+        [
+          "la carte postale",
+          "die Postkarte"
+        ],
+        [
+          "vendre",
+          "verkaufen"
+        ]
+      ]
+    },
+    "L'Hôtel de Ville": {
+      "fakten": [
+        [
+          "Aufgabe",
+          "Rathaus von Paris"
+        ],
+        [
+          "Heutiger Bau",
+          "1874 bis 1892, nach einem Brand 1871"
+        ]
+      ],
+      "wusstest": [
+        "Die Fassade ist mit vielen Figuren berühmter Pariserinnen und Pariser geschmückt.",
+        "Im Winter gibt es auf dem Platz oft eine Eisbahn."
+      ],
+      "woerter": [
+        [
+          "la mairie",
+          "das Rathaus"
+        ],
+        [
+          "le maire",
+          "der Bürgermeister"
+        ],
+        [
+          "la patinoire",
+          "die Eisbahn"
+        ]
+      ]
+    },
+    "La Tour Eiffel": {
+      "fakten": [
+        [
+          "Gebaut",
+          "1887 bis 1889"
+        ],
+        [
+          "Anlass",
+          "Weltausstellung 1889"
+        ],
+        [
+          "Höhe",
+          "330 m"
+        ],
+        [
+          "Erbauer",
+          "Firma von Gustave Eiffel"
+        ],
+        [
+          "Teile",
+          "über 18.000 Eisenteile, 2,5 Millionen Nieten"
+        ]
+      ],
+      "wusstest": [
+        "Etwa alle sieben Jahre wird der Turm neu gestrichen, dafür braucht man rund 60 Tonnen Farbe.",
+        "Bis zur 2. Etage kann man über 674 Stufen zu Fuß gehen.",
+        "Der Turm sollte nur 20 Jahre stehen bleiben. Weil er für Funk gebraucht wurde, durfte er bleiben."
+      ],
+      "woerter": [
+        [
+          "la tour",
+          "der Turm"
+        ],
+        [
+          "le fer",
+          "das Eisen"
+        ],
+        [
+          "l'ascenseur",
+          "der Aufzug"
+        ]
+      ]
+    },
+    "Le Carrousel de la Tour Eiffel": {
+      "fakten": [
+        [
+          "Ort",
+          "am Fuß des Eiffelturms, nahe der Seine"
+        ]
+      ],
+      "wusstest": [
+        "Viele Pariser Karussells sind über hundert Jahre alt."
+      ],
+      "woerter": [
+        [
+          "le carrousel",
+          "das Karussell"
+        ],
+        [
+          "le cheval de bois",
+          "das Holzpferd"
+        ],
+        [
+          "le tour",
+          "die Runde"
+        ]
+      ]
+    },
+    "Les Bateaux sur la Seine": {
+      "fakten": [
+        [
+          "Fahrt",
+          "etwa eine Stunde durch Paris"
+        ],
+        [
+          "Fluss",
+          "die Seine, etwa 777 km lang"
+        ]
+      ],
+      "wusstest": [
+        "Vom Schiff sieht man viele Wahrzeichen: Eiffelturm, Louvre, Notre-Dame.",
+        "Die großen Ausflugsschiffe heißen „Bateaux-Mouches“."
+      ],
+      "woerter": [
+        [
+          "le bateau",
+          "das Schiff"
+        ],
+        [
+          "le fleuve",
+          "der Fluss"
+        ],
+        [
+          "le quai",
+          "das Ufer"
+        ]
+      ]
+    },
+    "Le Trocadéro": {
+      "fakten": [
+        [
+          "Palais de Chaillot",
+          "gebaut für die Weltausstellung 1937"
+        ],
+        [
+          "Blick",
+          "direkt auf den Eiffelturm"
+        ]
+      ],
+      "wusstest": [
+        "Vor dem Palast liegen große Brunnen mit Wasserkanonen.",
+        "Hier entstehen viele der bekanntesten Fotos vom Eiffelturm."
+      ],
+      "woerter": [
+        [
+          "la fontaine",
+          "der Brunnen"
+        ],
+        [
+          "la vue",
+          "die Aussicht"
+        ],
+        [
+          "la photo",
+          "das Foto"
+        ]
+      ]
+    },
+    "Le Champ de Mars": {
+      "fakten": [
+        [
+          "Name",
+          "Marsfeld, nach dem römischen Kriegsgott Mars"
+        ],
+        [
+          "Früher",
+          "Übungsplatz für Soldaten"
+        ],
+        [
+          "Heute",
+          "großer Park zwischen Eiffelturm und École Militaire"
+        ]
+      ],
+      "wusstest": [
+        "Hier fanden mehrere Weltausstellungen statt.",
+        "Im Sommer picknicken hier abends viele Pariserinnen und Pariser."
+      ],
+      "woerter": [
+        [
+          "le parc",
+          "der Park"
+        ],
+        [
+          "le pique-nique",
+          "das Picknick"
+        ],
+        [
+          "l'herbe",
+          "das Gras"
+        ]
+      ]
+    },
+    "Le Pont de Bir-Hakeim": {
+      "fakten": [
+        [
+          "Gebaut",
+          "1903 bis 1905"
+        ],
+        [
+          "Ebenen",
+          "oben die Métro (Linie 6), unten Autos und Fußgänger"
+        ]
+      ],
+      "wusstest": [
+        "Die Brücke ist in vielen Filmen zu sehen.",
+        "Von der Métro hat man hier einen schönen Blick auf den Eiffelturm."
+      ],
+      "woerter": [
+        [
+          "le métro",
+          "die U-Bahn"
+        ],
+        [
+          "l'étage",
+          "die Etage"
+        ],
+        [
+          "le fleuve",
+          "der Fluss"
+        ]
+      ]
+    }
+  },
   "raeume": {
     "boulangerie": {
       "titel": "La boulangerie",

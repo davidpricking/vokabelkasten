@@ -80,17 +80,29 @@
       "d": 1,
       "at": 4,
       "clear": 20,
-      "rot": -0.55
+      "rot": -0.55,
+      "cut": [
+        -42,
+        22,
+        -10,
+        38
+      ]
     },
     {
       "name": "La Conciergerie",
       "type": "conciergerie",
-      "lat": 48.85637,
-      "lon": 2.34575,
+      "lat": 48.8562,
+      "lon": 2.34617,
       "d": 1,
       "at": 9,
       "clear": 0,
-      "rot": -0.48
+      "rot": 2.725,
+      "cut": [
+        -9,
+        113,
+        -15,
+        8
+      ]
     },
     {
       "name": "Le Pont Neuf",

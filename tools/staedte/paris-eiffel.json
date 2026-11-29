@@ -91,12 +91,15 @@
     },
     {
       "name": "Le Trocadéro",
-      "type": "label",
+      "type": "chaillot",
       "lat": 48.86226,
       "lon": 2.28841,
       "d": 1,
       "at": 9,
-      "clear": 0
+      "clear": 0,
+      "nehmen": [
+        "Palais de Chaillot"
+      ]
     },
     {
       "name": "Le Champ de Mars",
@@ -109,12 +112,13 @@
     },
     {
       "name": "Le Pont de Bir-Hakeim",
-      "type": "label",
-      "lat": 48.8555,
-      "lon": 2.2872,
+      "type": "birhakeim",
+      "lat": 48.855618,
+      "lon": 2.287554,
       "d": 3,
       "at": 8,
-      "clear": 0
+      "clear": 0,
+      "rot": -0.988
     }
   ],
   "river": true
