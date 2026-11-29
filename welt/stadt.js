@@ -482,7 +482,7 @@ async function openCity(cityUrl, root, api) {
 
   // Bäume (OSM) und Laternen
   const funiPts = data.funi.flatMap(a => decode(a, 0)), nearFuni = (x, z) => funiPts.some((q, k) => k && Math.hypot(x - q[0], z - q[1]) < 60 && (() => { const p0 = funiPts[k - 1], dx = q[0] - p0[0], dz = q[1] - p0[1], l = dx * dx + dz * dz || 1, t = clamp(((x - p0[0]) * dx + (z - p0[1]) * dz) / l, 0, 1); return Math.hypot(x - p0[0] - t * dx, z - p0[1] - t * dz) < 7; })());
-  const treePts = decode(data.trees, 0).map((p, k) => [p[0], p[1], (data.treeH?.[k] || 0) / 10]).filter(([x, z]) => !nearFuni(x, z));     // Höhe aus LiDAR, wenn vorhanden    // keine Bäume auf den Gleisen
+  const treePts = decode(data.trees, 0).map((p, k) => [p[0], p[1], (data.treeH?.[k] || 0) / 10]).filter(([x, z]) => !nearFuni(x, z) && !(data.landmarks || []).some(m => ({ wall: 9, carousel: 10, windmill: 8, redmill: 14 })[m.type] > Math.hypot(x - m.x, z - m.z)));   // Wahrzeichen frei halten     // Höhe aus LiDAR, wenn vorhanden    // keine Bäume auf den Gleisen
   const treeI = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), Math.max(1, treePts.length));
   const trunkI = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#6B5544" }), Math.max(1, treePts.length));
   treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.identity(), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
@@ -603,40 +603,101 @@ async function openCity(cityUrl, root, api) {
       M(new THREE.BoxGeometry(70, 3, 14).translate(0, -1.5, 34), L("#E9E1D2"));
       g.userData.top = 86; return g;
     },
-    windmill(red) {
-      const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: red ? "#C8102E" : "#7A5A3C", emissive: C(red ? "#FF2A4A" : "#000"), emissiveIntensity: 0 });
+    windmill(mk, red = false) {
+      // Moulin de la Galette: hölzerne Bockmühle auf Steinsockel; Moulin Rouge: Kabarett mit Leuchtband und roter Mühle auf dem Dach
+      const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: red ? "#C8102E" : "#6B4A30", emissive: C(red ? "#FF2A4A" : "#000"), emissiveIntensity: 0 });
       const M = (geo, m = mat) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
-      if (red) M(new THREE.BoxGeometry(26, 9, 14).translate(0, 4.5, 0), L("#B30F28"));
-      M(new THREE.CylinderGeometry(3.4, 4.6, 12, 8).translate(0, red ? 15 : 6, 0)); M(new THREE.ConeGeometry(4.6, 4, 8).translate(0, red ? 23 : 14, 0), L(red ? "#8A0A1E" : "#4A3424"));
-      const hub = new THREE.Group(); hub.position.set(0, red ? 18 : 9.5, 4.8); g.add(hub);
-      const bladeM = new THREE.MeshLambertMaterial({ color: red ? "#FFE3E8" : "#E8D9B8", emissive: C(red ? "#FFB0C0" : "#000"), emissiveIntensity: 0 });
-      for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(2.2, 11, .3).translate(0, 6, 0), bladeM); b.rotation.z = k * Math.PI / 2; b.castShadow = true; hub.add(b); }
+      // mehrere Quader zu einer Geometrie (Flügelgitter, Leisten)
+      const merge = list => { const pos = [], nor = []; list.forEach(([w, h, d, x, y, z, rz = 0]) => { const q = new THREE.BoxGeometry(w, h, d).toNonIndexed(); q.rotateZ(rz); q.translate(x, y, z); pos.push(...q.attributes.position.array); nor.push(...q.attributes.normal.array); q.dispose(); });
+        return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)).setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); };
+      const sail = len => { const l = [[.35, len, .3, 0, len / 2 + .6, 0]]; for (const sx of [-1, 1]) l.push([.12, len * .78, .12, sx * .95, len * .58 + .6, .1]);
+        for (let k = 0; k <= 7; k++) l.push([2.05, .1, .1, 0, len * .19 + .6 + k * len * .78 / 7, .1]); return merge(l); };
+      const bladeM = new THREE.MeshLambertMaterial({ color: red ? "#FFE3E8" : "#E8DCC2", emissive: C(red ? "#FFB0C0" : "#000"), emissiveIntensity: 0 });
+      let hubY, top, hubZ;
+      if (red) {
+        const front = canvasTex(512, 128, c2 => { c2.fillStyle = "#B30F28"; c2.fillRect(0, 0, 512, 128); c2.fillStyle = "#FFE7A8"; c2.font = "bold 46px serif"; c2.textAlign = "center"; c2.fillText("MOULIN ROUGE", 256, 62);
+          c2.fillStyle = "#3A0610"; for (const x of [70, 200, 312, 442]) { c2.fillRect(x - 26, 82, 52, 46); c2.beginPath(); c2.arc(x, 82, 26, Math.PI, 0); c2.fill(); }
+          c2.fillStyle = "#FFF2B0"; for (let x = 6; x < 512; x += 14) { c2.fillRect(x, 4, 5, 5); c2.fillRect(x, 70, 5, 5); } }); dispose.push(front);
+        const fm = new THREE.MeshLambertMaterial({ map: front, emissive: C("#FFFFFF"), emissiveMap: front, emissiveIntensity: 0 }), rm = L("#B30F28");
+        const house = M(new THREE.BoxGeometry(26, 9, 14).translate(0, 4.5, 0), [rm, rm, L("#7A0A1C"), rm, fm, rm]); glowing.push([fm, .9]);
+        M(new THREE.BoxGeometry(26.6, .6, 14.6).translate(0, 9.3, 0), L("#8A0A1E"));
+        M(new THREE.CylinderGeometry(3.2, 3.8, 11, 8).translate(-6, 15, 2)); M(new THREE.ConeGeometry(4.1, 3.6, 8).translate(-6, 22.3, 2), L("#8A0A1E"));
+        M(new THREE.CylinderGeometry(4, 4, .5, 8).translate(-6, 20.4, 2), L("#FFE7A8"));
+        for (const y of [12, 16]) M(new THREE.BoxGeometry(1.3, 1.8, .2).translate(-6, y, 5.7), L("#3A0610"));
+        hubY = 18; hubZ = 5.9; top = 30; g.userData.hubX = -6;
+      } else {
+        M(new THREE.CylinderGeometry(3.6, 5.2, 3.2, 10).translate(0, 1.6, 0), L("#B9AE9A"));                         // Steinsockel
+        M(new THREE.CylinderGeometry(.7, 1.1, 4.5, 8).translate(0, 5.4, 0), L("#4A3424"));                           // Bock (Mittelpfosten)
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; M(new THREE.BoxGeometry(.35, 4.6, .35).translate(0, 2.3, 0).applyMatrix4(new THREE.Matrix4().makeRotationZ(.42)).applyMatrix4(new THREE.Matrix4().makeRotationY(a)).translate(Math.cos(a) * -1.2, 3.1, Math.sin(a) * 1.2), L("#4A3424")); }
+        M(new THREE.BoxGeometry(4.6, 6, 5.4).translate(0, 10.6, 0));                                                    // Mühlenhaus aus Brettern
+        for (let y = 8; y < 13.6; y += .75) M(new THREE.BoxGeometry(4.7, .08, 5.5).translate(0, y, 0), L("#55392A"));  // Bretterfugen
+        const rf = new THREE.CylinderGeometry(.01, 3.6, 2.6, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.18); M(rf.translate(0, 14.9, 0), L("#3E2A1E"));   // Satteldach-artig
+        M(new THREE.BoxGeometry(.3, .3, 7).rotateX(-.75).translate(0, 6.5, -4.6), L("#4A3424"));                         // Sterz (Drehbalken hinten)
+        M(new THREE.BoxGeometry(1.4, 2.6, .5).translate(0, 4.2, 2.9), L("#3A2A20"));                                     // Treppe/Tür
+        hubY = 12.2; hubZ = 3; top = 22;
+      }
+      const hub = new THREE.Group(); hub.position.set(g.userData.hubX || 0, hubY, hubZ); g.add(hub);
+      M(new THREE.CylinderGeometry(.5, .5, 1.4, 8).rotateX(Math.PI / 2).translate(hub.position.x, hubY, hubZ - .4), L("#3A2A20"));
+      const sg = sail(red ? 9.5 : 10.5);
+      for (let k = 0; k < 4; k++) { const bl = new THREE.Mesh(sg, bladeM); bl.rotation.z = k * Math.PI / 2 + .3; bl.castShadow = true; hub.add(bl); }
       if (red) glowing.push([mat, .8], [bladeM, 1]);
-      g.userData = { spin: hub, speed: red ? .6 : .25, top: red ? 30 : 22 }; return g;
+      g.userData = { spin: hub, speed: red ? .6 : .25, top }; return g;
     },
-    redmill() { return BUILD.windmill(true); },
+    redmill(mk) { return BUILD.windmill(mk, true); },
     carousel() {
-      const g = new THREE.Group(), tex = canvasTex(256, 32, c2 => { for (let k = 0; k < 16; k++) { c2.fillStyle = k % 2 ? "#D7263D" : "#FFF6E8"; c2.fillRect(k * 16, 0, 16, 32); } }); dispose.push(tex);
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(8, 4, 16, 1, true), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide })); roof.position.y = 7.5; roof.castShadow = true;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, 6, 8).translate(0, 3, 0), new THREE.MeshLambertMaterial({ color: "#F2C230", emissive: C("#FFC040"), emissiveIntensity: 0 }));
-      const spin = new THREE.Group(); spin.add(roof, new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, .8, 24), L("#E9C46A")), pole);
-      const horses = []; for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, h = new THREE.Mesh(new THREE.BoxGeometry(.8, 1.4, 2.2), L(["#FFFFFF", "#F4D35E", "#90BE6D", "#4D96FF"][k % 4])); h.position.set(Math.cos(a) * 5.5, 2, Math.sin(a) * 5.5); h.rotation.y = -a; spin.add(h); horses.push(h); }
-      g.add(spin); glowing.push([pole.material, 1]); g.userData = { spin, speed: .5, horses, top: 12 }; return g;
+      // Karussell am Fuß des Hügels: Plattform, verzierter Fries, gestreiftes Dach mit Krone, Pferde auf goldenen Stangen in zwei Ringen
+      const g = new THREE.Group(), tex = canvasTex(256, 32, c2 => { for (let k = 0; k < 16; k++) { c2.fillStyle = k % 2 ? "#C8102E" : "#FFF6E8"; c2.fillRect(k * 16, 0, 16, 32); } }); dispose.push(tex);
+      const fr = canvasTex(256, 32, c2 => { c2.fillStyle = "#F3E3B5"; c2.fillRect(0, 0, 256, 32); c2.fillStyle = "#C9A227"; c2.fillRect(0, 0, 256, 4); c2.fillRect(0, 28, 256, 4);
+        for (let k = 0; k < 16; k++) { c2.fillStyle = "#7FA7C9"; c2.fillRect(k * 16 + 3, 8, 10, 16); c2.fillStyle = "#FFF6D8"; c2.beginPath(); c2.arc(k * 16 + 8, 16, 2, 0, 7); c2.fill(); } }); dispose.push(fr);
+      const gold = new THREE.MeshLambertMaterial({ color: "#E2B93B", emissive: C("#FFC040"), emissiveIntensity: 0 }), cream = L("#F6EBD3");
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(8.4, 8.6, .5, 32).translate(0, .25, 0), L("#9C7B4E")));
+      const spin = new THREE.Group(); g.add(spin);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(8.2, 3.2, 16, 1, true).translate(0, 7.6, 0), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide })); roof.castShadow = true;
+      const frieze = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, 1.1, 32, 1, true).translate(0, 5.45, 0), new THREE.MeshLambertMaterial({ map: fr, side: THREE.DoubleSide, emissive: C("#FFF2C0"), emissiveIntensity: 0 }));
+      const deck = new THREE.Mesh(new THREE.CylinderGeometry(7.8, 7.8, .35, 32).translate(0, .7, 0), cream);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 4.6, 12).translate(0, 3.1, 0), new THREE.MeshLambertMaterial({ color: "#B8D0E0", emissive: C("#FFF2C0"), emissiveIntensity: 0 }));
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(.7, 10, 8).translate(0, 9.6, 0), gold), flag = new THREE.Mesh(new THREE.BoxGeometry(.05, 1.4, .05).translate(0, 10.5, 0), gold);
+      spin.add(roof, frieze, deck, core, crown, flag);
+      const horses = [], hc = ["#FFFFFF", "#F4E2C8", "#5B3A29", "#E9E1D2", "#2B2B2B"];
+      const horse = col => { const h = new THREE.Group(), m = L(col);
+        h.add(new THREE.Mesh(new THREE.BoxGeometry(.45, .55, 1.5), m)); const n = new THREE.Mesh(new THREE.BoxGeometry(.3, .75, .35).translate(0, .3, .7), m); n.rotation.x = -.35; h.add(n);
+        h.add(new THREE.Mesh(new THREE.BoxGeometry(.28, .3, .6).translate(0, .75, 1.05), m)); for (const [x, z] of [[-.15, .55], [.15, .55], [-.15, -.55], [.15, -.55]]) h.add(new THREE.Mesh(new THREE.BoxGeometry(.1, .6, .1).translate(x, -.5, z), m));
+        h.add(new THREE.Mesh(new THREE.BoxGeometry(.5, .08, .5).translate(0, .31, -.05), L("#C8102E"))); return h; };
+      for (const [r, n] of [[6.3, 12], [4.2, 8]]) for (let k = 0; k < n; k++) { const a = (k + (r < 5 ? .5 : 0)) / n * Math.PI * 2;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 4.4, 5).translate(0, 3.1, 0), gold); pole.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); spin.add(pole);
+        const h = horse(hc[(k + n) % hc.length]); h.position.set(Math.cos(a) * r, 2.2, Math.sin(a) * r); h.rotation.y = -a; spin.add(h); horses.push(h); }
+      glowing.push([gold, 1], [frieze.material, .8], [core.material, .7]); g.userData = { spin, speed: .5, horses, top: 12 }; return g;
     },
     tertre() {
-      const g = new THREE.Group();
-      for (let k = 0; k < 9; k++) { const x = (k % 3 - 1) * 12 + (hash(k) - .5) * 3, z = (Math.floor(k / 3) - 1) * 11 + (hash(k + 4) - .5) * 3;
-        const u = new THREE.Mesh(new THREE.ConeGeometry(3.6, 1.4, 10).translate(0, 4, 0), L(k % 2 ? "#D7263D" : "#F4EFE6")); u.position.set(x, 0, z); u.castShadow = true; g.add(u);
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 4, 4).translate(0, 2, 0), L("#333")); p.position.set(x, 0, z); g.add(p);
-        const e = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.8, .1).translate(0, 1.6, 0), L(["#4D96FF", "#F4D35E", "#90BE6D", "#FF8FAB"][k % 4])); e.position.set(x + 1.6, 0, z + 1); e.rotation.x = -.2; g.add(e); }
-      g.userData.top = 8; return g;
+      // Place du Tertre: rote und weiße Schirme, Staffeleien mit Bildern, Maler auf Hockern, dazwischen Caféstühle
+      const g = new THREE.Group(), pole = L("#333"), wood = L("#7A5A3C"), skin = L("#E0B48C"), arts = ["#4D96FF", "#F4D35E", "#90BE6D", "#FF8FAB", "#C77DFF", "#F28C28"].map(L);
+      for (let k = 0; k < 12; k++) { const x = (k % 4 - 1.5) * 9 + (hash(k) - .5) * 2.5, z = (Math.floor(k / 4) - 1) * 9 + (hash(k + 4) - .5) * 2.5, ry = hash(k + 9) * Math.PI * 2;
+        const u = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.1, 8).translate(0, 3.2, 0), L(k % 2 ? "#C8102E" : "#F4EFE6")); u.position.set(x, 0, z); u.castShadow = true; g.add(u);
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 3.2, 4).translate(0, 1.6, 0), pole); p.position.set(x, 0, z); g.add(p);
+        const st = new THREE.Group(); st.position.set(x, 0, z); st.rotation.y = ry; g.add(st);
+        for (const [lx, rz] of [[-.35, .12], [.35, -.12]]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(.05, 1.8, .05).translate(0, .9, 0), wood); leg.position.set(1.2 + lx, 0, .6); leg.rotation.z = rz; leg.rotation.x = -.15; st.add(leg); }
+        const pic = new THREE.Mesh(new THREE.BoxGeometry(.9, .7, .05), arts[k % 6]); pic.position.set(1.2, 1.35, .48); pic.rotation.x = -.15; st.add(pic);
+        const fr = new THREE.Mesh(new THREE.BoxGeometry(1, .8, .03), L("#F4EFE6")); fr.position.set(1.2, 1.35, .51); fr.rotation.x = -.15; st.add(fr); pic.position.z = .53;
+        if (k % 3 !== 2) { const body = new THREE.Mesh(new THREE.CylinderGeometry(.2, .26, .75, 6).translate(0, .95, 0), L(["#2E4057", "#6B4226", "#3D3D3D"][k % 3])); body.position.set(1.2, 0, 1.55); st.add(body);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(.15, 8, 6), skin); head.position.set(1.2, 1.48, 1.55); st.add(head);
+          const beret = new THREE.Mesh(new THREE.CylinderGeometry(.17, .17, .06, 8), L("#1A1A1A")); beret.position.set(1.2, 1.6, 1.55); st.add(beret);
+          const stool = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .55, 6).translate(0, .28, 0), wood); stool.position.set(1.2, 0, 1.6); st.add(stool); }
+        const pal = new THREE.Mesh(new THREE.BoxGeometry(.4, .5, .4).translate(0, .25, 0), wood); pal.position.set(-.8, 0, .4); st.add(pal); }
+      g.userData.top = 7; return g;
     },
     wall() {
-      const tex = canvasTex(256, 128, c2 => { c2.fillStyle = "#1E3A78"; c2.fillRect(0, 0, 256, 128); c2.fillStyle = "#fff"; c2.font = "bold 13px sans-serif";
-        const Wd = ["je t'aime", "ich liebe dich", "I love you", "te quiero", "ti amo", "seni seviyorum", "eu te amo", "kocham cię"];
-        for (let k = 0; k < 40; k++) c2.fillText(Wd[k % Wd.length], (k % 4) * 64 + (Math.floor(k / 4) % 2) * 18, 14 + Math.floor(k / 4) * 12); }); dispose.push(tex);
-      const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(18, 6, 1).translate(0, 3, 0), [0, 0, 0, 0, 1, 1].map(i => i ? new THREE.MeshLambertMaterial({ map: tex }) : L("#C9BFAE")));
-      m.castShadow = true; g.add(m); g.userData.top = 8; return g;
+      // Le Mur des je t'aime: 40 m² dunkelblaue Emaillekacheln (Raster), weiße Schrift in vielen Sprachen, rote Splitter, schlichter Rahmen
+      const tex = canvasTex(512, 200, c2 => { c2.fillStyle = "#14234F"; c2.fillRect(0, 0, 512, 200);
+        c2.strokeStyle = "#2E3E6E"; c2.lineWidth = 1; for (let x = 0; x <= 512; x += 21) { c2.beginPath(); c2.moveTo(x, 0); c2.lineTo(x, 200); c2.stroke(); } for (let y = 0; y <= 200; y += 14) { c2.beginPath(); c2.moveTo(0, y); c2.lineTo(512, y); c2.stroke(); }
+        c2.fillStyle = "#F2F2F2"; c2.font = "italic 11px sans-serif";
+        const Wd = ["je t'aime", "ich liebe dich", "I love you", "te quiero", "ti amo", "seni seviyorum", "eu te amo", "kocham cię", "ik hou van jou", "jeg elsker deg", "s'agapó", "volim te", "rakastan sinua"];
+        for (let k = 0; k < 120; k++) c2.fillText(Wd[(k * 7) % Wd.length], (k % 8) * 64 + hash(k) * 20, 12 + Math.floor(k / 8) * 13 + hash(k + 3) * 4);
+        c2.fillStyle = "#D7263D"; for (let k = 0; k < 18; k++) { const x = hash(k + 40) * 500, y = hash(k + 60) * 190; c2.beginPath(); c2.moveTo(x, y); c2.lineTo(x + 6 + hash(k) * 8, y + 3); c2.lineTo(x + 2, y + 8); c2.fill(); } }); dispose.push(tex);
+      const g = new THREE.Group(), fr = L("#B9AE9A"), m = new THREE.Mesh(new THREE.BoxGeometry(10.4, 4, .5).translate(0, 2.4, 0), [fr, fr, fr, fr, new THREE.MeshLambertMaterial({ map: tex }), fr]);
+      m.castShadow = true; g.add(m);
+      const fb = new THREE.Mesh(new THREE.BoxGeometry(11.4, 5, .4).translate(0, 2.3, -.3), L("#8C8270")); fb.castShadow = true; g.add(fb);
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(11.6, .25, .9).translate(0, 4.9, -.1), L("#6E655A")));
+      g.userData.top = 7; return g;
     },
     funicular(mk) {
       // Zwei Gleise mit Schwellen auf einem Betonbett am Hang, zwei schräge Glaskabinen, Stationen oben und unten
@@ -1299,5 +1360,5 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; } } };
+  return { close, _probe: { hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; } } };
 }
