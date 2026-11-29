@@ -1,0 +1,121 @@
+{
+  "name": "Tour Eiffel",
+  "stadt": "Paris",
+  "out": "welt/paris/eiffel.json",
+  "origin": [
+    48.86043,
+    2.29124
+  ],
+  "radius": 700,
+  "mainRoads": [
+    "Avenue de New York",
+    "Quai Branly",
+    "Avenue Gustave Eiffel",
+    "Pont d'Iéna",
+    "Avenue de la Bourdonnais",
+    "Avenue de Suffren",
+    "Avenue du Président Kennedy",
+    "Avenue Kléber"
+  ],
+  "busRoads": [
+    "Quai Branly",
+    "Avenue de New York",
+    "Avenue de la Bourdonnais"
+  ],
+  "districts": [
+    [
+      "Tour Eiffel",
+      48.85826,
+      2.29451,
+      90
+    ],
+    [
+      "Trocadéro",
+      48.862,
+      2.2878,
+      0
+    ],
+    [
+      "Champ de Mars",
+      48.8556,
+      2.2983,
+      0
+    ],
+    [
+      "Pont de Bir-Hakeim",
+      48.8555,
+      2.2872,
+      0
+    ],
+    [
+      "Passy",
+      48.8575,
+      2.282,
+      0
+    ],
+    [
+      "Alma",
+      48.863,
+      2.3005,
+      0
+    ]
+  ],
+  "landmarks": [
+    {
+      "name": "La Tour Eiffel",
+      "type": "eiffel",
+      "lat": 48.85826,
+      "lon": 2.29451,
+      "d": 0,
+      "at": 0,
+      "clear": 70,
+      "rot": 0.785
+    },
+    {
+      "name": "Le Carrousel",
+      "type": "carousel",
+      "lat": 48.85903,
+      "lon": 2.29266,
+      "d": 0,
+      "at": 6,
+      "clear": 8
+    },
+    {
+      "name": "Les Bateaux sur la Seine",
+      "type": "label",
+      "lat": 48.8598,
+      "lon": 2.2915,
+      "d": 1,
+      "at": 4,
+      "clear": 0
+    },
+    {
+      "name": "Le Trocadéro",
+      "type": "label",
+      "lat": 48.86226,
+      "lon": 2.28841,
+      "d": 1,
+      "at": 9,
+      "clear": 0
+    },
+    {
+      "name": "Le Champ de Mars",
+      "type": "label",
+      "lat": 48.8556,
+      "lon": 2.2983,
+      "d": 2,
+      "at": 5,
+      "clear": 0
+    },
+    {
+      "name": "Le Pont de Bir-Hakeim",
+      "type": "label",
+      "lat": 48.8555,
+      "lon": 2.2872,
+      "d": 3,
+      "at": 8,
+      "clear": 0
+    }
+  ],
+  "river": true
+}

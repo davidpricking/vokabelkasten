@@ -44,6 +44,25 @@ function ring(geom, eps = .35) {
   if (area(pts) < 0) pts.reverse();
   return pts;
 }
+// Teilstücke (Wege einer Relation) an gleichen Endpunkten zu geschlossenen Ringen verbinden
+function stitch(segs) {
+  const key = p => p.lat.toFixed(7) + "," + p.lon.toFixed(7), left = segs.map(g => g.slice()), rings = [];
+  while (left.length) { let cur = left.shift();
+    for (let guard = 0; guard < 5000 && key(cur[0]) !== key(cur.at(-1)); guard++) {
+      const i = left.findIndex(g => key(g[0]) === key(cur.at(-1)) || key(g.at(-1)) === key(cur.at(-1))); if (i < 0) break;
+      const g = left.splice(i, 1)[0]; cur = cur.concat(key(g[0]) === key(cur.at(-1)) ? g.slice(1) : g.slice().reverse().slice(1)); }
+    rings.push(cur); }
+  return rings;
+}
+// Löcher (Höfe) in einen Ring einbinden: je Hof vom Punkt mit größtem x zum nächsten Außenpunkt, Hof gegenläufig, zurück zum selben Außenpunkt
+function keyhole(outer, holes) {
+  let o = outer.slice(); const ins = (h, p) => { let c = false; for (let i = 0, j = h.length - 1; i < h.length; j = i++) if ((h[i][1] > p[1]) !== (h[j][1] > p[1]) && p[0] < (h[j][0] - h[i][0]) * (p[1] - h[i][1]) / (h[j][1] - h[i][1]) + h[i][0]) c = !c; return c; };
+  for (const h0 of holes.filter(h => ins(outer, h[0])).sort((a, b) => Math.max(...b.map(p => p[0])) - Math.max(...a.map(p => p[0])))) {
+    const h = h0.slice().reverse(); let hi = 0; h.forEach((p, i) => { if (p[0] > h[hi][0]) hi = i; });
+    let oi = 0, bd = Infinity; o.forEach((p, i) => { const d = Math.hypot(p[0] - h[hi][0], p[1] - h[hi][1]); if (d < bd) { bd = d; oi = i; } });
+    const hr = h.slice(hi).concat(h.slice(0, hi)); o = [...o.slice(0, oi + 1), ...hr, hr[0], o[oi], ...o.slice(oi + 1)]; }
+  return o;
+}
 function height(t) {
   const h = parseFloat(t.height || t["building:height"]);
   if (h > 2 && h < 150) return h;
@@ -63,7 +82,7 @@ const CAR_ROAD = /^(primary|secondary|tertiary|unclassified|residential|trunk)$/
 const SHOPS = [];
 const shopKind = t => t.shop === "bakery" || t.shop === "pastry" || t.shop === "confectionery" ? 1 : /^(cafe|restaurant|bar)$/.test(t.amenity) ? 2 : t.shop === "art" ? 3 : t.shop ? 4 : 0;
 
-const plazas = [], water = [], buildings = [], roads = [], green = [], rail = [], funi = [], trees = [], lamps = [], names = [], walls = [], benches = [], fountains = [], street = [];
+const plazas = [], water = [], buildings = [], roads = [], green = [], rail = [], funi = [], trees = [], lamps = [], names = [], walls = [], benches = [], fountains = [], street = [], river = [], bridges = [];
 // Mauern, Stützmauern, Zäune/Geländer, Hecken: [Art (0 Mauer, 1 Stützmauer, 2 Zaun/Geländer, 3 Hecke), Höhe dm (0 = Regel), x0, z0, …]
 const WALL = { wall: 0, city_wall: 0, retaining_wall: 1, fence: 2, railing: 2, handrail: 2, guard_rail: 2, hedge: 3 };
 const nameIdx = n => { let i = names.indexOf(n); if (i < 0) { i = names.length; names.push(n); } return i; };
@@ -83,13 +102,24 @@ for (const el of osm.elements) {
     else if (shopKind(t)) SHOPS.push({ p, k: shopKind(t), name: t.name || "" });
     continue;
   }
+  // Flüsse und Seen (z. B. die Seine): Ringe aus den Teilstücken einer Relation zusammensetzen; Inseln als innere Ringe
+  if (t.natural === "water" || t.waterway === "riverbank") {
+    const parts = el.type === "way" ? (el.geometry ? [{ role: "outer", geometry: el.geometry }] : []) : (el.members || []).filter(m => m.geometry && /^(outer|inner)$/.test(m.role));
+    for (const role of ["outer", "inner"]) for (const g of stitch(parts.filter(m => m.role === role).map(m => m.geometry))) {
+      const pts = simplify(g.map(xy), .8); if (pts.length < 3 || !pts.some(p => Math.hypot(...p) < R + 300)) continue;
+      river.push([role === "inner" ? 1 : 0, ...flat(pts)]); }
+    continue;
+  }
   const outers = el.type === "way" ? (el.geometry ? [el.geometry] : [])
-    : (el.members || []).filter(m => m.role === "outer" && m.geometry).map(m => m.geometry);
+    : stitch((el.members || []).filter(m => m.role === "outer" && m.geometry).map(m => m.geometry));
+  // Innenhöfe (innere Ringe einer Gebäude-Relation) werden über einen schmalen Schlitz in den Umriss eingebunden: ein einziger Ring, Wände auch zum Hof
+  const holes = el.type === "relation" && t.building ? stitch((el.members || []).filter(m => m.role === "inner" && m.geometry).map(m => m.geometry)).map(g => ring(g)).filter(h => h.length >= 3 && Math.abs(area(h)) > 20) : [];
   for (const g of outers) {
     if (g.length < 2) continue;
     if (t.building && t.building !== "no" && !t.location?.startsWith("under")) {
       if (/^(wall|roof|ruins|construction|bridge|carport|no)$/.test(t.building) || t["building:part"] || t.layer < 0) continue;
-      const pts = ring(g); if (pts.length < 3 || !inside(pts) || Math.abs(area(pts)) < 15) continue;
+      let pts = ring(g); if (pts.length < 3 || !inside(pts) || Math.abs(area(pts)) < 15) continue;
+      if (holes.length) pts = keyhole(pts, holes);
       const per = pts.reduce((s, p, i) => s + Math.hypot(p[0] - pts[(i + 1) % pts.length][0], p[1] - pts[(i + 1) % pts.length][1]), 0);
       if (2 * Math.abs(area(pts)) / per < 1.6) continue;                    // schmale Streifen (Mauern, Durchgänge) sind keine Häuser
       buildings.push({ pts, h: height(t), k: KIND[t.building] || 0, name: t.name || "", c: centroid(pts), a: Math.abs(area(pts)),
@@ -102,6 +132,7 @@ for (const el of osm.elements) {
       const pts = simplify(g.map(xy), .6); if (!inside(pts)) continue;
       const w = parseFloat(t.width) > 1 ? parseFloat(t.width) : ROAD_W[t.highway];
       const kind = cfg.busRoads?.includes(t.name) ? 3 : CAR_ROAD.test(t.highway) && t.oneway !== "-1" ? (cfg.mainRoads?.includes(t.name) ? 2 : 1) : t.highway === "steps" ? 4 : 0;
+      if (t.bridge && t.bridge !== "no") bridges.push(roads.length);                   // Brücken: Höhe nicht vom Gelände (darunter liegt der Fluss)
       roads.push([Math.round(w * 10), kind, ...flat(pts)]);
     } else if (/^(park|garden|playground|pitch|common)$/.test(t.leisure) || /^(grass|recreation_ground|village_green|meadow|cemetery|allotments|vineyard)$/.test(t.landuse)) {
       const pts = ring(g); if (pts.length < 3 || !inside(pts)) continue;
@@ -140,7 +171,7 @@ const out = {
   // je Gebäude: [Höhe dm (0 = unbekannt), Art, Name-Index (-1), Laden (0 keiner, 1 Bäckerei, 2 Café, 3 Atelier, 4 Laden), Sockel dm, x0, z0, x1, z1, …]
   b: kept.map(b => [b.h ? Math.round(b.h * 10) : 0, b.k, b.name ? nameIdx(b.name) : -1, b.shop || 0, Math.round(b.min * 10), ...flat(b.pts)]),
   // Straßen: [Breite dm, Art (0 Fußweg, 1 Gasse, 2 Hauptstraße, 3 Busstraße, 4 Treppe), x0, z0, …]
-  roads, green, rail, funi, trees, lamps, walls, benches, fountains, plazas, water, street
+  roads, green, rail, funi, trees, lamps, walls, benches, fountains, plazas, water, street, river, bridges
 };
 // Echtes Gelände (IGN): Raster in Metern rund um die Mitte, Höhen in dm über dem tiefsten Punkt
 if (demFile) {
@@ -155,6 +186,12 @@ if (demFile) {
   const base = Math.floor(hs.reduce((m, h) => Math.min(m, h), Infinity));
   out.dem = { quelle: D.quelle, x0: -EXT, z0: -EXT, step: STEP, n: N, base, h: hs.map(h => Math.round((h - base) * 10)) };
   out.hill = null;
+  if (cfg.river) {      // Fluss aus dem Gelände: die Wasserfläche ist im LiDAR der tiefste, ganz flache Teil (Seine in Paris ca. 26,5 m)
+    const hist = new Map(); hs.forEach(h => { const k = Math.round(h * 2) / 2; hist.set(k, (hist.get(k) || 0) + 1); });
+    const lows = [...hist.entries()].filter(([, c]) => c > hs.length * .01).sort((a, b) => a[0] - b[0]);
+    const wl = lows[0][0] + .6; out.waterLevel = Math.round((wl - base) * 10);
+    console.log(`Wasserspiegel ${wl.toFixed(1)} m (${hs.filter(h => h < wl).length} Rasterpunkte Wasser)`);
+  }
   if (fineFile) {       // feines Raster (1 m) im eigenen Ausschnitt, gleiche Grundhöhe
     const F = JSON.parse(strip(readFileSync(fineFile, "utf8"))), atF = sampler(F);
     const [xa, za] = ll(F.nord, F.west), [xb, zb] = ll(F.nord - (F.zeilen - 1) * F.dLat, F.west + (F.spalten - 1) * F.dLon);
@@ -165,6 +202,6 @@ if (demFile) {
   }
 }
 writeFileSync(outFile, JSON.stringify(out));
-console.log(`${plazas.length} Plätze, ${water.length} Becken, ${walls.length} Mauern/Zäune/Hecken, ${benches.length / 2} Bänke, ${fountains.length / 3} Brunnen, ${street.length / 3} Métro/Säulen/Kioske${out.dem ? `, Gelände ${out.dem.n}×${out.dem.n} Punkte (IGN)` : ""}`);
+console.log(`${plazas.length} Plätze, ${water.length} Becken, ${walls.length} Mauern/Zäune/Hecken, ${benches.length / 2} Bänke, ${fountains.length / 3} Brunnen, ${street.length / 3} Métro/Säulen/Kioske, ${river.length} Wasserringe, ${bridges.length} Brücken${out.dem ? `, Gelände ${out.dem.n}×${out.dem.n} Punkte (IGN)` : ""}`);
 const kb = Math.round(Buffer.byteLength(JSON.stringify(out)) / 1024);
 console.log(`${kept.length} Gebäude (${buildings.length - kept.length} unter Wahrzeichen), ${roads.length} Straßen, ${green.length} Grünflächen, ${funi.length} Standseilbahn, ${trees.length / 2} Bäume, ${lamps.length / 2} Laternen, ${SHOPS.length} Läden → ${outFile} (${kb} KB)`);
