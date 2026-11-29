@@ -1,12 +1,12 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v66";
+const VERSION = "v75";
 // Paris-Welt: große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // Nur erhöhen, wenn sich etwas unter welt/stadt.js, welt/paris* oder den three-Zusätzen ändert.
 const WELT = "welt-paris-w1";
 const LAZY = /\/(welt\/(stadt\.js|paris\.js|paris\/)|vendor\/(GLTFLoader|meshopt_decoder|BufferGeometryUtils))/;
 const FILES = [
-  "./", "index.html", "style.css", "grammar.js", "verbs.js", "sprachen.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
+  "./", "index.html", "style.css", "grammar.js", "grammatik-fr.js", "verbs.js", "verbes-fr.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
   "fonts/bricolage.woff2", "fonts/kalam-400.woff2", "fonts/kalam-700.woff2", "fonts/atkinson-400.woff2", "fonts/atkinson-700.woff2",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   "welt/welt.js", "welt/camden.json", "vendor/three.module.min.js", "vendor/OrbitControls.js", "vendor/MapControls.js",
@@ -31,6 +31,8 @@ self.addEventListener("fetch", e => {
     caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
       // Welt-Dateien beim ersten Laden ablegen: danach läuft die Welt auch ohne Internet
       if (lazy && r.ok) { const c = r.clone(); caches.open(WELT).then(ca => ca.put(e.request, c)); }
+      // Sticker-Bilder werden beim ersten Anzeigen gespeichert, danach gehen sie auch offline
+      if (r.ok && e.request.url.includes("/stickers/")) { const c = r.clone(); caches.open(VERSION).then(k => k.put(e.request, c)); }
       return r;
     }))
   );
