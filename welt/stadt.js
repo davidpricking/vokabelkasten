@@ -482,7 +482,29 @@ async function openCity(cityUrl, root, api) {
     _m.compose(_v.set(x, y, z), _q.identity(), _s.set(1, s * 1.3, 1)); trunkI.setMatrixAt(i, _m); });
   treeI.count = trunkI.count = treePts.length; treeI.castShadow = true; scene.add(treeI, trunkI);
   const glowT = glowTexMake(); dispose.push(glowT);
-  const lampPts = decode(data.lamps, 0);
+  const lampPts = decode(data.lamps, 0); let lampHead = null;
+  // Pariser Laternen: dunkelgrüner Mast mit Laternenkopf (Licht kommt nachts dazu)
+  if (lampPts.length) { const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .13, 4.4, 6).translate(0, 2.2, 0), new THREE.MeshLambertMaterial({ color: "#2E3B33" }), lampPts.length),
+      head = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .18, .6, 6).translate(0, 4.75, 0), new THREE.MeshLambertMaterial({ color: "#F5E7B8", emissive: C("#FFD98A"), emissiveIntensity: .15 }), lampPts.length),
+      cap = new THREE.InstancedMesh(new THREE.ConeGeometry(.38, .35, 6).translate(0, 5.2, 0), new THREE.MeshLambertMaterial({ color: "#2E3B33" }), lampPts.length);
+    lampPts.forEach(([x, z], k) => { _m.makeTranslation(x, hAt(x, z), z); post.setMatrixAt(k, _m); head.setMatrixAt(k, _m); cap.setMatrixAt(k, _m); });
+    post.castShadow = true; scene.add(post, head, cap); lampHead = head.material; }
+  // Café-Terrassen: vor jedem Café runde Tischchen mit zwei Stühlen auf der Seite zur nächsten Straße
+  { const segs = []; data.roads.forEach(r => { if (r[1] === 4) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
+    const tables = [], chairs = [];
+    for (let i = 0; i < N; i++) { const m = meta[i]; if (m.shop !== 2 || m.d > 5) continue; let best = null, bd = 25;
+      for (let k = 0; k < m.pts.length; k++) { const a = m.pts[k], b = m.pts[(k + 1) % m.pts.length], ex = b[0] - a[0], ez = b[1] - a[1], el = Math.hypot(ex, ez); if (el < 3) continue;
+        const nx = ez / el, nz = -ex / el, mx = (a[0] + b[0]) / 2 + nx * 2.2, mz = (a[1] + b[1]) / 2 + nz * 2.2;
+        if (Math.hypot(mx - m.x, mz - m.z) < Math.hypot((a[0] + b[0]) / 2 - m.x, (a[1] + b[1]) / 2 - m.z)) continue;                   // nur Außenseite
+        for (let s2 = 0; s2 < segs.length; s2 += 2) { const A = segs[s2], B = segs[s2 + 1], dx = B[0] - A[0], dz = B[1] - A[1], l2 = dx * dx + dz * dz || 1, t = clamp(((mx - A[0]) * dx + (mz - A[1]) * dz) / l2, 0, 1), d = Math.hypot(mx - A[0] - t * dx, mz - A[1] - t * dz);
+          if (d < bd) { bd = d; best = { a, ex, ez, el, nx, nz }; } } }
+      if (!best) continue; const n = Math.min(4, Math.floor(best.el / 2.6));
+      for (let j = 0; j < n; j++) { const f = (j + .5) / n, x = best.a[0] + best.ex * f + best.nx * 1.9, z = best.a[1] + best.ez * f + best.nz * 1.9, y = hAt(x, z);
+        tables.push([x, y, z]); chairs.push([x + best.ex / best.el * .55, y, z + best.ez / best.el * .55], [x - best.ex / best.el * .55, y, z - best.ez / best.el * .55]); } }
+    if (tables.length) { const T1 = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .06, .74, 10).translate(0, .37, 0), new THREE.MeshLambertMaterial({ color: "#D9D4CB" }), tables.length),
+        C1 = new THREE.InstancedMesh(new THREE.BoxGeometry(.38, .82, .38).translate(0, .41, 0), new THREE.MeshLambertMaterial({ color: "#8A3B2E" }), chairs.length);
+      tables.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); T1.setMatrixAt(k, _m); }); chairs.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); C1.setMatrixAt(k, _m); });
+      T1.castShadow = C1.castShadow = true; scene.add(T1, C1); } }
   const lamps = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(lampPts.flatMap(([x, z]) => [x, hAt(x, z) + 5, z]), 3)),
     new THREE.PointsMaterial({ map: glowT, size: 14, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
   scene.add(lamps);
@@ -512,6 +534,7 @@ async function openCity(cityUrl, root, api) {
   const L = c => new THREE.MeshLambertMaterial({ color: c });
   const stone = new THREE.MeshLambertMaterial({ color: "#F6F1E6", emissive: C("#FFE9C2"), emissiveIntensity: 0 });
   const glowing = [];                                          // Materialien, die nachts leuchten: [Material, Stärke]
+  if (lampHead) glowing.push([lampHead, 1]);
   const BUILD = {
     sacrecoeur() {
       // Nachbau in echten Maßen: Portal mit drei Bögen nach Süden, Hauptkuppel 83 m mit Säulenkranz und Laterne, vier kleine Kuppeln, Apsis, Glockenturm im Norden
