@@ -420,7 +420,7 @@ async function openCity(cityUrl, root, api) {
       arr.forEach(([x, y, z, ry, w, d], k) => { _m.compose(_v.set(x, y + hgt, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(w, 1.2, d + .03)); I.setMatrixAt(k, _m); }); I.count = arr.length; I.receiveShadow = true; scene.add(I); return I; };
     mk(st, "#E4DBCB", .12); mk(ch, "#C9BEAB", .7); }
   // Mauern, Stützmauern, Zäune und Geländer, Hecken (OSM) folgen dem Gelände
-  if (data.walls) { const balu = [], wb = Bag(), sC = C("#DCD3C3"), hC = C("#3F7A35"), fC = C("#3A3F44");
+  if (data.walls) { const balu = [], wb = Bag(), sC = C("#DCD3C3"), hC = C("#3F7A35"), fC = C("#6E757C");
     const quad = (a, b, c, d, nx, ny, nz, col) => { for (const q of [a, b, c, a, c, d]) vert(wb, q[0], q[1], q[2], nx, ny, nz, col, 0); };
     data.walls.forEach(r => { const kind = r[0], hh = r[1] / 10, p = decode(r, 2);
       if (kind === 1) {     // Stützmauer als durchgehendes Band: unten der tiefe Hang, oben die hohe Seite plus Brüstung, mit Deckplatte
@@ -444,7 +444,10 @@ async function openCity(cityUrl, root, api) {
         for (let j = 0; j < n; j++) { const t = (j + .5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, len = l / n + .04, y = hAt(x, z);
           if (kind === 0) { box(wb, x, y - .3, z, ry, .45, (hh || 1.8) + .3, len, sC, 0); box(wb, x, y + (hh || 1.8), z, ry, .6, .15, len, sC, 0); }
           else if (kind === 3) box(wb, x, y - .2, z, ry, 1.1, (hh || 1.4) + .2, len, hC, 0);
-          else { box(wb, x, y + (hh || 1.1) - .07, z, ry, .07, .07, len, fC, 0); box(wb, x, y + .3, z, ry, .04, .04, len, fC, 0); } }
+        }
+        if (kind === 2) { const n2 = Math.max(1, Math.ceil(l / 2)), H2 = hh || 1.1;     // Zaun/Geländer: durchgehende Handläufe, die dem Hang folgen
+          for (let j = 0; j < n2; j++) { const xa = x0 + (x1 - x0) * j / n2, za = z0 + (z1 - z0) * j / n2, xb = x0 + (x1 - x0) * (j + 1) / n2, zb = z0 + (z1 - z0) * (j + 1) / n2, ya = hAt(xa, za), yb = hAt(xb, zb);
+            for (const [hy, th] of [[H2, .07], [.3, .04]]) quad([xa, ya + hy - th, za], [xb, yb + hy - th, zb], [xb, yb + hy, zb], [xa, ya + hy, za], nx, 0, nz, fC); } }
         if (kind === 2) for (let d = 0; d <= l; d += 2) { const x = x0 + (x1 - x0) * d / l, z = z0 + (z1 - z0) * d / l; box(wb, x, hAt(x, z) - .2, z, ry, .06, (hh || 1.1) + .2, .06, fC, 0); } } });
     const wm = meshOf(wb, flatMat); wm.receiveShadow = true; scene.add(wm);
     if (balu.length) { const bI = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .11, .68, 6).translate(0, .48, 0), new THREE.MeshLambertMaterial({ color: "#EEE8DC" }), balu.length);
@@ -624,9 +627,10 @@ async function openCity(cityUrl, root, api) {
         slab(path, 3.4, BED, 0, conc, 0, 2.5);                                   // Gleisbett, reicht in den Hang hinein
         for (const s2 of [-.72, .72]) slab(path, .12, .16, BED + .12, steel, s2);   // Schienen
         slab(path, .05, .05, BED + .14, dark, 0);                                   // Zugseil zwischen den Schienen
-        for (let d = .6; d < path.len; d += 1.1) sleepers.push(at(path, d));
+        for (const s2 of [-.72, .72]) slab(path, .5, .14, BED, conc, s2);         // Betonbalken unter den Schienen
+        // keine Schwellen: die Schienen liegen auf Betonbalken (wie auf dem Foto)
       });
-      const slI = new THREE.InstancedMesh(new THREE.BoxGeometry(2.3, .14, .26), wood, sleepers.length);
+      const slI = new THREE.InstancedMesh(new THREE.BoxGeometry(2.0, .1, .3), L("#A9A296"), sleepers.length);
       sleepers.forEach((q, k) => { _m.compose(local(q.x, hAt(q.x, q.z) + BED + .07, q.z), _q.setFromEuler(_e.set(0, q.a, 0, "YXZ")), _s.set(1, 1, 1)); slI.setMatrixAt(k, _m); });
       slI.receiveShadow = true; g.add(slI);
       // Treppe neben den Gleisen (außen an beiden Seiten)
@@ -636,9 +640,15 @@ async function openCity(cityUrl, root, api) {
       const stI = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, .34, .46), L("#CFC6B6"), steps.length);
       steps.forEach(([x, z, a], k) => { _m.compose(local(x, hAt(x, z) + .1, z), _q.setFromEuler(_e.set(0, a, 0, "YXZ")), _s.set(1, 1, 1)); stI.setMatrixAt(k, _m); });
       stI.castShadow = stI.receiveShadow = true; g.add(stI);
-      // Mittelmauer mit Geländer zwischen den Gleisen
+      // Geländer aus Metall zwischen Gleis und Treppe: Pfosten alle 2 m, oben ein Handlauf
+      const posts = []; lines.forEach((path, li) => { const o = lines[1 - li], q0 = at(path, 1), q1 = at(o, 1), ox = q0.x - q1.x, oz = q0.z - q1.z, ol = Math.hypot(ox, oz) || 1;
+        for (let d = 1; d < path.len; d += 2) { const q = at(path, d); posts.push([q.x + ox / ol * 1.9, q.z + oz / ol * 1.9]); }
+        slab({ p: path.p.map(([x, z]) => [x + ox / ol * 1.9, z + oz / ol * 1.9]), len: path.len }, .07, .07, 1.15, L("#8A9099")); });
+      const poI = new THREE.InstancedMesh(new THREE.BoxGeometry(.06, 1.2, .06).translate(0, .6, 0), L("#8A9099"), posts.length);
+      posts.forEach(([x, z], k) => { _m.compose(local(x, hAt(x, z), z), _q.identity(), _s.set(1, 1, 1)); poI.setMatrixAt(k, _m); }); g.add(poI);
+      // Grünstreifen zwischen den Gleisen
       const mid = { p: lines[0].p.map((q, k) => { const r = lines[1].p[Math.min(k, lines[1].p.length - 1)]; return [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2]; }) }; mid.len = pathLen(mid.p);
-      slab(mid, .35, BED + 1, 0, conc); slab(mid, .06, .06, BED + 2.1, dark);
+      slab(mid, Math.max(.6, Math.hypot(lines[0].p[0][0] - lines[1].p[0][0], lines[0].p[0][1] - lines[1].p[0][1]) - 3.4), BED + .15, 0, L("#5E8F45"));
       // Stationen: Glasdach auf Stützen über beiden Gleisen
       const glassRoof = new THREE.MeshLambertMaterial({ color: "#CFE3EE", transparent: true, opacity: .55, emissive: C("#FFE3A0"), emissiveIntensity: 0 });
       glowing.push([glassRoof, .6]);
@@ -658,18 +668,21 @@ async function openCity(cityUrl, root, api) {
       // Kabinen: Boden und Dach folgen der Steigung, Stirnseiten bleiben senkrecht (wie die echten Wagen)
       const grade = (hAt(...lines[0].p.at(-1)) - hAt(...lines[0].p[0])) / lines[0].len;
       const shear = geo => { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + P.getZ(i) * grade); geo.computeVertexNormals(); return geo; };
-      const glass = new THREE.MeshLambertMaterial({ color: "#BFD9EA", emissive: C("#FFE3A0"), emissiveIntensity: 0 });
+      const glass = new THREE.MeshLambertMaterial({ color: "#6F8FA6", emissive: C("#FFE3A0"), emissiveIntensity: 0 });
       glowing.push([glass, .7]);
-      // wie die echten Wagen: graues Metall mit Querrillen, große Scheiben, schwarzes Fahrgestell, Stirnseite schräg
-      const metal = L("#9AA3AA"), body = L("#C9CFD4"), roofM = L("#B8BEC3"), black = L("#1E2126");
-      const cabins = lines.map(() => { const c = new THREE.Group();
-        const part = (w, h, d, y, mat, x = 0, z = 0) => { const o = new THREE.Mesh(shear(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z)), mat); o.castShadow = true; c.add(o); return o; };
-        part(2.3, .9, 9.4, -.2, black);                                         // Fahrgestell
-        part(2.7, 1.25, 10, .7, metal); for (let k = 0; k < 4; k++) part(2.74, .05, 10.04, .85 + k * .28, body);   // Blech mit Rillen
-        part(2.66, 1.7, 9.9, 1.95, glass); part(2.74, .35, 10.1, 3.65, roofM); part(2.3, .2, 9, 4.0, metal);
-        for (const z of [-4.95, -1.65, 1.65, 4.95]) for (const x of [-1.34, 1.34]) part(.1, 1.7, .12, 1.95, metal, x, z);   // Fensterstreben
-        for (const z of [-5.1, 5.1]) part(2.2, .35, .1, 3.1, L("#F3E6B5"), 0, z);    // Leuchtband an der Stirn
-        for (const z of [-3.6, 3.6]) for (const x of [-1, 1]) part(.25, .5, .7, -.05, dark, x, z);                           // Räder
+      // wie die echten Wagen (Foto): Querschnitt sechseckig, unten schmal, oben breit; graues Blech, lange Seitenscheiben, großes Frontfenster, schwarzer Keil unten
+      const metal = new THREE.MeshLambertMaterial({ color: "#C4CBD0" }), ridge = L("#8B9399"), black = L("#1E2126"), lampM = new THREE.MeshLambertMaterial({ color: "#F3E6B5", emissive: C("#FFE9A8"), emissiveIntensity: .3 });
+      const hex = new THREE.Shape([[-.75, .35], [.75, .35], [1.38, 1.45], [1.34, 3.25], [1.0, 3.75], [-1.0, 3.75], [-1.34, 3.25], [-1.38, 1.45]].map(([x, y]) => new THREE.Vector2(x, y)));
+      const cabins = lines.map(() => { const c = new THREE.Group(); c.name = "kabine";
+        const add = (geo, mat) => { const o = new THREE.Mesh(shear(geo), mat); o.castShadow = true; c.add(o); return o; };
+        const part = (w, h, d, y, mat, x = 0, z = 0) => add(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), mat);
+        add(new THREE.ExtrudeGeometry(hex, { depth: 10, bevelEnabled: false }).translate(0, 0, -5), metal);          // Wagenkasten
+        for (const sx of [-1, 1]) { part(.05, 1.55, 9.3, 1.62, glass, sx * 1.39); for (const mz of [-3.5, -1.2, 1.2, 3.5]) part(.07, 1.6, .16, 1.6, L("#3B4248"), sx * 1.41, mz); for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.04, .04, 9.8).translate(sx * (.85 + k * .15), .55 + k * .24, 0), ridge); }
+        for (const sz of [-1, 1]) { part(2.3, 1.55, .05, 1.62, glass, 0, sz * 5.02); part(1.5, .22, .05, 1.3, lampM, 0, sz * 5.03);           // Frontfenster und Leuchtband
+          for (let k = 0; k < 3; k++) part(2.1 - k * .3, .05, .05, .55 + k * .25, ridge, 0, sz * 5.03);
+          part(1.9, .85, 1.3, -.45, black, 0, sz * 4.4); part(.3, .3, .1, -.35, L("#D0D0C8"), -.6, sz * 5.06); part(.3, .3, .1, -.35, L("#D0D0C8"), .6, sz * 5.06); }   // schwarzer Keil mit Puffern
+        part(1.6, .5, 7, -.2, black);                                                                                // Fahrgestell
+        for (const z of [-3.2, 3.2]) for (const x of [-.72, .72]) part(.18, .45, .6, -.25, black, x, z);              // Räder
         g.add(c); return c; });
       g.userData = { cabins, paths: lines, base: [mk.x, by, mk.z], bed: BED, top: 14 }; return g;
     }
@@ -1256,5 +1269,5 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { flyTo, enterRoom, select, meta, W, scene } };
+  return { close, _probe: { flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; } } };
 }
