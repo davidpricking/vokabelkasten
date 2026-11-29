@@ -472,6 +472,37 @@ async function openCity(cityUrl, root, api) {
     const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .08, .5).translate(0, .45, 0), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), back = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .45, .06).translate(0, .75, -.24), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), legs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .45, .4).translate(0, .22, 0), new THREE.MeshLambertMaterial({ color: "#2B2E31" }), bp.length);
     bp.forEach(([x, z], k) => { _m.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(0, face(x, z), 0)), _s.set(1, 1, 1)); bench.setMatrixAt(k, _m); back.setMatrixAt(k, _m); _s.set(1, 1, .25); _m.compose(_v, _q, _s); legs.setMatrixAt(k, _m); });
     bench.castShadow = back.castShadow = true; scene.add(bench, back, legs); }
+  // Straßenmöbel aus OSM: Métro-Eingänge im Guimard-Stil (grünes Gusseisen, zwei Leuchten, Schild), Litfaßsäulen (Colonnes Morris), Zeitungskioske
+  let streetGlow = null;
+  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [];
+    const segs = []; data.roads.forEach(r => { if (r[1] < 1) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
+    const along = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < segs.length; k += 2) { const a = segs[k], b = segs[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+      if (d < bd) { bd = d; ry = Math.atan2(dx, dz); } } return ry; };
+    for (let k = 0; k + 2 < data.street.length; k += 3) { const x = data.street[k] / 10, z = data.street[k + 1] / 10, kind = data.street[k + 2], y = hAt(x, z);
+      if (kind === 1) { cols.push([x, y, z]); continue; } if (kind === 2) { kios.push([x, y, z, along(x, z)]); continue; }
+      const ry = along(x, z), cs = Math.cos(ry), sn = Math.sin(ry), W = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs];
+      // Geländer als U um die Treppe (quer 1.8 m, längs 4 m), offen an der Seite mit den Leuchten
+      for (let d = -2; d <= 2.01; d += .5) for (const sx of [-.9, .9]) { const [px, pz] = W(sx, d); box(sb, px, y, pz, ry, .06, 1, .06, gI, 0); }
+      for (let d = -.9; d <= .91; d += .45) { const [px, pz] = W(d, -2); box(sb, px, y, pz, ry, .06, 1, .06, gI, 0); }
+      for (const sx of [-.9, .9]) { const [px, pz] = W(sx, 0); box(sb, px, y + 1, pz, ry, .1, .08, 4.1, gI, 0); }
+      { const [px, pz] = W(0, -2); box(sb, px, y + 1, pz, ry, 1.9, .08, .1, gI, 0); }
+      { const [px, pz] = W(0, 0); box(sb, px, y - .02, pz, ry, 1.7, .06, 4, C("#2B2926"), 0); for (let d = -1.6; d < 2; d += .4) { const [sx2, sz2] = W(0, d); box(sb, sx2, y + .01, sz2, ry, 1.6, .03, .06, C("#4A4640"), 0); } }   // Treppenschacht
+      // zwei geschwungene Masten mit Leuchten und das Schild „Métropolitain“ dazwischen
+      for (const sx of [-.9, .9]) { const [px, pz] = W(sx, 2); box(sb, px, y, pz, ry, .12, 2.4, .12, gI, 0);
+        const [qx, qz] = W(sx * .8, 2.05); box(sb, qx, y + 2.35, qz, ry, .1, .7, .1, gI, 0, -.25); const [gx, gz] = W(sx * .7, 2.2); globes.push([gx, y + 3.15, gz]); }
+      { const [px, pz] = W(0, 2); box(sb, px, y + 2.35, pz, ry, 1.7, .32, .08, sign, 0); box(sb, px, y + 2.3, pz, ry, 1.9, .06, .12, gI, 0); box(sb, px, y + 2.69, pz, ry, 1.9, .06, .12, gI, 0); } }
+    if (sb.p.length) { const sm = meshOf(sb, flatMat); sm.castShadow = true; scene.add(sm); }
+    if (globes.length) { const gm = new THREE.MeshLambertMaterial({ color: "#F29A3A", emissive: C("#FF9A30"), emissiveIntensity: 0 }), gl = new THREE.InstancedMesh(new THREE.SphereGeometry(.2, 8, 6).scale(1, 1.4, 1), gm, globes.length);
+      globes.forEach(([a, b2, c2], k) => { _m.makeTranslation(a, b2, c2); gl.setMatrixAt(k, _m); }); scene.add(gl); streetGlow = gm; }
+    if (cols.length) { const pt = canvasTex(128, 64, c2 => { const pc = ["#C8102E", "#F4D35E", "#2E86AB", "#F6F1E6", "#3D3D3D", "#90BE6D"]; for (let k = 0; k < 8; k++) { c2.fillStyle = pc[k % 6]; c2.fillRect(k * 16, 0, 16, 64); c2.fillStyle = "rgba(255,255,255,.6)"; c2.fillRect(k * 16 + 3, 10 + (k % 3) * 8, 10, 4); } }); dispose.push(pt);
+      const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(.62, .62, 2.4, 12).translate(0, 1.6, 0), new THREE.MeshLambertMaterial({ map: pt }), cols.length);
+      const cap = new THREE.InstancedMesh(new THREE.CylinderGeometry(.2, .75, .7, 12).translate(0, 3.15, 0), new THREE.MeshLambertMaterial({ color: "#2F5A45" }), cols.length);
+      const foot = new THREE.InstancedMesh(new THREE.CylinderGeometry(.75, .8, .4, 12).translate(0, .2, 0), new THREE.MeshLambertMaterial({ color: "#2F5A45" }), cols.length);
+      cols.forEach(([a, b2, c2], k) => { _m.makeTranslation(a, b2, c2); body.setMatrixAt(k, _m); cap.setMatrixAt(k, _m); foot.setMatrixAt(k, _m); }); body.castShadow = true; scene.add(body, cap, foot); }
+    if (kios.length) { const km = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 6).translate(0, 1.3, 0), new THREE.MeshLambertMaterial({ color: "#2F5A45" }), kios.length),
+      kr = new THREE.InstancedMesh(new THREE.ConeGeometry(1.8, 1.1, 6).translate(0, 3.15, 0), new THREE.MeshLambertMaterial({ color: "#264A39" }), kios.length),
+      kb = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 1, .1).translate(0, 1.6, 1.25), new THREE.MeshLambertMaterial({ color: "#F3E9D2" }), kios.length);
+      kios.forEach(([a, b2, c2, ry], k) => { _m.compose(_v.set(a, b2, c2), _q.setFromEuler(_e.set(0, ry + Math.PI / 2, 0)), _s.set(1, 1, 1)); km.setMatrixAt(k, _m); kr.setMatrixAt(k, _m); kb.setMatrixAt(k, _m); }); km.castShadow = true; scene.add(km, kr, kb); } }
   if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
     for (let k = 0; k + 2 < data.fountains.length; k += 3) { const x = data.fountains[k] / 10, z = data.fountains[k + 1] / 10, y = hAt(x, z);
       if (data.fountains[k + 2]) { for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2; box(fb, x + Math.sin(t) * 2.6, y - .2, z + Math.cos(t) * 2.6, t, 1.4, .8, .35, sC, 0); }
@@ -542,6 +573,7 @@ async function openCity(cityUrl, root, api) {
   const stone = new THREE.MeshLambertMaterial({ color: "#F6F1E6", emissive: C("#FFE9C2"), emissiveIntensity: 0 });
   const glowing = [];                                          // Materialien, die nachts leuchten: [Material, Stärke]
   if (lampHead) glowing.push([lampHead, 1]);
+  if (streetGlow) glowing.push([streetGlow, 1]);
   const BUILD = {
     sacrecoeur() {
       // Nachbau in echten Maßen: Portal mit drei Bögen nach Süden, Hauptkuppel 83 m mit Säulenkranz und Laterne, vier kleine Kuppeln, Apsis, Glockenturm im Norden

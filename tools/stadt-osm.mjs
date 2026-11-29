@@ -10,7 +10,8 @@ const [, , cfgFile, inFile, outArg, demFile, fineFile] = process.argv;
 const strip = t => t.replace(/^\uFEFF/, "");
 if (!cfgFile || !inFile) { console.error("Aufruf: node tools/stadt-osm.mjs <einstellungen.json> <overpass.json> [ausgabe.json]"); process.exit(1); }
 const cfg = JSON.parse(readFileSync(cfgFile, "utf8"));
-const osm = JSON.parse(strip(readFileSync(inFile, "utf8")));
+// mehrere OSM-Dateien mit Komma: Elemente werden zusammengelegt (z. B. Grunddaten + Straßenmöbel)
+const osm = { elements: inFile.split(",").flatMap(f => JSON.parse(strip(readFileSync(f, "utf8"))).elements) };
 const outFile = outArg && outArg !== "-" ? outArg : cfg.out;
 
 const [LAT0, LON0] = cfg.origin;
@@ -62,7 +63,7 @@ const CAR_ROAD = /^(primary|secondary|tertiary|unclassified|residential|trunk)$/
 const SHOPS = [];
 const shopKind = t => t.shop === "bakery" || t.shop === "pastry" || t.shop === "confectionery" ? 1 : /^(cafe|restaurant|bar)$/.test(t.amenity) ? 2 : t.shop === "art" ? 3 : t.shop ? 4 : 0;
 
-const plazas = [], water = [], buildings = [], roads = [], green = [], rail = [], funi = [], trees = [], lamps = [], names = [], walls = [], benches = [], fountains = [];
+const plazas = [], water = [], buildings = [], roads = [], green = [], rail = [], funi = [], trees = [], lamps = [], names = [], walls = [], benches = [], fountains = [], street = [];
 // Mauern, Stützmauern, Zäune/Geländer, Hecken: [Art (0 Mauer, 1 Stützmauer, 2 Zaun/Geländer, 3 Hecke), Höhe dm (0 = Regel), x0, z0, …]
 const WALL = { wall: 0, city_wall: 0, retaining_wall: 1, fence: 2, railing: 2, handrail: 2, guard_rail: 2, hedge: 3 };
 const nameIdx = n => { let i = names.indexOf(n); if (i < 0) { i = names.length; names.push(n); } return i; };
@@ -75,6 +76,10 @@ for (const el of osm.elements) {
     else if (t.highway === "street_lamp") lamps.push(q(p[0]), q(p[1]));
     else if (t.amenity === "bench") benches.push(q(p[0]), q(p[1]));
     else if (t.amenity === "fountain" || t.amenity === "drinking_water") fountains.push(q(p[0]), q(p[1]), t.amenity === "fountain" ? 1 : 0);
+    // Straßenmöbel: [x, z, Art] mit 0 Métro-Eingang, 1 Litfaßsäule (Colonne Morris), 2 Kiosk
+    else if (t.railway === "subway_entrance") street.push(q(p[0]), q(p[1]), 0);
+    else if (t.advertising === "column") street.push(q(p[0]), q(p[1]), 1);
+    else if (t.shop === "kiosk" || t.amenity === "kiosk") street.push(q(p[0]), q(p[1]), 2);
     else if (shopKind(t)) SHOPS.push({ p, k: shopKind(t), name: t.name || "" });
     continue;
   }
@@ -135,7 +140,7 @@ const out = {
   // je Gebäude: [Höhe dm (0 = unbekannt), Art, Name-Index (-1), Laden (0 keiner, 1 Bäckerei, 2 Café, 3 Atelier, 4 Laden), Sockel dm, x0, z0, x1, z1, …]
   b: kept.map(b => [b.h ? Math.round(b.h * 10) : 0, b.k, b.name ? nameIdx(b.name) : -1, b.shop || 0, Math.round(b.min * 10), ...flat(b.pts)]),
   // Straßen: [Breite dm, Art (0 Fußweg, 1 Gasse, 2 Hauptstraße, 3 Busstraße, 4 Treppe), x0, z0, …]
-  roads, green, rail, funi, trees, lamps, walls, benches, fountains, plazas, water
+  roads, green, rail, funi, trees, lamps, walls, benches, fountains, plazas, water, street
 };
 // Echtes Gelände (IGN): Raster in Metern rund um die Mitte, Höhen in dm über dem tiefsten Punkt
 if (demFile) {
@@ -160,6 +165,6 @@ if (demFile) {
   }
 }
 writeFileSync(outFile, JSON.stringify(out));
-console.log(`${plazas.length} Plätze, ${water.length} Becken, ${walls.length} Mauern/Zäune/Hecken, ${benches.length / 2} Bänke, ${fountains.length / 3} Brunnen${out.dem ? `, Gelände ${out.dem.n}×${out.dem.n} Punkte (IGN)` : ""}`);
+console.log(`${plazas.length} Plätze, ${water.length} Becken, ${walls.length} Mauern/Zäune/Hecken, ${benches.length / 2} Bänke, ${fountains.length / 3} Brunnen, ${street.length / 3} Métro/Säulen/Kioske${out.dem ? `, Gelände ${out.dem.n}×${out.dem.n} Punkte (IGN)` : ""}`);
 const kb = Math.round(Buffer.byteLength(JSON.stringify(out)) / 1024);
 console.log(`${kept.length} Gebäude (${buildings.length - kept.length} unter Wahrzeichen), ${roads.length} Straßen, ${green.length} Grünflächen, ${funi.length} Standseilbahn, ${trees.length / 2} Bäume, ${lamps.length / 2} Laternen, ${SHOPS.length} Läden → ${outFile} (${kb} KB)`);
