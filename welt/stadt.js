@@ -203,6 +203,8 @@ async function openCity(cityUrl, root, api) {
   const [LAT, LON] = data.origin;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const small = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700;
+  // leichte Darstellung für schwache Handys: wird gemerkt, sobald die Grafik einmal abgestürzt ist (oder ?leicht in der Adresse)
+  let lite = /[?&]leicht/.test(location.search); try { lite = lite || localStorage.getItem("vokabelkasten.welt.leicht") === "1"; } catch (e) {}
 
   // ---------- Gelände: echte Höhen (IGN) als Raster, sonst ein Hügel aus den Daten ----------
   const HL = data.hill, DEM = data.dem, EXTW = data.radius + 260, GNW = DEM ? (small ? 320 : 480) : small ? 120 : 170;
@@ -305,12 +307,18 @@ async function openCity(cityUrl, root, api) {
   const markOn = m => m.d <= shownD && builtIn(m.d) > m.at;
 
   // ---------- Szene ----------
-  const renderer = new THREE.WebGLRenderer({ antialias: !small, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small ? 1.5 : 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const renderer = new THREE.WebGLRenderer({ antialias: !small, alpha: true, powerPreference: small ? "default" : "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lite ? 1 : small ? 1.5 : 2));
+  renderer.shadowMap.enabled = !lite; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
   el.innerHTML = ""; el.append(renderer.domElement);
+  // Stürzt die Grafik ab (zu wenig Grafikspeicher), die Welt in der leichten Darstellung neu öffnen
+  let relaunch = null;
+  renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); if (relaunch) return;
+    try { localStorage.setItem("vokabelkasten.welt.leicht", "1"); } catch (e2) {}
+    relaunch = lite ? "fail" : "lite"; setTimeout(() => restart(), 50); });
+  renderer.debug.onShaderError = (gl, prog, vs, fs) => { console.warn("Welt: Shader-Fehler", gl.getProgramInfoLog(prog)); if (!relaunch && !lite) { try { localStorage.setItem("vokabelkasten.welt.leicht", "1"); } catch (e) {} relaunch = "lite"; setTimeout(() => restart(), 50); } };
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#CFE7F7", 900, 3200);
   const camera = new THREE.PerspectiveCamera(42, 1, 2, 6000);
@@ -426,7 +434,7 @@ async function openCity(cityUrl, root, api) {
 
   // ---------- Boden: Hang, Straßen, Grün als Bild von oben ----------
   const EXT = EXTW, GN = GNW;
-  const TX = small ? 3072 : 4096, groundT = canvasTex(TX, TX, g => {
+  const TX = lite ? 1536 : small ? 2048 : 4096, groundT = canvasTex(TX, TX, g => {
     const S = TX / (2 * EXT), X = v => (v + EXT) * S;
     g.fillStyle = city.boden || "#D9CCB4"; g.fillRect(0, 0, TX, TX);
     for (let k = 0; k < 9000; k++) { g.fillStyle = `rgba(${90 + hash(k) * 60},${80 + hash(k + 1) * 50},${60 + hash(k + 2) * 40},.05)`; g.fillRect(hash(k * 3) * TX, hash(k * 7) * TX, 3, 3); }
@@ -612,7 +620,7 @@ async function openCity(cityUrl, root, api) {
   // Die Stadt ringsum bis zum Horizont, dazu ein fernes Wahrzeichen (z. B. der Eiffelturm)
   {
     // echte Häuser ringsum (data.ring aus OSM: Mitte, Breite, Tiefe, Höhe in dm), sonst zufällige Kästen; darunter ein weiter Boden bis in den Dunst
-    const RG = data.ring, nR = RG ? Math.min(RG.length / 5, small ? 4500 : 9000) : 0, n = RG ? nR : small ? 500 : 900, farB = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), n),
+    const RG = data.ring, nR = RG ? Math.min(RG.length / 5, lite ? 2000 : small ? 4500 : 9000) : 0, n = RG ? nR : small ? 500 : 900, farB = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), n),
       farR = new THREE.InstancedMesh(new THREE.CylinderGeometry(Math.SQRT1_2 * .62, Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: FAC.dach || "#7E8E9C" }), n);
     for (let k = 0; k < n; k++) { let x, z, h, w, d, ry = 0;
       if (RG) { x = RG[k * 5] / 10; z = RG[k * 5 + 1] / 10; w = RG[k * 5 + 2] / 10; d = RG[k * 5 + 3] / 10; h = RG[k * 5 + 4] / 10 + hash(k * 9.1) * .8; }   // kleine Höhenstreuung: keine deckungsgleichen Dachflächen
@@ -1196,20 +1204,92 @@ async function openCity(cityUrl, root, api) {
         return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)).setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); };
       const sail = len => { const l = [[.35, len, .3, 0, len / 2 + .6, 0]]; for (const sx of [-1, 1]) l.push([.12, len * .78, .12, sx * .95, len * .58 + .6, .1]);
         for (let k = 0; k <= 7; k++) l.push([2.05, .1, .1, 0, len * .19 + .6 + k * len * .78 / 7, .1]); return merge(l); };
-      const bladeM = new THREE.MeshLambertMaterial({ color: red ? "#FFE3E8" : "#E8DCC2", emissive: C(red ? "#FFB0C0" : "#000"), emissiveIntensity: 0 });
+      const bladeM = new THREE.MeshLambertMaterial({ color: red ? "#D0142E" : "#E8DCC2", emissive: C(red ? "#FFB0C0" : "#000"), emissiveIntensity: 0 });
       let hubY, top, hubZ;
       if (red) {
-        const front = canvasTex(512, 128, c2 => { c2.fillStyle = "#B30F28"; c2.fillRect(0, 0, 512, 128); c2.fillStyle = "#FFE7A8"; c2.font = "bold 46px serif"; c2.textAlign = "center"; c2.fillText("MOULIN ROUGE", 256, 62);
-          c2.fillStyle = "#3A0610"; for (const x of [70, 200, 312, 442]) { c2.fillRect(x - 26, 82, 52, 46); c2.beginPath(); c2.arc(x, 82, 26, Math.PI, 0); c2.fill(); }
-          c2.fillStyle = "#FFF2B0"; for (let x = 6; x < 512; x += 14) { c2.fillRect(x, 4, 5, 5); c2.fillRect(x, 70, 5, 5); } }); dispose.push(front);
-        const fm = new THREE.MeshLambertMaterial({ map: front, emissive: C("#FFFFFF"), emissiveMap: front, emissiveIntensity: 0 }), rm = L("#B30F28");
-        const house = M(new THREE.BoxGeometry(26, 9, 14).translate(0, 4.5, 0), [rm, rm, L("#7A0A1C"), rm, fm, rm]); glowing.push([fm, .9]);
-        M(new THREE.BoxGeometry(26.6, .6, 14.6).translate(0, 9.3, 0), L("#8A0A1E"));
-        M(new THREE.CylinderGeometry(3.2, 3.8, 11, 8).translate(-6, 15, 2)); M(new THREE.ConeGeometry(4.1, 3.6, 8).translate(-6, 22.3, 2), L("#8A0A1E"));
-        M(new THREE.CylinderGeometry(4, 4, .5, 8).translate(-6, 20.4, 2), L("#FFE7A8"));
-        for (const y of [12, 16]) M(new THREE.BoxGeometry(1.3, 1.8, .2).translate(-6, y, 5.7), L("#3A0610"));
-        hubY = 18; hubZ = 5.9; top = 30; g.userData.hubX = -6;
+        // nach Fotos: langer niedriger Kabarettbau mit roter Plakatfront, auf dem Dach links die rote achteckige Mühle
+        // (zwei Reihen Bogenfenster, dunkles Kegeldach, rote Gitterflügel), davor weiße Leuchtbuchstaben „MOULIN ROUGE“;
+        // rechts der Eingangsbau mit geschwungenem roten Leuchtschild und rot-weiß gestreiftem Türmchen
+        // Maße nach den OSM-Nachbarn: Fronten der Nachbarhäuser bei z ≈ 3,9–4,4, links Haus bis x −14,6, rechts Eckhaus ab x 9,7 (bleibt stehen)
+        const FZ = 4.6;                                                                                                   // Front des Kabarettbaus
+        const poster = canvasTex(1024, 180, c2 => { c2.fillStyle = "#A50D24"; c2.fillRect(0, 0, 1024, 180);
+          c2.fillStyle = "#5A0614"; c2.fillRect(30, 24, 340, 150); c2.fillStyle = "#7A0A1E"; c2.fillRect(630, 24, 364, 150);   // zwei große Plakatfelder
+          const dancer = (x, col) => { const y = 50; c2.fillStyle = c2.strokeStyle = col; c2.beginPath(); c2.arc(x, y, 8, 0, 7); c2.fill(); c2.fillRect(x - 4, y + 7, 9, 22);
+            c2.beginPath(); c2.moveTo(x - 4, y + 26); c2.lineTo(x - 26, y + 56); c2.lineTo(x + 26, y + 56); c2.lineTo(x + 5, y + 26); c2.fill();
+            c2.lineWidth = 5; c2.beginPath(); c2.moveTo(x - 6, y + 54); c2.lineTo(x - 9, y + 112); c2.moveTo(x + 7, y + 52); c2.lineTo(x + 44, y + 4); c2.stroke(); };
+          [110, 200, 290].forEach((x, k) => dancer(x, k % 2 ? "#FFFFFF" : "#F4C2CF")); [720, 815, 910].forEach((x, k) => dancer(x, k % 2 ? "#F4C2CF" : "#FFFFFF"));
+          c2.fillStyle = "#24060C"; c2.fillRect(410, 44, 190, 136); c2.fillStyle = "#C9A227"; for (const x of [410, 457, 505, 552, 598]) c2.fillRect(x - 2, 44, 4, 136);   // Glastüren
+          c2.fillStyle = "#FFF2B0"; for (let x = 6; x < 1024; x += 14) c2.fillRect(x, 7, 6, 6); }); dispose.push(poster);
+        const sign = canvasTex(1024, 128, c2 => { c2.clearRect(0, 0, 1024, 128); c2.font = "bold 104px sans-serif"; c2.textAlign = "center"; c2.lineJoin = "round"; c2.lineWidth = 14; c2.strokeStyle = "#FFFFFF"; c2.strokeText("MOULIN ROUGE", 512, 106); c2.fillStyle = "#D0102A"; c2.fillText("MOULIN ROUGE", 512, 106); }); dispose.push(sign);
+        const arc = canvasTex(512, 96, c2 => { c2.fillStyle = "#B30F28"; c2.fillRect(0, 0, 512, 96); c2.font = "bold 70px serif"; c2.textAlign = "center"; c2.fillStyle = "#FFE7A8"; c2.fillText("MOULIN ROUGE", 256, 74);
+          c2.fillStyle = "#FFF2B0"; for (let x = 4; x < 512; x += 12) { c2.fillRect(x, 3, 5, 5); c2.fillRect(x, 88, 5, 5); } }); dispose.push(arc);
+        const door = canvasTex(256, 256, c2 => { c2.fillStyle = "#1A0508"; c2.fillRect(0, 0, 256, 256); c2.fillStyle = "#6B4A1E"; for (let x = 10; x < 256; x += 22) c2.fillRect(x, 0, 4, 256);
+          c2.font = "italic bold 64px serif"; c2.textAlign = "center"; c2.fillStyle = "#FFD86B"; c2.fillText("Féerie", 128, 110); }); dispose.push(door);
+        const stripe = canvasTex(128, 32, c2 => { for (let k = 0; k < 16; k++) { c2.fillStyle = k % 2 ? "#FFFFFF" : "#C8102E"; c2.fillRect(k * 8, 0, 8, 32); } }); dispose.push(stripe);
+        const bulbs = canvasTex(512, 16, c2 => { c2.fillStyle = "#3B2B26"; c2.fillRect(0, 0, 512, 16); c2.fillStyle = "#FFE9A8"; for (let x = 4; x < 512; x += 10) c2.fillRect(x, 5, 5, 6); }); dispose.push(bulbs);
+        const lit = (t, i = 0) => new THREE.MeshLambertMaterial({ map: t, emissive: C("#FFFFFF"), emissiveMap: t, emissiveIntensity: i });
+        const pm = lit(poster), sm = lit(sign), am = lit(arc), dm = lit(door), stm = lit(stripe), bm = lit(bulbs);
+        sm.transparent = true; sm.alphaTest = .4; sm.side = am.side = THREE.DoubleSide;
+        const rm = L("#B30F28"), dk = L("#3A3436"), cream = L("#EDE3D2"), white = L("#F6F3EC"), brown = L("#3B2B26");
+        glowing.push([pm, .9], [sm, 1], [am, 1], [dm, .7], [stm, .5], [bm, 1]);
+        // Kabarettbau: unten rote Plakatfront, darüber dunkles Vordach mit Glühbirnen, oben helle Brüstung mit weißem Geländer
+        M(new THREE.BoxGeometry(24.05, 8, 18.4).translate(-2.43, 4, FZ - 9.2), [rm, cream, L("#7A0A1C"), rm, cream, rm]);
+        M(new THREE.BoxGeometry(23.7, 4.3, .3).translate(-2.43, 2.15, FZ + .05), [rm, rm, rm, rm, pm, rm]);              // Plakatfront (steht 0,2 m vor)
+        M(new THREE.BoxGeometry(23.95, .3, 2.7).rotateX(.1).translate(-2.43, 4.75, FZ + 1.2), brown);                   // Vordach
+        M(new THREE.BoxGeometry(23.95, .55, .14).translate(-2.43, 4.5, FZ + 2.55), [brown, brown, brown, brown, bm, brown]);   // Lichterkante
+        M(new THREE.BoxGeometry(24.25, .35, 18.6).translate(-2.43, 8.12, FZ - 9.2), L("#8A0A1E"));                      // Dachkante
+        lvTag(g, 1, () => { const rail = []; for (let x = -14.2; x <= 9.4; x += 1.2) rail.push([.07, 1, .07, x, 8.8, FZ - .35]);
+          rail.push([23.8, .09, .09, -2.43, 9.3, FZ - .35], [23.8, .06, .06, -2.43, 8.75, FZ - .35]); M(merge(rail), white); });
+        M(new THREE.PlaneGeometry(16, 2).translate(-4.5, 9.35, FZ - .12), sm);                                            // Leuchtbuchstaben auf dem Dach
+        // Mühle: achteckiger Turm hinten auf dem Dach, oben etwas schmaler, zwei Reihen Bogenfenster, weißes Band, dunkles Kegeldach mit roter Traufe
+        const MX = -4, MZ = -3.5, MY = 1;
+        M(new THREE.CylinderGeometry(3.1, 3.7, 9.5, 8).translate(MX, 11.75 + MY, MZ));
+        M(new THREE.CylinderGeometry(3.45, 3.45, .35, 8).translate(MX, 12.2 + MY, MZ), L("#F3E6D0"));
+        M(new THREE.CylinderGeometry(3.4, 3.15, .5, 8).translate(MX, 16.7 + MY, MZ), L("#8A0A1E"));
+        M(new THREE.ConeGeometry(3.6, 3.4, 8).translate(MX, 18.65 + MY, MZ), dk);
+        M(new THREE.SphereGeometry(.35, 8, 6).translate(MX, 20.5 + MY, MZ), L("#C9A227"));
+        lvTag(g, 1, () => { for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * Math.PI * 2; if (Math.sin(a) < -.2) continue;
+          for (const [y, r] of [[9.6, 3.33], [14.2, 3.07]]) { const w = new THREE.Mesh(new THREE.BoxGeometry(.75, 1.4, .1), L("#2A0710")); w.position.set(MX + Math.cos(a) * r, y + MY, MZ + Math.sin(a) * r); w.rotation.y = -a + Math.PI / 2; g.add(w); } } });
+        // Rechts (nach Fotos): ein eigener roter Rundbau, zwei Geschosse hoch, vor dem weißen Pariser Wohnhaus. Unten das große schwarze Gitter
+        // „Féerie“ (Eingang in den Saal dahinter), oben das geschwungene Leuchtschild „MOULIN ROUGE“ und eine rote Brüstung, darauf das
+        // gestreifte Türmchen. Das weiße Haus geht bis zum Boden durch (rechts die rote Billetterie) und ersetzt die OSM-Häuser hier (Aussparung bis x 19,15).
+        const EX0 = 9.7, EX1 = 19.15, EZ0 = FZ - 18.35, EZF = 3.9, EX = (EX0 + EX1) / 2, EW = EX1 - EX0, ED = EZF - EZ0, TOP = 18;
+        const facade = (cols, fl) => canvasTex(cols * 64, fl * 114 + 20, c2 => { c2.fillStyle = "#EEE6D6"; c2.fillRect(0, 0, cols * 64, fl * 114 + 20);
+          for (let f = 0; f < fl; f++) { const y = 18 + f * 114; c2.fillStyle = "#D9CFBC"; c2.fillRect(0, y + 96, cols * 64, 8);
+            for (let k = 0; k < cols; k++) { const x = k * 64 + 16; c2.fillStyle = "#C9BFAE"; c2.fillRect(x - 4, y - 4, 40, 84); c2.fillStyle = "#2E3440"; c2.fillRect(x, y, 32, 76); c2.fillStyle = "#58627A"; c2.fillRect(x + 15, y, 2, 76); }
+            c2.fillStyle = "#1E2228"; if (f === 1 || f === 4) { c2.fillRect(0, y + 58, cols * 64, 4); for (let x = 2; x < cols * 64; x += 7) c2.fillRect(x, y + 58, 2, 18); c2.fillRect(0, y + 74, cols * 64, 3); } } });
+        const fF = facade(3, 5), fS = facade(6, 5); dispose.push(fF, fS);
+        const fFm = new THREE.MeshLambertMaterial({ map: fF }), fSm = new THREE.MeshLambertMaterial({ map: fS });
+        M(new THREE.BoxGeometry(EW, TOP, ED).translate(EX, TOP / 2, EZ0 + ED / 2), [fSm, fSm, cream, cream, fFm, cream]);              // weißes Wohnhaus
+        M(new THREE.BoxGeometry(EW + .3, .4, ED + .3).translate(EX, TOP + .15, EZ0 + ED / 2), L("#D9CFBC"));                              // Gesims
+        M(new THREE.CylinderGeometry(Math.SQRT1_2 * .62, Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).scale(EW, 3.2, ED).translate(EX, TOP + .3 + 1.6, EZ0 + ED / 2), L("#5B6470"));   // Mansarddach
+        M(new THREE.BoxGeometry(1.2, 2.4, .9).translate(EX1 - 2.2, TOP + 3.3, EZ0 + 3), L("#B5653E"));                                  // Schornstein
+        M(new THREE.BoxGeometry(2.5, 4.2, .3).translate(EX1 - 1.4, 2.1, EZF + .1), rm);                                                // Billetterie (rote Ladenfront)
+        // Rundbau: halbe Ellipse vor der Hausflucht (hinten steckt sie im Haus)
+        const RX = EX0 + 4.1, RR = 3.9, RS = .62, RZ = EZF - .3, RH = 7.8;
+        M(new THREE.CylinderGeometry(RR, RR, RH - .05, 28, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, RS).translate(RX, (RH - .05) / 2, RZ), rm);        // roter Körper
+        M(new THREE.CylinderGeometry(RR + .1, RR + .1, 4.6, 28, 1, true, -Math.PI / 2.6, Math.PI / 1.3).scale(1, 1, (RR * RS + .1) / (RR + .1)).translate(RX, 2.3, RZ), dm);   // Gitter „Féerie“
+        M(new THREE.CylinderGeometry(RR + .22, RR + .22, 2.2, 28, 1, true, -Math.PI / 2, Math.PI).scale(1, 1, (RR * RS + .22) / (RR + .22)).translate(RX, 6.1, RZ), am);       // Leuchtschild
+        M(new THREE.CylinderGeometry(RR + .25, RR + .25, .3, 28, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, (RR * RS + .25) / (RR + .25)).translate(RX, RH + .15, RZ), L("#8A0A1E"));   // Deckplatte
+        lvTag(g, 1, () => { const bal = []; for (let k = 0; k <= 16; k++) { const a = -Math.PI / 2 + k / 16 * Math.PI; bal.push([.12, .9, .12, RX + Math.sin(a) * RR, RH + .75, RZ + Math.cos(a) * RR * RS]); }
+          M(merge(bal), rm); M(new THREE.TorusGeometry(RR, .07, 4, 28, Math.PI).rotateX(Math.PI / 2).scale(1, 1, RS).translate(RX, RH + 1.2, RZ), rm); });   // rote Brüstung
+        M(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 8).translate(RX, RH + 1.45, RZ + 1.4), stm);
+        M(new THREE.ConeGeometry(1.5, 1.7, 8).translate(RX, RH + 3.55, RZ + 1.4), stm);
+        M(new THREE.ConeGeometry(.18, 1.1, 6).translate(RX, RH + 4.9, RZ + 1.4), L("#C9A227"));
+        lvTag(g, 1, () => {
+          // rote Blumenkübel vor dem Eingang
+          const pot = L("#C0182F"), leaf = L("#4E8A3A");
+          for (let x = 8.6; x <= 20.2; x += 2.9) { M(new THREE.CylinderGeometry(.5, .38, .9, 8).translate(x, .45, 10), pot); M(new THREE.SphereGeometry(.55, 8, 6).translate(x, 1.2, 10), leaf); }
+          // links daneben: Haus mit grünen Markisen und ein grüner Zeitungskiosk
+          for (const x of [-30.1, -26.2, -22.3, -18.4]) M(new THREE.BoxGeometry(3.6, .12, 1.9).rotateX(.38).translate(x, 3.1, FZ + .45), L("#2F6E4E"));
+          const kg = L("#2E5A46"); M(new THREE.BoxGeometry(2.4, 2.5, 1.7).translate(-16.8, 1.25, 9.4), kg);
+          M(new THREE.SphereGeometry(1.5, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .55, .8).translate(-16.8, 2.45, 9.4), kg);
+          M(new THREE.SphereGeometry(.18, 6, 4).translate(-16.8, 3.4, 9.4), L("#C9A227"));
+          M(new THREE.BoxGeometry(2.1, .5, .1).translate(-16.8, 2.1, 10.34), L("#F0E6C8"));
+        });
+        hubY = 15.6 + MY; hubZ = MZ + 3.9; top = 30; g.userData.hubX = MX;
       } else {
+        const c0 = g.children.length;
         M(new THREE.CylinderGeometry(3.6, 5.2, 3.2, 10).translate(0, 1.6, 0), L("#B9AE9A"));                         // Steinsockel
         M(new THREE.CylinderGeometry(.7, 1.1, 4.5, 8).translate(0, 5.4, 0), L("#4A3424"));                           // Bock (Mittelpfosten)
         for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; M(new THREE.BoxGeometry(.35, 4.6, .35).translate(0, 2.3, 0).applyMatrix4(new THREE.Matrix4().makeRotationZ(.42)).applyMatrix4(new THREE.Matrix4().makeRotationY(a)).translate(Math.cos(a) * -1.2, 3.1, Math.sin(a) * 1.2), L("#4A3424")); }
@@ -1219,10 +1299,22 @@ async function openCity(cityUrl, root, api) {
         M(new THREE.BoxGeometry(.3, .3, 7).rotateX(-.75).translate(0, 6.5, -4.6), L("#4A3424"));                         // Sterz (Drehbalken hinten)
         M(new THREE.BoxGeometry(1.4, 2.6, .5).translate(0, 4.2, 2.9), L("#3A2A20"));                                     // Treppe/Tür
         hubY = 12.2; hubZ = 3; top = 22;
+        // nach Fotos (Moulin Radet): die Mühle steht hoch über der Straßenecke auf einem grünen Gartenhügel hinter einer Mauer,
+        // vorn ein weißer, efeubewachsener Torbogen zum Restaurant mit blauer Markise
+        const LIFT = 4.5; for (let k = c0; k < g.children.length; k++) g.children[k].position.y += LIFT; hubY += LIFT; top += LIFT;
+        M(new THREE.CylinderGeometry(8.2, 9.6, 7, 18).translate(0, LIFT - 3.5, 0), L("#6E9A4E"));                     // Gartenhügel
+        M(new THREE.CylinderGeometry(10.1, 10.1, 3.2, 24, 1, true).translate(0, .6, 0), new THREE.MeshLambertMaterial({ color: "#E9E1D2", side: THREE.DoubleSide }));   // Gartenmauer
+        M(new THREE.CylinderGeometry(10.25, 10.25, .25, 24, 1, true).translate(0, 2.3, 0), new THREE.MeshLambertMaterial({ color: "#5E8A44", side: THREE.DoubleSide }));   // Efeu auf der Mauerkrone
+        const bush = L("#4F7F3A"); lvTag(g, 1, () => { for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2 + .3, r = 6.6 + (k % 3) * .7; M(new THREE.SphereGeometry(1.3 + (k % 2) * .5, 8, 6).translate(Math.cos(a) * r, LIFT + .6, Math.sin(a) * r), bush); } });
+        // Torbogen mit Efeu, Markise des Restaurants
+        const gate = new THREE.Shape(); gate.moveTo(-1.9, 0); gate.lineTo(-1.9, 2.6); gate.absarc(0, 2.6, 1.9, Math.PI, 0, true); gate.lineTo(1.9, 0); gate.lineTo(1.2, 0); gate.lineTo(1.2, 2.6); gate.absarc(0, 2.6, 1.2, 0, Math.PI, false); gate.lineTo(-1.2, 0);
+        M(new THREE.ExtrudeGeometry(gate, { depth: .9, bevelEnabled: false }).translate(0, 0, 10.3), L("#F1ECE2"));
+        lvTag(g, 1, () => { M(new THREE.TorusGeometry(1.95, .32, 5, 14, Math.PI).translate(0, 2.6, 10.75), bush); });
+        M(new THREE.BoxGeometry(6, .2, 2).rotateX(.35).translate(6.2, 2.9, 11.1), L("#2E5C8A"));
       }
       const hub = new THREE.Group(); hub.position.set(g.userData.hubX || 0, hubY, hubZ); g.add(hub);
       M(new THREE.CylinderGeometry(.5, .5, 1.4, 8).rotateX(Math.PI / 2).translate(hub.position.x, hubY, hubZ - .4), L("#3A2A20"));
-      const sg = sail(red ? 9.5 : 10.5);
+      const sg = sail(red ? 7.2 : 10.5);
       for (let k = 0; k < 4; k++) { const bl = new THREE.Mesh(sg, bladeM); bl.rotation.z = k * Math.PI / 2 + .3; bl.castShadow = true; hub.add(bl); }
       if (red) glowing.push([mat, .8], [bladeM, 1]);
       g.userData = { spin: hub, speed: red ? .6 : .25, top }; return g;
@@ -1393,7 +1485,7 @@ async function openCity(cityUrl, root, api) {
   const roadsAll = data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })).filter(r => r.p.length > 1).map(r => ({ ...r, len: pathLen(r.p) }));
   const nearOpen = (x, z) => { for (let d = 0; d <= shownD; d++) if (Math.hypot(x - DIST[d][1], z - DIST[d][2]) < 330) return true; return false; };
   const walkways = roadsAll.filter(r => r.k !== 3 && r.len > 25);
-  const PEOPLE = small ? 120 : 190;
+  const PEOPLE = lite ? 70 : small ? 120 : 190;
   const pGeo = { leg: new THREE.BoxGeometry(.17, .86, .2).translate(0, -.43, 0), arm: new THREE.BoxGeometry(.12, .68, .14).translate(0, -.34, 0), body: new THREE.CylinderGeometry(.2, .17, .66, 8).translate(0, 1.22, 0),
     hip: new THREE.BoxGeometry(.36, .2, .22).translate(0, .92, 0), head: new THREE.SphereGeometry(.12, 10, 8).scale(1, 1.15, 1).translate(0, 1.71, 0), hair: new THREE.SphereGeometry(.13, 10, 6, 0, 6.3, 0, 1.7).translate(0, 1.73, -.01),
     shoe: new THREE.BoxGeometry(.17, .09, .28).translate(0, -.86, .04) };
@@ -1956,14 +2048,21 @@ async function openCity(cityUrl, root, api) {
 
   rebuild(); hud(); applyTime(); placeCam(); frame(); intro();
 
-  function close() {
+  function restart() {
+    if (!alive) return;
+    try { close(true); } catch (e) {}
+    if (relaunch === "lite") return openCity(cityUrl, root, api);
+    const m = document.createElement("div"); m.className = "stw"; m.innerHTML = `<div class="s-load">Dein Gerät schafft die 3D-Welt leider nicht.</div>`;
+    const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { m.remove(); api.onClose(); }; m.append(b); root.append(m);
+  }
+  function close(keep) {
     alive = false; cancelAnimationFrame(raf); clearInterval(timeTimer);
     removeEventListener("resize", resize); document.removeEventListener("visibilitychange", onVis);
     if (tour) { W.seen = W.built.length; W.dSeen = openD(); W.built.forEach(w => W.tier[w.id] = tierNow(w)); marks.forEach(o => { if (markOn(o.userData.mk) && !W.mk.includes(o.userData.mk.name)) W.mk.push(o.userData.mk.name); }); api.save(); }
     const free = s => s.traverse(o => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
     free(scene); Object.values(rooms).forEach(r => { free(r.sc); r.anim.tex.forEach(t => t.dispose()); });
     dispose.forEach(t => t.dispose()); renderer.dispose(); renderer.forceContextLoss?.();
-    el.remove(); api.onClose();
+    el.remove(); if (keep !== true) api.onClose();
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
