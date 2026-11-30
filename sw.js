@@ -3,7 +3,7 @@
 const VERSION = "v75";
 // Paris-Welt: große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // Nur erhöhen, wenn sich etwas unter welt/stadt.js, welt/paris* oder den three-Zusätzen ändert.
-const WELT = "welt-paris-w1";
+const WELT = "welt-paris-w2";
 const LAZY = /\/(welt\/(stadt\.js|paris\.js|paris\/)|vendor\/(GLTFLoader|meshopt_decoder|BufferGeometryUtils))/;
 const FILES = [
   "./", "index.html", "style.css", "grammar.js", "grammatik-fr.js", "verbs.js", "verbes-fr.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
