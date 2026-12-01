@@ -4,7 +4,7 @@
   "farbe": "#1C3F94",
   "busfarbe": "#2E8B57",
   "boden": "#D9CCB4",
-  "teile": ["montmartre.json", "cite.json", "eiffel.json"],
+  "teile": ["montmartre.json", "cite.json", "eiffel.json", "arc.json"],
   "horizont": { "name": "Eiffelturm", "lat": 48.85837, "lon": 2.29448 },
   "fassade": {
     "waende": ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"],
@@ -16,6 +16,16 @@
     "Sacré-Cœur": { "datei": "modelle/sacre-coeur.glb", "skala": 3, "dreh": 180, "mitte": [1.5, 3.8], "boden": 16, "oben": 85,
       "quelle": "„Sacre Coeur“ von 333DDD-oficial, sketchfab.com/3d-models/bd117d1bb7164bd4940af806dde08298, CC BY 4.0, verkleinert und zugeschnitten" }
   },
+  "quellen": [
+    "Höhen: IGN LiDAR HD (Licence Ouverte 2.0).",
+    "Arc de Triomphe, Reliefs als 3D-Tiefe aus freien Fotos (Wikimedia Commons) mit Depth Anything V2 Small (Apache 2.0):",
+    "„Le Départ“, „Le Triomphe“, „La Résistance“: Fotos Alvesgaspar, CC BY-SA 3.0 (Paris_July_2011-15a/16a/17a).",
+    "„La Paix“: Foto Alvesgaspar, CC BY-SA 3.0 (Antoine Étex, Der Friede von 1815).",
+    "Ruhmesgöttinnen und Seitenfiguren: Fotos Rama, CC BY-SA 2.0 FR (Arc_de_Triomphe_mg_6877/6882).",
+    "Aboukir, Tod Marceaus: Fotos Tangopaso, gemeinfrei. Alexandria, Brücke von Arcole: Fotos Vassil, gemeinfrei.",
+    "Austerlitz-Relief und Fries: Foto Jebulon, CC0 (Relief_nord_arc_triomphe_Gechter).",
+    "Die abgeleiteten Höhenbilder (welt/paris/reliefs) stehen unter CC BY-SA."
+  ],
   "wahrzeichen": {
     "Sacré-Cœur": "Die weiße Basilika ganz oben auf dem Hügel. Von ihren Stufen sieht man über ganz Paris.",
     "Le Funiculaire": "Die Standseilbahn fährt den steilen Hang hinauf, damit man nicht alle Stufen laufen muss.",
@@ -35,7 +45,10 @@
     "Les Bateaux sur la Seine": "Von hier fahren Ausflugsschiffe auf der Seine durch Paris.",
     "Le Trocadéro": "Vom Trocadéro hat man den schönsten Blick auf den Eiffelturm.",
     "Le Champ de Mars": "Ein langer Park vor dem Eiffelturm. Im Sommer picknicken hier viele Leute.",
-    "Le Pont de Bir-Hakeim": "Eine Brücke mit zwei Etagen: oben fährt die Métro, unten Autos und Fußgänger."
+    "Le Pont de Bir-Hakeim": "Eine Brücke mit zwei Etagen: oben fährt die Métro, unten Autos und Fußgänger.",
+    "L'Arc de Triomphe": "Der große Triumphbogen steht mitten auf einem runden Platz, von dem zwölf Straßen wie Sternstrahlen abgehen. Unter dem Bogen brennt eine Flamme für die unbekannten Soldaten.",
+    "Les Champs-Élysées": "Die berühmteste Prachtstraße von Paris führt vom Arc de Triomphe bis zur Place de la Concorde.",
+    "L'Avenue Foch": "Die breiteste Straße von Paris, mit Gärten auf beiden Seiten."
   },
   "steckbriefe": {
     "Sacré-Cœur": {

@@ -659,7 +659,7 @@ async function openCity(cityUrl, root, api) {
   const pGeos = new Map(), pointedWins = (g, list, mat, lv, dz = 1) => { const by = new Map();
     list.forEach(e => { const r = Math.max(.2, Math.round(((e[5] - .866 * e[4]) / e[4]) * 4) / 4), k = String(r); if (!pGeos.has(k)) pGeos.set(k, new THREE.ExtrudeGeometry(pShape(.5, r), { depth: .4, bevelEnabled: false, curveSegments: 4 })); if (!by.has(k)) by.set(k, []); by.get(k).push(e); });
     for (const [k, l] of by) { const I = new THREE.InstancedMesh(pGeos.get(k), mat, l.length); l.forEach(([x, y, z, ry, w], i) => { _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0, "YXZ")), _s.set(w, w, dz)); I.setMatrixAt(i, _m); }); I.userData.lv = lv; g.add(I); } };
-  const VIEWD = { sacrecoeur: 170, notredame: 190, eiffel: 480, chapelle: 110, conciergerie: 120, chaillot: 260, birhakeim: 200 };
+  const VIEWD = { arc: 190, sacrecoeur: 170, notredame: 190, eiffel: 480, chapelle: 110, conciergerie: 120, chaillot: 260, birhakeim: 200 };
   const BUILD = {
     label() { const g = new THREE.Group(); g.userData.top = 25; return g; },     // nur Name und Ort (das Gebäude kommt aus den Daten)
     notredame() {
@@ -1320,6 +1320,280 @@ async function openCity(cityUrl, root, api) {
       g.userData = { spin: hub, speed: red ? .6 : .25, top }; return g;
     },
     redmill(mk) { return BUILD.windmill(mk, true); },
+    arc() {
+      // Arc de Triomphe nach Fotos (Wikimedia Commons, Davids Fotos) und den Bauzeichnungen der Allgemeinen Bauzeitung 1838:
+      // 44,8 × 22,2 m, 49,5 m hoch. Pfeiler mit Quaderfugen, Sockel und Profilfuß; vier Figurengruppen als vollplastische Gruppen
+      // (Aufbruch, Triumph, Widerstand, Frieden), Kämpfergesims mit Mäander, großer Bogen mit Ruhmesgöttinnen in den Zwickeln,
+      // Querbögen mit liegenden Gestalten; sechs Schlachtenreliefs und der umlaufende Fries als echte Reliefs (Höhenbild → Normalen),
+      // Fenster im Fries der Schmalseiten; Gebälk mit Eierstab, Konsolen und Löwenköpfen; Attika mit 30 Schilden (Schlachtnamen)
+      // und Schwerttafeln; Krone aus Palmetten und Masken; gestufter Dachaufbau mit Gitter; Kassettengewölbe; Grab mit Flamme.
+      const g = new THREE.Group(), Y0 = .6, W = 22.4, D = 11.1, AR = 7.3, SP = 21.9 + Y0, TA = 4.22, TS = 14.46 + Y0, PW = W - AR, PX = (W + AR) / 2;
+      const AT = 31.7 + Y0, AA = AT + 6.5;
+      const st = L("#EEE7D7"), st2 = L("#E3DBC7"), st3 = L("#D8CEB6"), dark = L("#5A5248"), fig = L("#E6DECB");
+      const M = (geo, m = st) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
+      const boxes = (list, uv) => { const pos = [], nor = [], uvs = []; list.forEach(([w, h, d, x, y, z, ry = 0]) => { const q = new THREE.BoxGeometry(w, h, d).toNonIndexed(); if (ry) q.rotateY(ry); q.translate(x, y, z); pos.push(...q.attributes.position.array); nor.push(...q.attributes.normal.array); if (uv) uvs.push(...q.attributes.uv.array); q.dispose(); });
+        const b = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)).setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); if (uv) b.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2)); return b; };
+      const merge = list => { const qs = list.map(q => q.index ? q.toNonIndexed() : q); let n = 0; qs.forEach(q => n += q.attributes.position.count);
+        const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0; qs.forEach(q => { pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); o += q.attributes.position.count; });
+        new Set([...qs, ...list]).forEach(q => q.dispose()); return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(pos, 3)).setAttribute("normal", new THREE.BufferAttribute(nor, 3)); };
+      let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280, rr = (a, b) => a + rnd() * (b - a);
+      // Quaderfugen: Textur in Weltmaßen (Lage 0,55 m, Steine 1,2 m, versetzt), UV nach der Hauptrichtung der Fläche
+      const ashT = canvasTex(256, 256, c => { c.fillStyle = "#EEE7D7"; c.fillRect(0, 0, 256, 256);
+        for (let r = 0; r < 4; r++) for (let b = 0; b < 3; b++) { const x0 = (b + (r % 2) * .5) * 128 - 128, v = (r * 7 + b * 3) % 5; c.fillStyle = `rgba(${v % 2 ? "255,252,240" : "150,135,105"},${.03 + v * .012})`; c.fillRect(x0, r * 64, 128, 64); c.fillRect(x0 + 256, r * 64, 128, 64); }
+        c.fillStyle = "rgba(120,105,80,.32)"; for (let r = 0; r < 4; r++) { c.fillRect(0, r * 64, 256, 2); for (let b = 0; b < 3; b++) c.fillRect(((b + (r % 2) * .5) * 128) % 256, r * 64, 2, 64); } });
+      ashT.wrapS = ashT.wrapT = THREE.RepeatWrapping; ashT.anisotropy = 4; dispose.push(ashT); const stJ = new THREE.MeshLambertMaterial({ map: ashT });
+      const wuv = (q, sx = 2.4, sy = 2.2) => { const p = q.attributes.position, n = q.attributes.normal, uv = new Float32Array(p.count * 2);
+        for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+          if (ay > ax && ay > az) { uv[i * 2] = p.getX(i) / sx; uv[i * 2 + 1] = p.getZ(i) / sy; } else if (ax > az) { uv[i * 2] = p.getZ(i) / sx; uv[i * 2 + 1] = p.getY(i) / sy; } else { uv[i * 2] = p.getX(i) / sx; uv[i * 2 + 1] = p.getY(i) / sy; } }
+        q.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); return q; };
+
+      // ---------- Reliefs: Höhenbild zeichnen → Farbbild mit Schattenfugen + Normalenbild für echtes Licht ----------
+      const gr = v => { const k = Math.max(0, Math.min(255, v * 255 | 0)); return `rgb(${k},${k},${k})`; };
+      const reliefMat = (w, h, draw, o = {}) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d");
+        c.fillStyle = "#000"; c.fillRect(0, 0, w, h); c.globalCompositeOperation = "lighten"; draw(c, w, h);
+        const src = c.getImageData(0, 0, w, h).data, H = new Float32Array(w * h); for (let i = 0; i < w * h; i++) H[i] = src[i * 4] / 255;
+        return hTex(H, w, h, o); };
+      const hTex = (H, w, h, o = {}) => { const c = document.createElement("canvas").getContext("2d");
+        const blur = (A, r) => { const B = new Float32Array(w * h), C2 = new Float32Array(w * h);
+          for (let y = 0; y < h; y++) { let s = 0; for (let x = -r; x <= r; x++) s += A[y * w + Math.min(w - 1, Math.max(0, x))]; for (let x = 0; x < w; x++) { B[y * w + x] = s / (2 * r + 1); s += A[y * w + Math.min(w - 1, x + r + 1)] - A[y * w + Math.max(0, x - r)]; } }
+          for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += B[Math.min(h - 1, Math.max(0, y)) * w + x]; for (let y = 0; y < h; y++) { C2[y * w + x] = s / (2 * r + 1); s += B[Math.min(h - 1, y + r + 1) * w + x] - B[Math.max(0, y - r) * w + x]; } } return C2; };
+        const NH = o.hp ? (() => { const B = blur(H, o.hp); return H.map((v, i) => v - B[i]); })() : H, S = blur(NH, 1), Bl = blur(H, o.ao || 7), base = o.base || [226, 216, 194], ns = o.ns || 5;
+        const col = c.createImageData(w, h), nrm = c.createImageData(w, h), cd = col.data, nd = nrm.data;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, hx = S[y * w + Math.min(w - 1, x + 1)] - S[y * w + Math.max(0, x - 1)], hy = S[Math.min(h - 1, y + 1) * w + x] - S[Math.max(0, y - 1) * w + x];
+          let nx = -hx * ns, ny = hy * ns; const l = Math.hypot(nx, ny, 1); nx /= l; ny /= l;
+          const sh = Math.max(.5, Math.min(1.1, .9 + .16 * H[i] + (H[i] - Bl[i]) * 1.3 + (hx + hy) * .6));
+          cd[i * 4] = base[0] * sh; cd[i * 4 + 1] = base[1] * sh; cd[i * 4 + 2] = base[2] * sh; cd[i * 4 + 3] = o.alpha ? (H[i] > .04 ? 255 : 0) : 255;
+          nd[i * 4] = (nx * .5 + .5) * 255; nd[i * 4 + 1] = (ny * .5 + .5) * 255; nd[i * 4 + 2] = (1 / l * .5 + .5) * 255; nd[i * 4 + 3] = 255; }
+        if (o.paint) o.paint(cd, w, h);
+        const mk = (d, srgb) => { const k = document.createElement("canvas"); k.width = w; k.height = h; k.getContext("2d").putImageData(d, 0, 0); const t = new THREE.CanvasTexture(k); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+          if (o.rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(o.rep[0], o.rep[1]); } dispose.push(t); return t; };
+        const m = new THREE.MeshLambertMaterial({ map: mk(col, true), normalMap: mk(nrm, false) }); if (o.alpha) { m.alphaTest = .5; m.side = THREE.DoubleSide; } return m; };
+      const rLimb = (c, x1, y1, x2, y2, w, v) => { c.lineCap = "round"; for (const [f, s] of [[1, .55], [.66, .8], [.33, 1]]) { c.strokeStyle = gr(v * s); c.lineWidth = Math.max(1, w * f); c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); } };
+      const rBlob = (c, x, y, rx, ry, rot, v) => { c.save(); c.translate(x, y); c.rotate(rot); c.scale(Math.max(.5, rx), Math.max(.5, ry)); const q = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+        q.addColorStop(0, gr(v)); q.addColorStop(.7, gr(v * .82)); q.addColorStop(1, gr(v * .5)); c.fillStyle = q; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore(); };
+      const rPoly = (c, pts, v) => { c.fillStyle = gr(v); c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); };
+
+      // ---------- Haltung einer Gestalt (gemeinsam für Reliefs und Figurengruppen): Winkel 0 = nach unten, positiv gegen den Uhrzeigersinn ----------
+      const dv = a => [Math.sin(a), -Math.cos(a)];
+      const pose = p => { const h = p.h || 5.6, d = p.dir || 1, st0 = p.st || "stand", t = p.lean || 0;
+        const LEG = { stand: [[-.05, -.03], [.06, .03]], stride: [[.42 * d, .12 * d], [-.32 * d, -.6 * d]], kneel: [[1.45 * d, .05 * d], [-.3 * d, -1.5 * d]], sit: [[1.35 * d, .12 * d], [1.25 * d, .05 * d]],
+          fly: [[-.45 * d, -.8 * d], [-.85 * d, -1.4 * d]], crouch: [[1.05 * d, -.25 * d], [.35 * d, -.9 * d]] }[st0];
+        const legs = p.legs || LEG, up = [Math.sin(t), Math.cos(t)], pr = [Math.cos(t), -Math.sin(t)], add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s];
+        const hip = [0, 0], nb = add(hip, up, .27 * h), neck = add(hip, up, .31 * h), ht = t + (p.tilt || 0), head = add(neck, [Math.sin(ht), Math.cos(ht)], .085 * h);
+        const sL = add(nb, pr, -.115 * h), sR = add(nb, pr, .115 * h), aL = p.aL || [-.15, -.05], aR = p.aR || [.15, .05];
+        const eL = add(sL, dv(aL[0]), .165 * h), hL = add(eL, dv(aL[1]), .15 * h), eR = add(sR, dv(aR[0]), .165 * h), hR = add(eR, dv(aR[1]), .15 * h);
+        const pL = add(hip, pr, -.055 * h), pR = add(hip, pr, .055 * h), kL = add(pL, dv(legs[0][0]), .245 * h), fL = add(kL, dv(legs[0][1]), .245 * h), kR = add(pR, dv(legs[1][0]), .245 * h), fR = add(kR, dv(legs[1][1]), .245 * h);
+        const J = { hip, nb, neck, head, sL, sR, eL, hL, eR, hR, pL, pR, kL, fL, kR, fR }, rot = p.rot || 0, cr = Math.cos(rot), sr = Math.sin(rot);
+        if (rot) for (const k in J) { const [x, y] = J[k]; J[k] = [x * cr - y * sr, x * sr + y * cr]; }
+        let oy = p.y || 0; if (st0 !== "fly" && !p.free) oy -= Math.min(...["fL", "fR", "kL", "kR", "hip", "head"].map(k => J[k][1]));
+        for (const k in J) J[k] = [J[k][0] + (p.x || 0), J[k][1] + oy];
+        J.h = h; J.t = t + rot; J.up = [Math.sin(t + rot), Math.cos(t + rot)]; J.pr = [Math.cos(t + rot), -Math.sin(t + rot)]; return J; };
+      const horseJ = (x, y, Lh, d, rear) => { const a = rear * d, ca = Math.cos(a), sa = Math.sin(a), c = [x, y + .62 * Lh], R = (dx, dy) => [c[0] + dx * ca - dy * sa, c[1] + dx * sa + dy * ca];
+        const f = R(d * .4 * Lh, .06 * Lh), n = [f[0] + d * .2 * Lh, f[1] + .36 * Lh], hd = [n[0] + d * .2 * Lh, n[1] - .1 * Lh], fs = R(d * .3 * Lh, -.12 * Lh), hs = R(-d * .32 * Lh, -.08 * Lh);
+        const fl = [0, 1].map(k => rear > .2 ? [fs, [fs[0] + d * (.22 + k * .06) * Lh, fs[1] - .06 * Lh + k * .08 * Lh], [fs[0] + d * (.2 + k * .1) * Lh, fs[1] - .3 * Lh + k * .1 * Lh]] : [fs, [fs[0] + d * (.04 + k * .08) * Lh, fs[1] - .27 * Lh], [fs[0] + d * k * .08 * Lh, y]]);
+        const hl = [0, 1].map(k => [hs, [hs[0] - d * (.06 - k * .1) * Lh, (hs[1] + y) / 2 + .03 * Lh], [hs[0] - d * (.12 - k * .14) * Lh, y]]);
+        return { c, a, f, n, hd, fl, hl, tail: [R(-d * .5 * Lh, .08 * Lh), R(-d * .62 * Lh, -.3 * Lh)], seat: R(-d * .02 * Lh, .2 * Lh), L: Lh, d }; };
+
+      // ---------- Gestalten im Relief zeichnen ----------
+      const rFig = (c, J, p, T, k, v) => { const h = J.h, P = q => T(q[0], q[1]), s = h * k;
+        for (const [a, b, e] of [["pL", "kL", "fL"], ["pR", "kR", "fR"]]) { const A = P(J[a]), B = P(J[b]), E = P(J[e]); rLimb(c, ...A, ...B, .1 * s, v * .92); rLimb(c, ...B, ...E, .075 * s, v * .92); }
+        const ch = P([J.hip[0] + J.up[0] * .2 * h, J.hip[1] + J.up[1] * .2 * h]), hp = P(J.hip);
+        if (p.robe) { const ft = [(J.fL[0] + J.fR[0]) / 2, Math.min(J.fL[1], J.fR[1])], hem = [J.hip[0] + (ft[0] - J.hip[0]) * p.robe, J.hip[1] + (ft[1] - J.hip[1]) * p.robe], sp = Math.abs(J.fL[0] - J.fR[0]) / 2 + .1 * h;
+          const W1 = .12 * h, top = J.hip, pts = [[top[0] - W1, top[1] + .06 * h], [top[0] + W1, top[1] + .06 * h], [hem[0] + sp, hem[1]], [hem[0] - sp, hem[1]]].map(P); rPoly(c, pts, v * .7);
+          for (let i = 0; i < 5; i++) { const u = i / 4 - .5, a2 = P([top[0] + u * W1 * 1.4, top[1] + .04 * h]), b2 = P([hem[0] + u * sp * 1.8, hem[1] + .02 * h]); rLimb(c, ...a2, ...b2, .045 * s, v * .9); } }
+        rBlob(c, ...hp, .1 * s, .11 * s, J.t, v * .9); rBlob(c, ...ch, .12 * s, .16 * s, J.t, v);
+        for (const [a, b, e] of [["sL", "eL", "hL"], ["sR", "eR", "hR"]]) { const A = P(J[a]), B = P(J[b]), E = P(J[e]); rLimb(c, ...A, ...B, .07 * s, v); rLimb(c, ...B, ...E, .055 * s, v); }
+        const hd = P(J.head); rBlob(c, ...hd, .068 * s, .08 * s, 0, v * 1.04);
+        if (p.hat === "shako") rLimb(c, hd[0], hd[1] - .05 * s, hd[0], hd[1] - .17 * s, .11 * s, v * 1.04);
+        if (p.hat === "bicorne") rBlob(c, hd[0], hd[1] - .06 * s, .14 * s, .045 * s, 0, v * 1.05);
+        if (p.hat === "helm") { rBlob(c, hd[0], hd[1] - .02 * s, .078 * s, .07 * s, 0, v * 1.05); rLimb(c, hd[0] - .06 * s, hd[1] - .1 * s, hd[0] + .07 * s, hd[1] - .08 * s, .035 * s, v * 1.05); }
+        if (p.gun) { const H2 = P(J.hR), dd = p.gun; rLimb(c, H2[0] - dd[0] * .25 * s, H2[1] + dd[1] * .25 * s, H2[0] + dd[0] * .6 * s, H2[1] - dd[1] * .6 * s, .028 * s, v); }
+        if (p.sword) { const H2 = P(J[p.sword === "L" ? "hL" : "hR"]), a3 = p.sword === "L" ? (p.aL || [0, 0])[1] : (p.aR || [0, 0])[1], e2 = dv(a3); rLimb(c, ...H2, H2[0] + e2[0] * .38 * s, H2[1] - e2[1] * .38 * s, .03 * s, v * 1.05); }
+        if (p.flag) { const H2 = P(J.hL), top = [H2[0] + .1 * s, H2[1] - .75 * s]; rLimb(c, H2[0] - .05 * s, H2[1] + .45 * s, ...top, .025 * s, v);
+          rPoly(c, [top, [top[0] + p.flag * .4 * s, top[1] + .08 * s], [top[0] + p.flag * .36 * s, top[1] + .3 * s], [top[0], top[1] + .26 * s]], v * .7); }
+        if (p.wings) for (const sd of [-1, 1]) { const b0 = P([J.nb[0] + sd * .05 * h, J.nb[1] - .05 * h]); for (let i = 0; i < 5; i++) { const a = sd * (.5 + i * .22), L2 = (.55 - i * .06) * s * p.wings; rLimb(c, ...b0, b0[0] + Math.sin(a) * L2, b0[1] - Math.cos(a) * L2, .07 * s, v * (.75 - i * .04)); } } };
+      const rHorse = (c, X, T, k, v, rider) => { const P = q => T(q[0], q[1]), s = X.L * k;
+        for (const lg of [...X.hl, ...X.fl]) { const A = P(lg[0]), B = P(lg[1]), E = P(lg[2]); rLimb(c, ...A, ...B, .11 * s, v * .9); rLimb(c, ...B, ...E, .07 * s, v * .9); }
+        const tl = X.tail.map(P); rLimb(c, ...tl[0], ...tl[1], .08 * s, v * .85);
+        rBlob(c, ...P(X.c), .5 * s, .2 * s, -X.a, v); const F = P(X.f), N = P(X.n), HD = P(X.hd); rLimb(c, ...F, ...N, .2 * s, v); rLimb(c, ...N, ...HD, .13 * s, v * 1.02); rBlob(c, ...HD, .08 * s, .06 * s, 0, v * 1.02);
+        if (rider) { const S = X.seat; rFig(c, pose({ ...rider, st: "sit", dir: X.d, x: S[0], y: S[1] - .03 * (rider.h || 2.6), free: 1, legs: [[.5 * X.d, -.1 * X.d], [.45 * X.d, -.05 * X.d]] }), rider, T, k, v * 1.05); } };
+      const rWheel = (c, x, y, r, v) => { c.lineCap = "round"; for (const [f, s] of [[1, .6], [.5, 1]]) { c.strokeStyle = gr(v * s); c.lineWidth = r * .22 * f; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); }
+        for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; rLimb(c, x, y, x + Math.cos(a) * r, y + Math.sin(a) * r, r * .1, v * .9); } rBlob(c, x, y, r * .18, r * .18, 0, v); };
+      const pick = a => a[Math.floor(rnd() * a.length) % a.length], HATS = ["shako", "bicorne", "helm", "shako", null];
+      const soldier = (x, h, d, v, kind) => { const k2 = kind || pick(["walk", "walk", "fight", "aim", "flag", "stand"]);
+        const p = { x, h, dir: d, st: k2 === "stand" ? "stand" : "stride", hat: pick(HATS), lean: d * rr(-.05, .12) };
+        if (k2 === "fight") { p.aR = [d * rr(2.2, 2.9), d * rr(2.4, 3.1)]; p.aL = [d * rr(.5, 1.2), d * rr(.6, 1.4)]; p.sword = "R"; p.lean = d * .18; }
+        else if (k2 === "aim") { p.aR = [d * 1.35, d * 1.6]; p.aL = [d * 1.1, d * 1.5]; p.gun = [d * .97, .25]; }
+        else if (k2 === "flag") { p.aL = [d * 2.4, d * 2.8]; p.flag = d; }
+        else { p.aR = [d * rr(.1, .5), d * rr(1.6, 2.2)]; p.gun = [d * .12, .99]; p.aL = [-d * rr(.1, .4), -d * rr(0, .3)]; }
+        return p; };
+      // Szenen: Schlacht (mit Reiter), Trauerzug (Marceau), Reiterschlacht, Fries (Aufbruch und Heimkehr der Heere)
+      const scene = (kind, wm, hm, k, sd, win) => (c, w, h) => { seed = sd; const T = (x, y) => [x * k, h - y * k];
+        c.fillStyle = gr(.07); c.fillRect(0, 0, w, h);
+        if (kind === "fries") { const fh = hm * .8, cx = wm / 2; let x = .5;
+          while (x < wm - .4) { const d = x < cx ? 1 : -1, r = rnd();
+            if (win && Math.abs(x - cx) < 1.4) { x = cx + 1.4; continue; }
+            if (r < .14 && Math.abs(x - cx) > 3) { const X = horseJ(x + d * .9, .12, fh * .72, d, 0); rHorse(c, X, T, k, .85, { h: fh * .8, aR: [d * .4, d * 1.5], hat: pick(HATS) }); x += fh * 1.15; }
+            else if (r < .22 && Math.abs(x - cx) > 4) { const X = horseJ(x + d * .5, .12, fh * .62, d, 0); rHorse(c, X, T, k, .8); const wx = x + (d > 0 ? -.5 : 1.6) * fh;
+              rLimb(c, ...T(wx - .5 * fh, .55 * fh), ...T(wx + .5 * fh, .55 * fh), .35 * fh * k, .85); rWheel(c, ...T(wx - .3 * fh, .24 * fh), .22 * fh * k, .9); rWheel(c, ...T(wx + .3 * fh, .24 * fh), .22 * fh * k, .9);
+              rFig(c, pose({ x: wx, y: .62 * fh, h: fh * .7, st: "sit", dir: d }), {}, T, k, .8); x += fh * 2; }
+            else { const p = soldier(x, fh * rr(.92, 1.04), d, .9, pick(["walk", "walk", "flag", "stand", "walk"])); p.y = .1; rFig(c, pose(p), p, T, k, .9); x += fh * rr(.3, .42); } }
+          if (win) { rLimb(c, ...T(cx - .75, hm * .1), ...T(cx - .75, hm * .9), .14 * k, .6); rLimb(c, ...T(cx + .75, hm * .1), ...T(cx + .75, hm * .9), .14 * k, .6); } return; }
+        // Hintergrund: Reihe kleiner, flacher Gestalten (Bajonette, Fahnen, Häuser in der Ferne)
+        for (let x = .3; x < wm; x += rr(.45, .7)) { const p = soldier(x, hm * .55, pick([1, -1]), .4); p.y = hm * .18 + rr(0, .25); rFig(c, pose(p), p, T, k, .38); }
+        if (kind === "trauer") { const cx = wm * .5; rLimb(c, ...T(cx - 1.9, .95), ...T(cx + 1.9, .95), .5 * k, .8); for (const dx of [-1.6, 1.6]) rLimb(c, ...T(cx + dx, .1), ...T(cx + dx, .9), .18 * k, .75);
+          rFig(c, pose({ x: cx - .2, y: 1.35, h: hm * .72, rot: -1.5, st: "stand", free: 1, aL: [.4, .2], aR: [.2, .1] }), { robe: .9 }, T, k, .95);
+          for (const [dx, d] of [[-3.6, 1], [-2.7, 1], [-1.6, 1], [1.7, -1], [2.8, -1], [3.7, -1]]) { const p = { x: cx + dx, h: hm * rr(.66, .74), dir: d, st: "stand", lean: d * .22, tilt: d * .2, aL: [d * .9, d * 2.2], aR: [d * 1.2, d * 2.5], robe: rnd() < .5 ? .9 : 0, hat: rnd() < .4 ? "helm" : null };
+            p.y = .05; rFig(c, pose(p), p, T, k, .88); } return; }
+        for (let i = 0; i < 2 + (kind === "reiter" ? 1 : 0); i++) { const x = rr(.8, wm - .8); rFig(c, pose({ x, y: .28, h: hm * .62, rot: pick([1.5, -1.5]), free: 1, aL: [-1.2, -1.5], aR: [1, 1.3] }), { hat: pick(HATS) }, T, k, .8); }
+        const horses = kind === "reiter" ? [wm * .22, wm * .5, wm * .78] : [wm * (kind === "napoleon" ? .55 : .38)];
+        horses.forEach((hx, i) => { const d = kind === "reiter" ? (i % 2 ? -1 : 1) : (kind === "napoleon" ? 1 : -1); rHorse(c, horseJ(hx, .2, hm * .52, d, i === 1 || kind === "sabre" ? .45 : .15), T, k, .95,
+          { h: hm * .62, aR: [d * 2.3, d * 2.8], aL: [d * .8, d * 1.2], sword: "R", hat: kind === "napoleon" && !i ? "bicorne" : pick(HATS) }); });
+        let x = .35; while (x < wm - .3) { if (horses.some(hx => Math.abs(x - hx) < hm * .38)) { x += .3; continue; }
+          const d = kind === "napoleon" && x > wm * .65 ? -1 : (x < wm / 2 ? 1 : -1), p = soldier(x, hm * rr(.66, .74), d, .9, kind === "napoleon" && x > wm * .65 ? pick(["stand", "walk"]) : undefined); p.y = .08;
+          if (rnd() < .15) { p.rot = -d * .55; p.aL = [-2.6, -2.9]; p.aR = [2.5, 2.8]; delete p.gun; } rFig(c, pose(p), p, T, k, .9); x += rr(.6, .85); } };
+      // Figurengruppen aus freien Fotos (Wikimedia Commons, Quellen in stadt.json): Tiefe per Depth Anything V2 Small (Apache 2.0),
+      // Wand abgezogen → Höhenbild welt/paris/reliefs/*.png (16 bit in Rot/Grün); daraus Netz (grob) + Licht-Feinheiten (Normalenbild)
+      const hmRelief = (file, wm, hm, dm, place, o = {}) => { const holder = new THREE.Group(); g.add(holder);
+        fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
+          const w = bm.width, h = bm.height, cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(bm, 0, 0); if (bm.close) bm.close();
+          const px = c.getImageData(0, 0, w, h).data, H = new Float32Array(w * h); for (let i = 0; i < w * h; i++) H[i] = (px[i * 4] * 256 + px[i * 4 + 1]) / 65535;
+          const st = o.step || (lite ? 6 : 4), gw = Math.floor((w - 1) / st) + 1, gh = Math.floor((h - 1) / st) + 1, pos = new Float32Array(gw * gh * 3), uv = new Float32Array(gw * gh * 2), hv = new Float32Array(gw * gh), idx = [];
+          const at = (x, y) => { let sm = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sm += H[Math.min(h - 1, Math.max(0, y + dy)) * w + Math.min(w - 1, Math.max(0, x + dx))]; return sm / 9; };
+          for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const k = j * gw + i, x = Math.min(w - 1, i * st), y = Math.min(h - 1, j * st), v = at(x, y); hv[k] = v;
+            pos[k * 3] = (x / (w - 1) - .5) * wm * (o.flip ? -1 : 1); pos[k * 3 + 1] = (1 - y / (h - 1)) * hm; pos[k * 3 + 2] = v * dm - (o.sink ?? .08); uv[k * 2] = x / (w - 1); uv[k * 2 + 1] = 1 - y / (h - 1); }
+          for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) { const a = j * gw + i, b = a + 1, cc = a + gw, d = cc + 1; if (!o.full && hv[a] + hv[b] + hv[cc] + hv[d] < .004) continue; if (o.flip) idx.push(a, b, cc, b, d, cc); else idx.push(a, cc, b, b, cc, d); }
+          const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+          const mesh = new THREE.Mesh(geo, hTex(H, w, h, { ns: o.ns || 40, ao: o.ao || 10, base: o.base || [234, 226, 208], hp: o.hp || 8, paint: o.paint })); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh); }).catch(() => {}); };
+      // Rahmen der Reliefs: zwei Stufen, ringsum etwas vorstehend
+      const panel = (cx, cy, cz, w, h, nx, nz, kind, sd, file, flip) => {
+        if (file) hmRelief(file, w, h, .6, m => { m.position.set(cx, cy - h / 2, cz); m.rotation.y = nx ? nx * Math.PI / 2 : (nz < 0 ? Math.PI : 0); }, { flip, full: 1, sink: -.03, ns: 45, hp: 6, ao: 6, step: lite ? 8 : 5 });
+        else { const k = 44, m = reliefMat(Math.round(w * k), Math.round(h * k), scene(kind, w, h, k, sd), { ns: 6 }), q = new THREE.PlaneGeometry(w, h);
+          if (nx) q.rotateY(nx * Math.PI / 2); else if (nz < 0) q.rotateY(Math.PI); M(q.translate(cx + nx * .05, cy, cz + nz * .05), m); }
+        const fr = []; for (const [b, o, t] of [[.32, .22, .3], [.22, file ? .9 : .55, .18]]) { const H = h + 2 * o, Wd = w + 2 * o, e = o - b / 2;
+          const R = (a, l, bb, dy) => nx ? [t + .04, bb, l, cx + nx * (t / 2 - .02), cy + dy, cz + a] : [l, bb, t + .04, cx + a, cy + dy, cz + nz * (t / 2 - .02)];
+          fr.push(R(0, Wd, b, H / 2 - b / 2), R(0, Wd, b, -H / 2 + b / 2));
+          for (const sd2 of [-1, 1]) fr.push(nx ? [t + .04, H - 2 * b, b, cx + nx * (t / 2 - .02), cy, cz + sd2 * (w / 2 + e)] : [b, H - 2 * b, t + .04, cx + sd2 * (w / 2 + e), cy, cz + nz * (t / 2 - .02)]); }
+        fr.push(nx ? [.5, .3, w + 1.4, cx + nx * .2, cy - h / 2 - .75, cz] : [w + 1.4, .3, .5, cx, cy - h / 2 - .75, cz + nz * .2]); M(boxes(fr), st3); };
+      // Bänder als wiederholte Reliefkacheln: Mäander, Eierstab, Perlstab mit Faszien
+      const keyT = (rx) => reliefMat(128, 64, (c) => { c.fillStyle = gr(.25); c.fillRect(0, 0, 128, 64); c.strokeStyle = gr(.9); c.lineWidth = 7; c.lineCap = "square";
+        c.beginPath(); c.moveTo(4, 56); c.lineTo(4, 8); c.lineTo(52, 8); c.lineTo(52, 44); c.lineTo(20, 44); c.lineTo(20, 24); c.lineTo(36, 24); c.moveTo(4, 56); c.lineTo(128, 56); c.moveTo(68, 56); c.lineTo(68, 8); c.lineTo(116, 8); c.lineTo(116, 44); c.lineTo(84, 44); c.lineTo(84, 24); c.lineTo(100, 24); c.stroke();
+        c.fillStyle = gr(.8); c.fillRect(0, 0, 128, 3); c.fillRect(0, 61, 128, 3); }, { rep: [rx, 1], ao: 3, ns: 4 });
+      const eggT = (rx) => reliefMat(64, 48, (c) => { c.fillStyle = gr(.3); c.fillRect(0, 0, 64, 48); rBlob(c, 20, 26, 13, 17, 0, .95); rBlob(c, 52, 26, 13, 17, 0, .95);
+        rLimb(c, 36, 8, 36, 40, 4, .85); rLimb(c, 4, 8, 4, 40, 4, .85); c.fillStyle = gr(.7); c.fillRect(0, 0, 64, 5); }, { rep: [rx, 1], ao: 3, ns: 4 });
+      const fasT = (rx) => reliefMat(64, 64, (c) => { c.fillStyle = gr(.35); c.fillRect(0, 0, 64, 20); c.fillStyle = gr(.5); c.fillRect(0, 20, 64, 22); c.fillStyle = gr(.65); c.fillRect(0, 42, 64, 22);
+        for (const x of [8, 40]) rBlob(c, x, 38, 7, 3.5, 0, .75); rBlob(c, 24, 38, 3, 3, 0, .72); rBlob(c, 56, 38, 3, 3, 0, .72); }, { rep: [rx, 1], ao: 2, ns: 3 });
+      const coffer = (rx, ry) => { const t = canvasTex(128, 128, c => { c.fillStyle = "#CFC4AA"; c.fillRect(0, 0, 128, 128); c.fillStyle = "#B3A78C"; c.fillRect(14, 14, 100, 100); c.fillStyle = "#C3B79C"; c.fillRect(24, 24, 80, 80);
+        c.fillStyle = "#E6DECB"; for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; c.beginPath(); c.ellipse(64 + Math.cos(a) * 14, 64 + Math.sin(a) * 14, 12, 6, a, 0, 7); c.fill(); } c.beginPath(); c.arc(64, 64, 7, 0, 7); c.fill(); });
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); dispose.push(t); return new THREE.MeshLambertMaterial({ map: t, side: THREE.BackSide }); };
+
+      // ---------- Baukörper ----------
+      M(new THREE.BoxGeometry(56, Y0, 34).translate(0, Y0 / 2, 0), L("#B7AD99"));                                     // Terrasse
+      const side = new THREE.Shape(); side.moveTo(-D, 0); side.lineTo(-TA, 0); side.lineTo(-TA, TS - Y0); side.absarc(0, TS - Y0, TA, Math.PI, 0, true); side.lineTo(TA, 0); side.lineTo(D, 0); side.lineTo(D, SP - Y0); side.lineTo(-D, SP - Y0); side.lineTo(-D, 0);
+      for (const sx of [-1, 1]) M(wuv(new THREE.ExtrudeGeometry(side, { depth: PW, bevelEnabled: false, curveSegments: 12 }).rotateY(Math.PI / 2).translate(sx > 0 ? AR : -W, Y0, 0)), stJ);
+      const up = new THREE.Shape(); up.moveTo(-W, SP); up.lineTo(-AR, SP); up.absarc(0, SP, AR, Math.PI, 0, true); up.lineTo(W, SP); up.lineTo(W, AT); up.lineTo(-W, AT); up.lineTo(-W, SP);
+      M(wuv(new THREE.ExtrudeGeometry(up, { depth: 2 * D, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, -D)), stJ);
+      const foot = [];
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const zc = sz * (TA - .3 + D + .45) / 2, zd = D + .75 - TA;
+        foot.push([PW + .9, 1.7, zd, sx * PX, Y0 + .85, zc], [PW + .5, .45, zd - .2, sx * PX, Y0 + 4.75, zc]); }
+      M(boxes(foot), st2);
+      // Kämpfergesims mit Mäander (umläuft die Pfeiler), Abdeckplatte, Lisenen an den Pfeilerkanten
+      const kF = keyT(16), kS = keyT(23);
+      for (const sx of [-1, 1]) { M(new THREE.BoxGeometry(PW + .9, 1.1, 2 * D + .9).translate(sx * PX, SP - 1.25, 0), [kS, kS, st3, st3, kF, kF]); M(new THREE.BoxGeometry(PW + 1.3, .62, 2 * D + 1.3).translate(sx * PX, SP - .42, 0), st3); }
+      const lis = []; for (const sx of [-1, 1]) for (const sz of [-1, 1]) { for (const ex of [W - .5, AR + .5]) lis.push([.9, 14.6, .18, sx * ex, Y0 + 12.5, sz * (D + .09)]);
+        for (const ez of [D - .5, TA + .5]) lis.push([.18, 14.6, .9, sx * (W + .09), Y0 + 12.5, sz * ez]); }
+      M(boxes(lis), st);
+      // Gebälk: Architrav mit Faszien, Fries rundum (Schmalseiten mit Fenster), Eierstab, Konsolen, Kranzgesims
+      // Fries aus Foto (Nordseite, Jebulon, CC0): Schmalseiten wie im Original mit Fenster, Langseiten aus Abschnitten desselben Zugs
+      const win = (cd, w, h) => { for (let y = 0; y < h; y++) for (let x = Math.round(w * .481); x < w * .516; x++) { const i = (y * w + x) * 4, gx = (x % 8 < 2) || (y % 10 < 2); cd[i] = gx ? 70 : 38; cd[i + 1] = gx ? 66 : 36; cd[i + 2] = gx ? 60 : 34; } };
+      for (const sx of [-1, 1]) hmRelief("arc-fries-seite.png", 2 * D + .2, 1.85, .38, m => { m.position.set(sx * (W + .1), AT + 2.25 - .925, 0); m.rotation.y = sx * Math.PI / 2; }, { full: 1, sink: -.03, ns: 40, ao: 6, hp: 6, paint: win, step: lite ? 10 : 6 });
+      for (const sz of [-1, 1]) hmRelief("arc-fries-front.png", 2 * W + .2, 2.09, .38, m => { m.position.set(0, AT + 2.25 - 1.045, sz * (D + .1)); m.rotation.y = sz < 0 ? Math.PI : 0; }, { full: 1, sink: -.03, ns: 40, ao: 6, hp: 6, flip: sz < 0, step: lite ? 10 : 6 });
+      const faF = fasT(2 * W / .9), faS = fasT(2 * D / .9);
+      M(new THREE.BoxGeometry(2 * W + .3, .8, 2 * D + .3).translate(0, AT + .4, 0), [faS, faS, st2, st2, faF, faF]);
+      M(new THREE.BoxGeometry(2 * W + .2, 2.9, 2 * D + .2).translate(0, AT + 2.25, 0), st2);
+      const egF = eggT(2 * W / .55), egS = eggT(2 * D / .55);
+      M(new THREE.BoxGeometry(2 * W + 1, 1.3, 2 * D + 1).translate(0, AT + 4.35, 0), [egS, egS, st3, st3, egF, egF]);
+      M(new THREE.BoxGeometry(2 * W + 2.6, 1.5, 2 * D + 2.6).translate(0, AT + 5.75, 0), st2);
+      // Attika: Sockel, Feld mit Rahmen je Schild, Gesims; gestufter Dachaufbau
+      const attic = (wm, xs, bw) => { const k = 40, w = Math.round(wm * k), h = Math.round(4.2 * k); return reliefMat(w, h, c => { c.fillStyle = gr(.2); c.fillRect(0, 0, w, h); c.strokeStyle = gr(.55); c.lineWidth = 5;
+        xs.forEach(x => c.strokeRect((wm / 2 + x - bw / 2) * k, 18, bw * k, h - 36)); c.fillStyle = gr(.45); c.fillRect(0, 0, w, 6); c.fillRect(0, h - 6, w, 6); }, { ns: 4, ao: 4 }); };
+      const atF = attic(2 * W - .4, Array.from({ length: 11 }, (_, k) => -W + 2.4 + k * (2 * W - 4.8) / 10), 3.1), atS = attic(2 * D - .4, [-7.6, -4, 4, 7.6], 2.8);
+      M(wuv(new THREE.BoxGeometry(2 * W - .2, 1.6, 2 * D - .2).translate(0, AA + .8, 0)), stJ);
+      M(new THREE.BoxGeometry(2 * W - .4, 4.2, 2 * D - .4).translate(0, AA + 3.7, 0), [atS, atS, st, st, atF, atF]);
+      M(new THREE.BoxGeometry(2 * W + .3, 1.6, 2 * D + .3).translate(0, AA + 6.6, 0), [egS, egS, st2, st2, egF, egF]);
+      M(new THREE.BoxGeometry(2 * W + .6, .9, 2 * D + .6).translate(0, AA + 7.85, 0), st3);
+      M(new THREE.BoxGeometry(20.6, 1.3, 14).translate(0, AA + 8.95, 0), st2);
+      M(new THREE.BoxGeometry(18.4, 1.4, 11.6).translate(0, AA + 10.3, 0), st);
+      // Schlachtenreliefs (Osten = +z, zur Champs-Élysées): rechts Begräbnis Marceaus, links Abukir; Westen: Brücke von Arcole, Alexandria; Norden (+x) Austerlitz, Süden Jemappes
+      panel(PX, Y0 + 26.6, D, 8.7, 3.55, 0, 1, "trauer", 31, "arc-marceau.png"); panel(-PX, Y0 + 26.6, D, 8.7, 3.65, 0, 1, "napoleon", 37, "arc-aboukir.png");
+      panel(-PX, Y0 + 26.6, -D, 8.7, 3.7, 0, -1, "sabre", 41, "arc-arcole.png"); panel(PX, Y0 + 26.6, -D, 8.7, 3.65, 0, -1, "kampf", 43, "arc-alexandria.png");
+      panel(W, Y0 + 26.6, 0, 17.0, 3.75, 1, 0, "napoleon", 47, "arc-austerlitz.png"); panel(-W, Y0 + 26.6, 0, 17.0, 3.75, -1, 0, "reiter", 53, "arc-austerlitz.png", true);   // Süden (Jemappes): bis freies Foto da ist, Austerlitz gespiegelt
+
+      lvTag(g, 1, () => {
+        // Bogenläufe mit Schlussstein (Volute), Kassettengewölbe
+        for (const sz of [-1, 1]) { M(new THREE.TorusGeometry(AR + .55, .45, 5, 28, Math.PI).translate(0, SP, sz * (D + .05)), st2); M(new THREE.TorusGeometry(AR + 1.05, .16, 4, 28, Math.PI).translate(0, SP, sz * (D + .05)), st3);
+          M(new THREE.BoxGeometry(1.5, 2.4, .9).translate(0, SP + AR + .9, sz * (D + .35)), st3); M(new THREE.CylinderGeometry(.42, .42, 1.6, 10).rotateZ(Math.PI / 2).translate(0, SP + AR + .05, sz * (D + .6)), st3); }
+        for (const sx of [-1, 1]) { M(new THREE.TorusGeometry(TA + .45, .35, 5, 18, Math.PI).rotateY(Math.PI / 2).translate(sx * (W + .05), TS, 0), st2);
+          M(new THREE.BoxGeometry(.6, 1.6, 1.1).translate(sx * (W + .25), TS + TA + .7, 0), st3); }
+        M(new THREE.CylinderGeometry(AR - .08, AR - .08, 2 * D - .1, 28, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, SP, 0), coffer(6, 4));
+        for (const sx of [-1, 1]) M(new THREE.CylinderGeometry(TA - .08, TA - .08, PW - .1, 16, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateY(Math.PI / 2).translate(sx * PX, TS, 0), coffer(3, 3));
+        // 30 Schilde mit den Schlachtnamen (Osten: Ulm … Dresde, wie auf dem Foto), dazwischen Schwerttafeln; Fenster in der Mitte der Schmalseiten
+        const NAMES = { E: ["ULM", "AUSTERLITZ", "IENA", "FRIEDLAND", "SOMO-SIERRA", "ESLING", "WAGRAM", "MOSKOWA", "LUTZEN", "BAUTZEN", "DRESDE"],
+          Wst: ["LODI", "CASTIGLIONE", "RIVOLI", "ARCOLE", "PYRAMIDES", "ABOUKIR", "ALKMAER", "ZURICH", "HELIOPOLIS", "MARENGO", "HOHENLINDEN"], N: ["VALMY", "JEMMAPES", "FLEURUS", "MONTENOTTE"], S: ["HANAU", "MONTMIRAIL", "MONTEREAU", "LIGNY"] };
+        const shieldM = name => reliefMat(160, 160, c => { rBlob(c, 80, 80, 79, 79, 0, .7); c.strokeStyle = gr(.95); c.lineWidth = 9; c.beginPath(); c.arc(80, 80, 72, 0, 7); c.stroke();
+          let fs = 30; c.font = `700 ${fs}px Georgia, serif`; while (c.measureText(name).width > 118 && fs > 12) { fs--; c.font = `700 ${fs}px Georgia, serif`; }
+          c.globalCompositeOperation = "source-over"; c.fillStyle = gr(.38); c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(name, 80, 82); }, { ns: 3, ao: 3, base: [232, 224, 206] });
+        const rim = new THREE.CylinderGeometry(.95, .95, .24, 20, 1, true).rotateX(Math.PI / 2), face = new THREE.CircleGeometry(.95, 20), sw = [], swX = [];
+        const shield = (x, y, z, ry, name) => { M(rim.clone().rotateY(ry).translate(x, y, z), st3); M(face.clone().translate(0, 0, .12).rotateY(ry).translate(x, y, z), shieldM(name)); };
+        for (const sz of [-1, 1]) { const z = sz * (D - .2 + .12), list = sz > 0 ? NAMES.E : NAMES.Wst;
+          for (let k = 0; k < 11; k++) { const x = -W + 2.4 + k * (2 * W - 4.8) / 10; shield(x, AA + 3.6, z, sz > 0 ? 0 : Math.PI, list[sz > 0 ? k : 10 - k]);
+            if (k < 10) sw.push([.6, 3.2, .22, x + (2 * W - 4.8) / 20, AA + 3.7, sz * (D - .2 + .11)]); } }
+        for (const sx of [-1, 1]) { const x = sx * (W - .2 + .12), list = sx > 0 ? NAMES.N : NAMES.S, zs = [-7.6, -4, 4, 7.6];
+          zs.forEach((z, k) => shield(x, AA + 3.6, z, sx * Math.PI / 2, list[sx > 0 ? 3 - k : k]));
+          for (const z of [-5.8, 5.8, -9.4, 9.4]) swX.push([.22, 3.2, .6, sx * (W - .2 + .11), AA + 3.7, z]);
+          M(new THREE.BoxGeometry(.2, 1.8, 1.4).translate(sx * (W - .2 + .1), AA + 3.7, 0), dark); }
+        const swordM = reliefMat(48, 256, c => { c.fillStyle = gr(.3); c.fillRect(0, 0, 48, 256); rLimb(c, 24, 40, 24, 236, 7, .95); rLimb(c, 10, 70, 38, 70, 7, .95); rBlob(c, 24, 50, 7, 14, 0, 1);
+          for (let i = 0; i < 8; i++) { rBlob(c, 13, 120 + i * 14, 6, 9, -.5, .75); rBlob(c, 35, 120 + i * 14, 6, 9, .5, .75); } rBlob(c, 24, 22, 13, 13, 0, .85); }, { ns: 4, ao: 3 });
+        M(boxes(sw, true), [st3, st3, st3, st3, swordM, swordM]); M(boxes(swX, true), [swordM, swordM, st3, st3, st3, st3]);
+        // Konsolen unter dem Kranzgesims
+        const den = []; for (let x = -W; x <= W + .01; x += 1.2) for (const sz of [-1, 1]) den.push([.45, .45, .8, x, AT + 4.72, sz * (D + .85)]);
+        for (let z = -D + .5; z <= D - .4; z += 1.2) for (const sx of [-1, 1]) den.push([.8, .45, .45, sx * (W + .85), AT + 4.72, z]);
+        M(boxes(den), st3);
+
+        const yb = Y0 + 7;
+        for (const [file, x0, sz, wm, hm] of [["arc-aufbruch.png", PX, 1, 11.0, 12.4], ["arc-triumph.png", -PX, 1, 9.2, 11.35], ["arc-widerstand.png", -PX, -1, 9.9, 12.4], ["arc-frieden.png", PX, -1, 10.0, 12.6]]) {
+          M(new THREE.BoxGeometry(8.6, 2.1, 3.6).translate(x0, Y0 + 5.95, sz * (D + 1.75 - .05)), st2);
+          hmRelief(file, wm, hm, 3.1, m => { m.position.set(x0, yb, sz * D); if (sz < 0) m.rotation.y = Math.PI; }); }
+        // Ruhmesgöttinnen: schräges Foto (mg_6877) per Homographie auf die Zwickelfläche entzerrt, links gespiegelt
+        for (const sz of [-1, 1]) for (const sx of [-1, 1]) hmRelief("arc-ruhm.png", 8.85, 8.95, 1.1, m => { m.position.set(sz * sx * 4.975, 23.2, sz * D); m.rotation.y = sz < 0 ? Math.PI : 0; }, { sink: .06, ns: 40, ao: 6, flip: sx < 0, step: lite ? 6 : 4 });
+        // Liegende Gestalten über den Querbögen (Foto der Schmalseite „Artillerie“, gleiche Tiefenrechnung)
+        for (const sx of [-1, 1]) hmRelief("arc-zwickel-seite.png", 9.84, 4.5, .9, m => { m.position.set(sx * W, TS + .89, 0); m.rotation.y = sx * Math.PI / 2; }, { sink: .05, ns: 40, ao: 6, step: lite ? 6 : 4 });
+        // Grab des Unbekannten Soldaten mit Flamme
+        M(new THREE.BoxGeometry(1.6, .12, 2.6).translate(0, Y0 + .06, 0), dark);
+        const fl = new THREE.MeshLambertMaterial({ color: "#FF9A3C", emissive: C("#FF7A20"), emissiveIntensity: .6 }); glowing.push([fl, 1]);
+        M(new THREE.ConeGeometry(.25, .9, 6).translate(0, Y0 + .57, -1.5), fl);
+      });
+      lvTag(g, 2, () => {
+        // Krone: Palmetten im Wechsel mit Masken, Löwenköpfe am Kranzgesims, Gitter auf dem Dach, Poller rund um die Terrasse
+        const top2 = AA + 8.3, ps = new THREE.Shape(); ps.moveTo(-.3, 0); for (let i = 0; i <= 12; i++) { const a = Math.PI * (1 - i / 12), r = i % 2 ? .38 : .62; ps.lineTo(Math.cos(a) * r * .8, .35 + Math.sin(a) * r); } ps.lineTo(.3, 0); ps.lineTo(-.3, 0);
+        const palG = new THREE.ExtrudeGeometry(ps, { depth: .14, bevelEnabled: false, curveSegments: 2 }).translate(0, 0, -.07), maskG = merge([new THREE.SphereGeometry(.34, 10, 7).scale(1, 1.15, .6), new THREE.SphereGeometry(.1, 6, 4).translate(0, -.05, .2)]);
+        const pal = [], mask = [], put = (arr, x, z, ry) => arr.push([x, z, ry]);
+        let k = 0; for (let x = -W + .6; x <= W - .5; x += 1.3, k++) for (const sz of [-1, 1]) put(k % 2 ? mask : pal, x, sz * (D + .05), sz > 0 ? 0 : Math.PI);
+        k = 0; for (let z = -D + 1.4; z <= D - 1.3; z += 1.3, k++) for (const sx of [-1, 1]) put(k % 2 ? mask : pal, sx * (W + .05), z, sx * Math.PI / 2);
+        const inst = (geo, list, y, m) => { const I = new THREE.InstancedMesh(geo, m, list.length), o = new THREE.Object3D(); list.forEach(([x, z, ry], i) => { o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.updateMatrix(); I.setMatrixAt(i, o.matrix); }); I.castShadow = true; g.add(I); };
+        inst(palG, pal, top2, st3); inst(maskG, mask, top2 + .45, st3);
+        const lion = []; for (let x = -W; x <= W + .01; x += 2.4) for (const sz of [-1, 1]) lion.push([x, sz * (D + 1.32), sz > 0 ? 0 : Math.PI]);
+        for (let z = -D + 1.2; z <= D - 1.1; z += 2.4) for (const sx of [-1, 1]) lion.push([sx * (W + 1.32), z, sx * Math.PI / 2]);
+        inst(merge([new THREE.SphereGeometry(.3, 8, 6).scale(1, .95, .7), new THREE.SphereGeometry(.15, 6, 4).scale(1, .8, 1).translate(0, -.08, .2)]), lion, AT + 6.25, st3);
+        const bars = []; for (let x = -W + .6; x <= W - .6; x += .45) for (const sz of [-1, 1]) bars.push([.05, 1.5, .05, x, top2 + .75, sz * (D - .5)]);
+        for (let z = -D + .6; z <= D - .6; z += .45) for (const sx of [-1, 1]) bars.push([.05, 1.5, .05, sx * (W - .5), top2 + .75, z]);
+        M(boxes(bars), L("#8C9096"));
+        const bol = []; for (let x = -26; x <= 26; x += 2.6) for (const sz of [-1, 1]) bol.push([.35, 1, .35, x, Y0 + .5, sz * 16]);
+        for (let z = -13.4; z <= 13.4; z += 2.6) for (const sx of [-1, 1]) bol.push([.35, 1, .35, sx * 27, Y0 + .5, z]);
+        M(boxes(bol), L("#E9E3D6"));
+      });
+      g.userData = { top: 50 }; return g;
+    },
     carousel() {
       // Karussell am Fuß des Hügels: Plattform, verzierter Fries, gestreiftes Dach mit Krone, Pferde auf goldenen Stangen in zwei Ringen
       const g = new THREE.Group(), tex = canvasTex(256, 32, c2 => { for (let k = 0; k < 16; k++) { c2.fillStyle = k % 2 ? "#C8102E" : "#FFF6E8"; c2.fillRect(k * 16, 0, 16, 32); } }); dispose.push(tex);
@@ -1605,7 +1879,7 @@ async function openCity(cityUrl, root, api) {
       <button class="s-btn" id="s-dist" aria-label="Viertel">🗺️ <b id="s-dn"></b></button>
       <button class="s-btn" id="s-home" aria-label="Zur Übersicht">⌂</button>
     </div>
-    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · Höhen © IGN" : ""}${city.modelle ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
+    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · Höhen © IGN" : ""}${city.modelle || city.quellen ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
     <div class="s-bottom" id="s-bottom">
       <button class="s-btn s-hint" id="s-hint" hidden></button>
       <div class="s-goal" id="s-goal"></div>
@@ -1721,7 +1995,7 @@ async function openCity(cityUrl, root, api) {
   }
   function sheet(html) { $("#s-sheet").innerHTML = `<button class="s-btn s-x" aria-label="Schließen">✕</button>` + html; $("#s-sheet").classList.add("on"); $("#s-bottom").style.visibility = "hidden"; $("#s-sheet .s-x").onclick = hideSheet; }
   function hideSheet() { $("#s-sheet").classList.remove("on"); $("#s-bottom").style.visibility = ""; }
-  if ($("#s-src")) $("#s-src").onclick = e => { e.preventDefault(); sheet(`<div class="s-en" style="font-size:22px">Quellen</div><div class="s-how">Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0.<br>${Object.entries(city.modelle).map(([n, md]) => `${esc(n)}: ${esc(md.quelle)}`).join("<br>")}<br>3D-Grafik: three.js (MIT).</div>`); };
+  if ($("#s-src")) $("#s-src").onclick = e => { e.preventDefault(); sheet(`<div class="s-en" style="font-size:22px">Quellen</div><div class="s-how">Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0.<br>${Object.entries(city.modelle || {}).map(([n, md]) => `${esc(n)}: ${esc(md.quelle)}<br>`).join("")}${(city.quellen || []).map(q => esc(q) + "<br>").join("")}3D-Grafik: three.js (MIT).</div>`); };
   $("#s-home").onclick = () => { hideSheet(); flyTo(overviewTarget().x, 15, overviewTarget().z, overviewDist(), .95, undefined, 1.4); };
   $("#s-dist").onclick = () => {
     if (tour) return;
