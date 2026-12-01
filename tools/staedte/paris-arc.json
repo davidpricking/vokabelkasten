@@ -1,0 +1,23 @@
+{
+  "name": "Arc de Triomphe",
+  "stadt": "Paris",
+  "out": "welt/paris/arc.json",
+  "origin": [48.87378, 2.29504],
+  "radius": 700,
+  "mainRoads": ["Avenue des Champs-Élysées", "Avenue de la Grande Armée", "Avenue Foch", "Avenue Kléber", "Avenue Marceau", "Avenue d'Iéna", "Avenue Victor-Hugo", "Avenue de Wagram", "Avenue Hoche", "Avenue de Friedland", "Avenue Mac-Mahon", "Avenue Carnot", "Place Charles de Gaulle"],
+  "busRoads": ["Avenue des Champs-Élysées", "Avenue de Wagram", "Avenue Kléber"],
+  "districts": [
+    ["Étoile", 48.87378, 2.29504, 90],
+    ["Champs-Élysées", 48.8718, 2.3005, 0],
+    ["Avenue Foch", 48.8722, 2.2875, 0],
+    ["Ternes", 48.8785, 2.2950, 0],
+    ["Wagram", 48.8775, 2.3020, 0],
+    ["Kléber", 48.8685, 2.2925, 0]
+  ],
+  "landmarks": [
+    { "name": "L'Arc de Triomphe", "type": "arc", "lat": 48.87378, "lon": 2.29504, "d": 0, "at": 0, "clear": 40, "rot": 1.061 },
+    { "name": "Les Champs-Élysées", "type": "label", "lat": 48.8712, "lon": 2.3020, "d": 1, "at": 4, "clear": 0 },
+    { "name": "L'Avenue Foch", "type": "label", "lat": 48.8722, "lon": 2.2860, "d": 2, "at": 4, "clear": 0 }
+  ],
+  "river": false
+}
