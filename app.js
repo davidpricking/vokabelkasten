@@ -1223,7 +1223,10 @@ function tilesUi(area, sol, level, done) {
       w.push(pi === undefined ? `<span class="lslot${k === filled.length ? " cur" : ""}"></span>`
         : `<button class="lslot full${k === fresh ? " just" : ""}" data-back="${k}" aria-label="${esc(pool[pi].ch)} entfernen">${esc(pool[pi].ch)}</button>`);
     });
-    area.replaceChildren(h(`<div class="letters" aria-label="Dein Wort">${words.filter(w => w.length).map(w => `<span class="lword">${w.join("")}</span>`).join("")}</div>
+    // Lange Wörter (l'après-midi): Kästchen schrumpfen, damit das Wort in die Karte passt (sonst ragt es auf schmalen Handys links und rechts hinaus)
+    const most = Math.max(1, ...words.map(w => w.length)), room = (area.clientWidth || 300) - 4;
+    const sw = Math.max(18, Math.min(34, Math.floor((room - (most - 1) * 4) / most)));
+    area.replaceChildren(h(`<div class="letters" aria-label="Dein Wort" style="--sw:${sw}px">${words.filter(w => w.length).map(w => `<span class="lword">${w.join("")}</span>`).join("")}</div>
       <div class="lpool">${pool.map((p, i) => `<button class="ltile" data-take="${i}" ${p.used ? "disabled" : ""}>${esc(p.ch)}</button>`).join("")}</div>
       <div class="row lrow"><button class="link" id="lback" ${filled.length ? "" : "disabled"}>⌫ Zurück</button><button class="link" id="lgive">Weiß ich nicht</button></div>`));
     $$("[data-take]", area).forEach(b => b.onclick = () => {
