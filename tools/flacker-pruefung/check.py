@@ -40,6 +40,7 @@ for name, tris in D.items():
                 for j in tree.query(P):
                     if j <= i: continue
                     Q, t2, d2 = polys[j]
+                    if abs(d - d2) >= TOL: continue            # Kette über Zwischenflächen (Reliefnetze) ist kein echtes Zusammenfallen
                     I = P.intersection(Q); ar = I.area
                     if ar > 0.02:
                         rp = I.representative_point(); q = [0, 0, 0]; q[keep[0]] = rp.x; q[keep[1]] = rp.y

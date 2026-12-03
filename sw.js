@@ -1,9 +1,9 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v76";
+const VERSION = "v77";
 // Paris-Welt: große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // Nur erhöhen, wenn sich etwas unter welt/stadt.js, welt/paris* oder den three-Zusätzen ändert.
-const WELT = "welt-paris-w3";
+const WELT = "welt-paris-w4";
 const LAZY = /\/(welt\/(stadt\.js|paris\.js|paris\/)|vendor\/(GLTFLoader|meshopt_decoder|BufferGeometryUtils))/;
 const FILES = [
   "./", "index.html", "style.css", "grammar.js", "grammatik-fr.js", "verbs.js", "verbes-fr.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
