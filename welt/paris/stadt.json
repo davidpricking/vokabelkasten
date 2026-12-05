@@ -6,13 +6,13 @@
   "boden": "#D9CCB4",
   "teile": ["montmartre.json", "cite.json", "eiffel.json", "arc.json"],
   "kacheln": "kacheln/",
-  "horizont": { "name": "Eiffelturm", "lat": 48.85837, "lon": 2.29448 },
+  "horizont": { "name": "Eiffelturm", "lat": 48.85837, "lon": 2.29448, "fr": "la tour Eiffel", "de": "Der Eiffelturm: 330 m hoch, gebaut 1889 für die Weltausstellung." },
   "fern": [
-    { "name": "Dôme des Invalides", "lat": 48.85502, "lon": 2.31254, "farbe": "#D9B03C", "r": 14, "dt": 58, "sy": 1.45, "top": 107, "licht": 0.6 },
-    { "name": "Panthéon", "lat": 48.84621, "lon": 2.34607, "farbe": "#7E8890", "r": 13, "dt": 60, "sy": 1.25, "top": 83 },
-    { "name": "Sacré-Cœur", "lat": 48.88682, "lon": 2.34301, "farbe": "#F2EEE4", "r": 9, "dt": 62, "sy": 1.6, "top": 83, "licht": 0.5 },
-    { "name": "Opéra Garnier", "lat": 48.87197, "lon": 2.33173, "farbe": "#5E9C83", "r": 11, "dt": 34, "sy": 0.55, "top": 44, "haus": 30 },
-    { "name": "Pyramide du Louvre", "lat": 48.86103, "lon": 2.3358, "art": "pyramide", "b": 35.4, "h": 21.6, "dreh": 20.6, "licht": 0.8 }
+    { "name": "Dôme des Invalides", "fr": "le dôme des Invalides", "de": "Der Invalidendom mit seiner goldenen Kuppel. Darunter liegt das Grab Napoleons.", "lat": 48.85502, "lon": 2.31254, "farbe": "#D9B03C", "r": 14, "dt": 58, "sy": 1.45, "top": 107, "licht": 0.6 },
+    { "name": "Panthéon", "fr": "le Panthéon", "de": "Ruhmeshalle für große Französinnen und Franzosen, zum Beispiel Marie Curie und Victor Hugo.", "lat": 48.84621, "lon": 2.34607, "farbe": "#7E8890", "r": 13, "dt": 60, "sy": 1.25, "top": 83 },
+    { "name": "Sacré-Cœur", "fr": "la basilique du Sacré-Cœur", "de": "Die weiße Basilika oben auf dem Hügel von Montmartre.", "lat": 48.88682, "lon": 2.34301, "farbe": "#F2EEE4", "r": 9, "dt": 62, "sy": 1.6, "top": 83, "licht": 0.5 },
+    { "name": "Opéra Garnier", "fr": "l'opéra Garnier", "de": "Das prächtige Opernhaus von Paris, eröffnet 1875.", "lat": 48.87197, "lon": 2.33173, "farbe": "#5E9C83", "r": 11, "dt": 34, "sy": 0.55, "top": 44, "haus": 30 },
+    { "name": "Pyramide du Louvre", "fr": "la pyramide du Louvre", "de": "Die Glaspyramide ist der Eingang zum Louvre, einem der größten Kunstmuseen der Welt.", "lat": 48.86103, "lon": 2.3358, "art": "pyramide", "b": 35.4, "h": 21.6, "dreh": 20.6, "licht": 0.8 }
   ],
   "fassade": {
     "waende": ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"],

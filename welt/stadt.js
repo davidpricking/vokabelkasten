@@ -160,6 +160,7 @@ const CSS = `
 .stw .s-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .stw .s-lbl{position:absolute;left:0;top:0;font-weight:800;font-size:13px;line-height:1;background:var(--s-ink,#1C3F94);color:#fff;border:1.5px solid #fff;border-radius:7px;padding:5px 8px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);will-change:transform}
 .stw .s-lbl.lock{background:rgba(255,255,255,.88);color:#5A6070}
+.stw .s-lbl.fern{background:rgba(255,255,255,.9);color:var(--s-ink,#1C3F94);font-size:12px;font-weight:700}
 .stw .s-lbl.word{background:#fff;color:var(--s-ink,#1C3F94);border-color:var(--s-ink,#1C3F94);font-size:16px}
 .stw .s-lbl.bubble{background:#fff;color:#2A2A2A;border:2px solid #F2B233;border-radius:14px;font-size:15px;padding:6px 10px}
 .stw .s-lbl.bubble::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-6px;border:6px solid transparent;border-top-color:#F2B233;border-bottom:0}
@@ -758,11 +759,11 @@ async function openCity(cityUrl, root, api) {
     g.position.set(dx / l * D, 0, dz / l * D); g.scale.setScalar(1.3); scene.add(g);
     const sp = []; for (let k = 0; k < 220; k++) { const y = hash(k) * 195, w = y < 60 ? lerp(34, 9, y / 60) : y < 140 ? lerp(9, 4, (y - 60) / 80) : lerp(4, .6, (y - 140) / 55); sp.push(g.position.x + (hash(k * 3) * 2 - 1) * w * .9, y * 1.3, g.position.z + (hash(k * 5) * 2 - 1) * w * .9); }
     const spark = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: "#FFFFFF", size: 3, sizeAttenuation: false, transparent: true, opacity: 0, fog: false }));
-    scene.add(spark); eiffel = { iron, spark };
+    scene.add(spark); eiffel = { iron, spark, x: g.position.x, z: g.position.z, top: 195 * 1.3 + 6 };
   }
   // Ganz Paris: berühmte Bauten ringsum als erkennbare Umrisse (city.fern: Kuppeln, Louvre-Pyramide); im eigenen Viertel steht das echte Wahrzeichen.
   // Weiter als der Nebel reicht bleiben sie sichtbar, dafür blasser (Farbe Richtung Dunst).
-  const fernMats = [];
+  const fernMats = [], fernPos = [];
   if (city.kacheln && !lite) (city.fern || []).forEach(f => { const dx = (f.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(f.lat - LAT) * 110540, l = Math.hypot(dx, dz);
     if ((data.landmarks || []).some(m => m.x != null && Math.hypot(m.x - dx, m.z - dz) < 90) || l < data.radius + 60) return;   // im Viertel selbst: echtes Wahrzeichen bzw. Häuser wachsen erst mit den Wörtern
     const far = l > 2600, haze = clamp((l - 2600) / 3000, 0, .55), M = (col, em) => { const m = new THREE.MeshLambertMaterial({ color: C(col).lerp(C("#CFE7F7"), haze), emissive: C(em || "#FFC27A"), emissiveIntensity: 0, fog: !far }); fernMats.push([m, f.licht ?? .35]); return m; };
@@ -772,7 +773,7 @@ async function openCity(cityUrl, root, api) {
       g.add(new THREE.Mesh(new THREE.CylinderGeometry(f.r + 2, f.r + 3, f.dt, 20).translate(0, f.dt / 2, 0), st));
       const cap = new THREE.Mesh(new THREE.SphereGeometry(f.r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), dm); cap.scale.y = f.sy; cap.position.y = f.dt; g.add(cap);
       const lt = f.dt + f.r * f.sy; if (f.top > lt) g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, f.top - lt + .5, 8).translate(0, (lt + f.top) / 2 - .5, 0), f.farbe === "#D9B03C" ? dm : st)); }
-    g.position.set(dx, y0, dz); g.traverse(m => { m.updateMatrix(); m.matrixAutoUpdate = false; }); scene.add(g); });
+    g.position.set(dx, y0, dz); g.traverse(m => { m.updateMatrix(); m.matrixAutoUpdate = false; }); scene.add(g); fernPos.push({ f, x: dx, y: y0 + (f.top || f.h + 2) + 6, z: dz }); });
 
   // ---------- Wahrzeichen (selbst gebaut, Ort aus den Daten) ----------
   const L = c => new THREE.MeshLambertMaterial({ color: c });
@@ -1876,7 +1877,9 @@ async function openCity(cityUrl, root, api) {
   });
   // ---------- Baustelle: Wahrzeichen mit „bau“ (Wörter bis fertig) entstehen Schicht für Schicht – mit Gerüst, Turmdrehkränen und Arbeitern ----------
   renderer.localClippingEnabled = true;
-  const sites = [], bauP = mk => mk.bau ? clamp((builtIn(mk.d) - mk.at) / mk.bau, 0, 1) : 1, markDone = m => markOn(m) && bauP(m) >= 1;
+  // Grammatik baut mit: jede Grammatik-Fehlerquelle, die sitzt (Stufe 3+), zählt auf Baustellen wie ein Wort (höchstens 40 % einer Baustelle)
+  const GRAM = Math.max(0, api.gram?.() || 0), gramB = mk => mk.bau && builtIn(mk.d) >= mk.at ? Math.min(GRAM, Math.floor(mk.bau * .4)) : 0;
+  const sites = [], bauP = mk => mk.bau ? clamp((builtIn(mk.d) + gramB(mk) - mk.at) / mk.bau, 0, 1) : 1, markDone = m => markOn(m) && bauP(m) >= 1;
   const _NM = new THREE.Matrix4(), boxM = (bag, m4, c, q) => { _n3.setFromMatrix4(_NM.makeRotationFromQuaternion(q)); const P = BOX36.p, Nn = BOX36.n, e = m4.elements, ne = _n3.elements;
     for (let i = 0; i < 36; i++) { const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2], nx = Nn[i * 3], ny = Nn[i * 3 + 1], nz = Nn[i * 3 + 2];
       vert(bag, e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14], ne[0] * nx + ne[3] * ny + ne[6] * nz, ne[1] * nx + ne[4] * ny + ne[7] * nz, ne[2] * nx + ne[5] * ny + ne[8] * nz, c, 0); } };
@@ -2271,6 +2274,20 @@ async function openCity(cityUrl, root, api) {
     new THREE.PointsMaterial({ color: "#fff", size: 2.5, sizeAttenuation: false, transparent: true, opacity: 0, fog: false }));
   scene.add(stars);
 
+  // ---------- Belohnung für Tage am Stück: ab 3 Tagen ein Heißluftballon, ab 7 drei, ab 14 abends Feuerwerk ----------
+  const STREAK = Math.max(0, api.streak?.() || 0), BONUS = STREAK >= 14 ? 3 : STREAK >= 7 ? 2 : STREAK >= 3 ? 1 : 0, balloons = [];
+  for (let k = 0; k < (BONUS >= 2 ? 3 : BONUS); k++) { const g = new THREE.Group(), cols = [["#D7263D", "#F6EEDF"], ["#1C3F94", "#F2C230"], ["#2E7D4F", "#F6EEDF"]][k],
+      env = new THREE.SphereGeometry(12, 16, 12), pc = env.attributes.position, cc = [];
+    for (let i = 0; i < pc.count; i++) { const x = pc.getX(i), y = pc.getY(i), z = pc.getZ(i); if (y < 0) pc.setY(i, y * (1.25 - .35 * Math.hypot(x, z) / 12)); const c = C(cols[Math.floor((Math.atan2(z, x) + Math.PI) / (Math.PI / 4)) % 2]); cc.push(c.r, c.g, c.b); }
+    env.setAttribute("color", new THREE.Float32BufferAttribute(cc, 3)); env.computeVertexNormals();
+    const eM = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: C("#FF9A3C"), emissiveIntensity: 0 }), e = new THREE.Mesh(env, eM); e.position.y = 17; g.add(e);
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.6, 2.4).translate(0, .8, 0), new THREE.MeshLambertMaterial({ color: "#8A6A4F" })));
+    const rp = []; for (const [x, z] of [[-1.1, -1.1], [1.1, -1.1], [1.1, 1.1], [-1.1, 1.1]]) rp.push(x, 1.6, z, x * 2.6, 5.2, z * 2.6); g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(rp, 3)), new THREE.LineBasicMaterial({ color: "#4A3B2E" })));
+    g.userData = { a: hash(k + 3) * 6.28, r: 160 + k * 90, y: 150 + k * 35, sp: .012 + k * .004, eM }; scene.add(g); balloons.push(g); }
+  let fwT = 2;
+  function stepBonus(dt) { balloons.forEach((g, k) => { const u = g.userData; u.a += dt * u.sp; g.position.set(home.x + Math.cos(u.a) * u.r, u.y + Math.sin(T * .4 + k) * 4, home.z + Math.sin(u.a) * u.r); u.eM.emissiveIntensity = NIGHT * (.35 + .25 * Math.max(0, Math.sin(T * 3 + k * 2))); });
+    if (BONUS >= 3 && NIGHT > .5 && !inRoom && (fwT -= dt) < 0) { fwT = 2.5 + Math.random() * 3; const a = Math.random() * 6.28, r = Math.random() * 260; burst(home.x + Math.cos(a) * r, 120 + Math.random() * 60, home.z + Math.sin(a) * r, 90, "fire"); } }
+
   // Teilchen: Staub beim Bauen, Konfetti, Feuerwerk
   const PN = 1400, pPos = new Float32Array(PN * 3).fill(-999), pCol = new Float32Array(PN * 3), pVel = new Float32Array(PN * 3), pLife = new Float32Array(PN), ptG = new THREE.BufferGeometry();
   ptG.setAttribute("position", new THREE.BufferAttribute(pPos, 3)); ptG.setAttribute("color", new THREE.BufferAttribute(pCol, 3));
@@ -2321,7 +2338,7 @@ async function openCity(cityUrl, root, api) {
     const next = MARKS.filter(m => m.d <= shownD && !markOn(m)).map(m => ({ m, left: m.at + 1 - builtIn(m.d) })).sort((a, b) => a.left - b.left)[0];
     if (next) { const pct = (1 - next.left / Math.max(next.m.at + 1, next.left)) * 100;
       $("#s-goal").innerHTML = `<div class="r"><span>Nächstes Wahrzeichen</span><span>noch <b>${next.left}</b> ${next.left === 1 ? "Wort" : "Wörter"}</span></div><b class="n">★ ${esc(next.m.name)}</b><div class="s-bar"><i style="width:${pct}%"></i></div>`; }
-    const bauNext = !next && MARKS.filter(m => m.d <= shownD && m.bau && markOn(m) && bauP(m) < 1).map(m => ({ m, left: Math.max(1, Math.ceil(m.at + m.bau - builtIn(m.d))), p: bauP(m) })).sort((a, b) => a.left - b.left)[0];
+    const bauNext = !next && MARKS.filter(m => m.d <= shownD && m.bau && markOn(m) && bauP(m) < 1).map(m => ({ m, left: Math.max(1, Math.ceil(m.at + m.bau - builtIn(m.d) - gramB(m))), p: bauP(m) })).sort((a, b) => a.left - b.left)[0];
     if (bauNext) $("#s-goal").innerHTML = `<div class="r"><span>🏗️ Baustelle</span><span>noch <b>${bauNext.left}</b> ${bauNext.left === 1 ? "Wort" : "Wörter"}</span></div><b class="n">${esc(bauNext.m.name)}</b><div class="s-bar"><i style="width:${Math.round(bauNext.p * 100)}%"></i></div>`;
     else if (!next) $("#s-goal").innerHTML = shownD < DIST.length - 1 ? `<div class="r"><span>Alle Wahrzeichen hier stehen</span></div><b class="n">Schaff eine Unit, dann lichtet sich der Nebel über ${esc(DIST[shownD + 1][0])}</b>`
       : `<b class="n">Ganz ${esc(data.name)} ist offen!</b><div class="r"><span>${esc(T_.weiter || "Jedes neue Wort baut weiter.")}</span></div>`;
@@ -2332,6 +2349,15 @@ async function openCity(cityUrl, root, api) {
   const labels = [];
   function label(text, x, y, z, cls, life, onClick) { const d = document.createElement("div"); d.className = "s-lbl " + (cls || ""); d.textContent = text; if (onClick) { d.classList.add("tap"); d.onclick = e => { e.stopPropagation(); onClick(); }; } $("#s-labels").append(d); const Lb = { d, x, y, z, life, t: 0 }; labels.push(Lb); return Lb; }
   MARKS.forEach((m, i) => { const Lb = label(m.name, m.x, 0, m.z, "", 0, () => markSheet(m)); Lb.mark = m; Lb.top = marks[i].userData.top || 20; });
+  // Schilder an den berühmten Bauten ringsum: antippen zeigt das französische Wort mit Aussprache
+  // Hinfliegen: die Kamera darf dann über ganz Paris (bis an den Rand des Bodens); der Haus-Knopf bringt sie zurück ins Viertel
+  const FLYMAX = data.radius + 3100;
+  const fernSheet = (f, p) => { const fly = city.kacheln && !lite && p && Math.hypot(p.x, p.z) < FLYMAX;
+    sheet(`<div class="s-en" style="font-size:24px">${esc(f.fr || f.name)}</div><div class="s-de">${esc(f.de || "")}</div><div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-fsay">🔊 Anhören</button>` : ""}${fly ? `<button class="s-btn s-act" id="s-ffly">✈️ Hinfliegen</button>` : ""}</div>`);
+    api.sound?.("tap"); if ($("#s-fsay")) $("#s-fsay").onclick = () => api.say(f.fr || f.name); api.say?.(f.fr || f.name);
+    if ($("#s-ffly")) $("#s-ffly").onclick = () => { hideSheet(); cam.frei = true; flyTo(p.x, p.y * .45, p.z, clamp(p.y * 3, 180, 420), 1.1, undefined, 3.2); }; };
+  fernPos.forEach(p => label(p.f.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(p.f, p)));
+  if (eiffel && city.horizont) { const p = { x: eiffel.x, y: eiffel.top, z: eiffel.z }; label(city.horizont.fr || city.horizont.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(city.horizont, p)); }
 
   // ---------- Kamera: ein Finger dreht, zwei Finger zoomen und verschieben, Rad zoomt ----------
   const cam = { tx: 0, ty: 20, tz: 30, dist: 520, az: .35, pol: .95 };
@@ -2399,7 +2425,7 @@ async function openCity(cityUrl, root, api) {
   function markSheet(mk, quiet) {
     if (!quiet && mk.d <= shownD) { api.sound?.("tap"); flyTo(mk.x, hAt(mk.x, mk.z) + 12, mk.z, (VIEWD[mk.type] || 90), 1.05, undefined, 1.6); }
     const bs = sites.find(q => q.mk === mk && !q.finished && q.g.visible && q.o.visible && markOn(mk)), on = !bs && markOn(mk) && W.mk.includes(mk.name), left = mk.at + 1 - builtIn(mk.d), txt = (city.wahrzeichen || {})[mk.name] || "";
-    sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${Math.max(1, Math.ceil(mk.at + mk.bau - builtIn(mk.d)))} Wörter, dann ist es fertig.</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
+    sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${Math.max(1, Math.ceil(mk.at + mk.bau - builtIn(mk.d) - gramB(mk)))} Wörter, dann ist es fertig.${gramB(mk) ? ` Deine Grammatik hat ${gramB(mk)} ${gramB(mk) === 1 ? "Wort" : "Wörter"} mitgebaut.` : " Tipp: Auch Grammatik, die sitzt, baut mit."}</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
     if ($("#s-more")) $("#s-more").onclick = () => infoSheet(mk);
     el.querySelectorAll("#s-sheet .s-bw").forEach(x => x.onclick = () => api.say?.(BAU_WORTE[+x.dataset.i][0]));
   }
@@ -2424,7 +2450,7 @@ async function openCity(cityUrl, root, api) {
   const pplBtn = () => { $("#s-ppl").style.opacity = showPeople ? "" : ".45"; $("#s-ppl").setAttribute("aria-pressed", showPeople ? "true" : "false"); }; pplBtn();
   $("#s-ppl").onclick = () => { showPeople = !showPeople; for (const k in ppl) ppl[k].visible = showPeople; for (const k in tx) tx[k].visible = showPeople; pplBtn();
     try { localStorage.setItem("vokabelkasten.welt.menschen", showPeople ? "1" : "0"); } catch (e) {} };
-  $("#s-home").onclick = () => { hideSheet(); flyTo(overviewTarget().x, 15, overviewTarget().z, overviewDist(), .95, undefined, 1.4); };
+  $("#s-home").onclick = () => { hideSheet(); cam.frei = false; flyTo(overviewTarget().x, 15, overviewTarget().z, overviewDist(), .95, undefined, 1.4); };
   // api.teile + api.switchTeil (optional): Sprung in einen anderen Stadtteil, z. B. [{ key: "cite", name: "Île de la Cité" }]
   const others = api.switchTeil && api.teile ? api.teile().filter(t => t.name !== data.name) : [];
   $("#s-dist").onclick = () => {
@@ -2512,7 +2538,7 @@ async function openCity(cityUrl, root, api) {
   async function intro() {
     cam.tx = home.x; cam.tz = home.z; cam.dist = 1400; cam.pol = .35; placeCam();
     const ov = overviewTarget();
-    const anyNews = fresh || newDist.length || ups.length || marks.some(o => markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name));
+    const anyNews = fresh || newDist.length || ups.length || BONUS > (W.bonus || 0) || marks.some(o => markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name));
     if (!anyNews) { await flyTo(ov.x, 15, ov.z, overviewDist(), .95, .45, 2.6); finishIntro(); return; }
     tour = true;
     const sk = document.createElement("button"); sk.className = "s-btn s-skip"; sk.textContent = "Überspringen ⏭"; el.append(sk); sk.onclick = () => { skip = true; sk.remove(); };
@@ -2558,6 +2584,9 @@ async function openCity(cityUrl, root, api) {
     ups.forEach(k => { const w = W.built[k]; shownTier[w.b] = tierNow(w); W.tier[w.id] = tierNow(w); }); rebuild();
     // 4. neue Wahrzeichen
     for (const o of marks) if (markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name)) await revealMark(o);
+    if (BONUS > (W.bonus || 0)) { if (balloons[0]) await flyTo(balloons[0].position.x, balloons[0].position.y - 20, balloons[0].position.z, 160, 1.2, undefined, 1.6);
+      api.sound?.("up"); api.confetti?.(); await banner(`🔥 ${STREAK} Tage am Stück!`, BONUS >= 3 ? "Jetzt gibt es abends Feuerwerk über Paris" : BONUS >= 2 ? "Drei Heißluftballons fliegen über Paris" : "Ein Heißluftballon fliegt über Paris", 2600); }
+    W.bonus = BONUS;
     el.querySelector(".s-skip")?.remove();
     api.save(); hud(); tour = false;
     if (skip) await flyTo(ov.x, 15, ov.z, overviewDist(), .95, .45, 1.4);
@@ -2679,11 +2708,11 @@ async function openCity(cityUrl, root, api) {
     }
     if (fly) { fly.k = Math.min(1, fly.k + dt / fly.dur); const e = ease(fly.k); for (const k of ["tx", "ty", "tz", "pol", "az"]) cam[k] = lerp(fly.f[k], fly.t[k], e); cam.dist = lerp(fly.f.dist, fly.t.dist, e) + Math.sin(Math.PI * fly.k) * fly.hop; if (fly.k >= 1) { const r = fly.res; fly = null; r(); } }
     else if (!tour && !ptrs.size && !reduce) cam.az += dt * .01;
-    const tl = Math.hypot(cam.tx, cam.tz), RR = data.radius + 80; if (tl > RR && !cam.frei) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
+    const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
     placeCam();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt);
+    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepBonus(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;

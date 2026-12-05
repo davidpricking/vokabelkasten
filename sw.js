@@ -1,9 +1,9 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v79";
+const VERSION = "v80";
 // Paris-Welt: große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // Nur erhöhen, wenn sich etwas unter welt/stadt.js, welt/paris* oder den three-Zusätzen ändert.
-const WELT = "welt-paris-w6";
+const WELT = "welt-paris-w7";
 // Ganz-Paris-Kacheln (welt/paris/kacheln/, Bodenbilder): eigener Speicher, bleibt bei neuer Welt-Fassung erhalten. Nur erhöhen, wenn sich die Kacheln ändern.
 const KACHELN = "paris-kacheln-1", KACH = /\/welt\/paris\/(kacheln\/|boden-)/;
 const LAZY = /\/(welt\/(stadt\.js|paris\.js|paris\/)|vendor\/(GLTFLoader|meshopt_decoder|BufferGeometryUtils))/;
