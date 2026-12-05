@@ -663,10 +663,16 @@ async function openCity(cityUrl, root, api) {
     const NEAR = small ? 380 : 650, MID = small ? 1000 : 1600, FAR = 3500, BUDGET = small ? 6 : 10;
     const STONE = WALLS.map(c => C(c)), ROOF = ["#5E6B78", "#66737F", "#56606B", "#707B86"].map(c => C(c)),
       PALC = [null, "#6F7A85", "#A8553E", "#7A5A44", "#E8E2D2", "#6FA08A", "#9FB8C8", "#2E3238", "#D4AF37", "#8C959E"].map(c => c && C(c)), roofOf = (rc, sd) => PALC[rc] || ROOF[sd & 3];
-    const winTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 64, 64);
-      x.fillStyle = "#3D4A5A"; x.fillRect(20, 12, 24, 38); x.fillStyle = "#6B7B8E"; x.fillRect(22, 14, 9, 16); x.fillStyle = "#2A2E33"; x.fillRect(16, 50, 32, 3); x.fillStyle = "#D9CDB6"; x.fillRect(0, 60, 64, 4);
-      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
-    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true }), vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    // Fassade: 8 × 8 Fenster je Bild; nachts leuchtet ein Teil davon warm (eigenes Leuchtbild, Zufall fest)
+    const WN = 8, mkCv = () => { const c = document.createElement("canvas"); c.width = c.height = 64 * WN; return [c, c.getContext("2d")]; }, cvTex = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb && "colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const [cA, x] = mkCv(), [cB, y] = mkCv(); x.fillStyle = "#fff"; x.fillRect(0, 0, 64 * WN, 64 * WN); y.fillStyle = "#000"; y.fillRect(0, 0, 64 * WN, 64 * WN);
+    for (let a = 0; a < WN; a++) for (let b = 0; b < WN; b++) { const X = a * 64, Y = b * 64;
+      x.fillStyle = "#3D4A5A"; x.fillRect(X + 20, Y + 12, 24, 38); x.fillStyle = "#6B7B8E"; x.fillRect(X + 22, Y + 14, 9, 16); x.fillStyle = "#2A2E33"; x.fillRect(X + 16, Y + 50, 32, 3); x.fillStyle = "#D9CDB6"; x.fillRect(X, Y + 60, 64, 4);
+      const r = hash(a * 31 + b * 7 + .5); if (r < .38) { y.fillStyle = r < .08 ? "#B8C8FF" : r < .2 ? "#FFD9A0" : "#FFC070"; y.fillRect(X + 21, Y + 13, 22, 36); } }
+    x.fillStyle = "#fff"; x.fillRect(0, 0, 8, 8); y.fillStyle = "#000"; y.fillRect(0, 0, 8, 8);   // Ecke für Dächer: weiß, nie beleuchtet
+    const winTex = cvTex(cA, true), litTex = cvTex(cB, true), RUV = [1 / 64 / WN * 3, 1 - 1 / 64 / WN * 3];
+    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 }), vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    let NI = 0;
     const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }; c.userData = { fade: 1, F, I };
       c.onBeforeCompile = sh => { sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
       c.customProgramCacheKey = () => "kfade" + (c.map ? 1 : 0); m.material = c; mats.push(c); }); o.userData.mats = mats; };
@@ -677,6 +683,9 @@ async function openCity(cityUrl, root, api) {
     const roofTris = (pts, y, c, RP, RC, holes = []) => { const v2 = pts.map(p => new THREE.Vector2(p[0], p[1])); if (THREE.ShapeUtils.isClockWise(v2)) v2.reverse();
       const hs = holes.map(h => { const a = h.map(p => new THREE.Vector2(p[0], p[1])); if (!THREE.ShapeUtils.isClockWise(a)) a.reverse(); return a; }), all = v2.concat(...hs);
       for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(v2, hs)) { for (const q of [a, d, b]) RP.push(all[q].x, y, all[q].y); for (let k = 0; k < 3; k++) RC.push(c.r, c.g, c.b); } };
+    // Berühmte Bauten (city.fern): Pyramide ersetzt den OSM-Glasblock, Opéra-Haus bekommt die Höhe unter der Kuppel
+    const FERN = (city.fern || []).map(f => ({ ...f, x: (f.lon - LON) * kxT, z: -(f.lat - LAT) * 110540 }));
+    if (city.horizont) FERN.push({ art: "weg", rw: 75, x: (city.horizont.lon - LON) * kxT, z: -(city.horizont.lat - LAT) * 110540 });   // Eiffelturm ist in OSM ein Haus: kein 210-m-Klotz
     const baseY = (x, z) => hAt(clamp(x, -EXTW, EXTW), clamp(z, -EXTW, EXTW)) - 2.2;
     // Häuser des eigenen Viertels reichen über den Radius hinaus: dieselben OSM-Häuser aus den Kacheln dort weglassen (sonst doppelte Wände, Flackern)
     const inPoly = (x, z, q) => { let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) { const [ax, az] = q[k], [bx, bz] = q[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
@@ -687,12 +696,13 @@ async function openCity(cityUrl, root, api) {
     function decodeTile(t, raw) { const H = [], ox = t.ax, oz = t.bz;
       for (const f of raw.h) { const rings = []; let x = 0, z = 0, k = 1; while (k < f.length) { const n = f[k++], r = []; for (let q = 0; q < n; q++, k += 2) { x += f[k]; z += f[k + 1]; r.push([ox + x / 4 * t.sx, oz + z / 4]); } rings.push(r); }
         const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz))) continue;
-        H.push({ h: (f[0] % 1000) / 2, rc: Math.floor(f[0] / 1000), pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
+        let hh = (f[0] % 1000) / 2; for (const q of FERN) if (Math.hypot(q.x - cx, q.z - cz) < (q.art === "pyramide" ? 8 : q.rw || 25)) { if (q.art === "pyramide" || q.art === "weg") hh = -1; else if (q.haus) hh = q.haus; } if (hh < 0) continue;
+        H.push({ h: hh, rc: Math.floor(f[0] / 1000), pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
       t.H = H; }
     // Wand von a nach b (außen links), Dach auf Höhe; Mansarde bei hohen Häusern
     function buildHouses(t, win) { const WP = [], WU = [], WC = [], RP = [], RC = [];
       const wall = (ax, az, bx, bz, y0, y1, c, u0) => { const l = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(l / 3.2)); WP.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
-        if (win) { const v0 = u0 / 3.1, v1 = (y1 - y0 + u0) / 3.1; WU.push(0, v0, u, v0, u, v1, 0, v0, u, v1, 0, v1); } for (let k = 0; k < 6; k++) WC.push(c.r, c.g, c.b); };
+        const v0 = u0 / 3.1 / WN, v1 = (y1 - y0 + u0) / 3.1 / WN, uu = u / WN, o = hash(ax * .37 + az * .11); WU.push(o, v0, o + uu, v0, o + uu, v1, o, v0, o + uu, v1, o, v1); for (let k = 0; k < 6; k++) WC.push(c.r, c.g, c.b); };
       for (const { h, rc, pts, holes, sd, y } of t.H) { const c = STONE[sd % STONE.length], r = roofOf(rc, sd), ccw = ccwOf(pts), mh = h > 12 && !holes.length ? Math.min(4, h * .2) : 0, hw = y + 2.5 + h - mh, top = y + 2.5 + h, u0 = -2.2;
         const ring = (q, out) => { for (let k = 0; k < q.length; k++) { const [ax, az] = q[k], [bx, bz] = q[(k + 1) % q.length]; if (out) wall(bx, bz, ax, az, y, out === 2 ? top : hw, c, u0); else wall(ax, az, bx, bz, y, out === 2 ? top : hw, c, u0); } };
         if (ccw) ring(pts, 1); else ring(pts.slice().reverse(), 1);
@@ -702,20 +712,21 @@ async function openCity(cityUrl, root, api) {
             const tri = ccw ? [[bx, hw, bz], [ax, hw, az], [cx2, top, cz2], [bx, hw, bz], [cx2, top, cz2], [dx, top, dz]] : [[ax, hw, az], [bx, hw, bz], [dx, top, dz], [ax, hw, az], [dx, top, dz], [cx2, top, cz2]];
             for (const p of tri) { RP.push(...p); RC.push(r.r, r.g, r.b); } }
           roofTris(inn, top, r, RP, RC); } else roofTris(pts, top, r, RP, RC, holes); }
-      const g = new THREE.Group(); g.add(new THREE.Mesh(mkGeo(WP, WC, win ? WU : null), win ? wallMat : vcMat), new THREE.Mesh(mkGeo(RP, RC), vcMat)); return g; }
+      const g = new THREE.Group(); g.add(new THREE.Mesh(mkGeo(WP, WC, WU), wallMat), new THREE.Mesh(mkGeo(RP, RC), vcMat)); return g; }
     const CELL = 20, NC = 500 / CELL;
     function buildFar(t) { const cov = new Float32Array(NC * NC), hs = new Float32Array(NC * NC), ys = new Float32Array(NC * NC), ox = t.ax, oz = t.bz, cw = CELL * t.sx;
       for (const { h, pts, y } of t.H) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         let ar = 0; for (let k = 0; k < pts.length; k++) { const [ax, az] = pts[k], [bx, bz] = pts[(k + 1) % pts.length]; ar += ax * bz - bx * az; } const fill = Math.min(1, Math.abs(ar) / 2 / Math.max(1, (x1 - x0) * (z1 - z0)));
         for (let a = Math.max(0, Math.floor((x0 - ox) / cw)); a <= Math.min(NC - 1, Math.floor((x1 - ox) / cw)); a++) for (let b = Math.max(0, Math.floor((z0 - oz) / CELL)); b <= Math.min(NC - 1, Math.floor((z1 - oz) / CELL)); b++) {
           const ov = (Math.min(x1, ox + (a + 1) * cw) - Math.max(x0, ox + a * cw)) * (Math.min(z1, oz + (b + 1) * CELL) - Math.max(z0, oz + b * CELL)) / (cw * CELL) * fill; if (ov <= 0) continue; const q = b * NC + a; cov[q] += ov; hs[q] += ov * h; ys[q] += ov * y; } }
-      const P = [], Cc = [], box = (x0, z0, x1, z1, y, h, c, r) => { const q = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]];
-        for (let k = 0; k < 4; k++) { const [ax, az] = q[k], [bx, bz] = q[(k + 1) % 4]; P.push(ax, y, az, bx, y, bz, bx, y + h, bz, ax, y, az, bx, y + h, bz, ax, y + h, az); for (let v = 0; v < 6; v++) Cc.push(c.r, c.g, c.b); }
-        P.push(x0, y + h, z0, x1, y + h, z1, x1, y + h, z0, x0, y + h, z0, x0, y + h, z1, x1, y + h, z1); for (let v = 0; v < 6; v++) Cc.push(r.r, r.g, r.b); };
+      const P = [], Cc = [], U = [], box = (x0, z0, x1, z1, y, h, c, r) => { const q = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]];
+        for (let k = 0; k < 4; k++) { const [ax, az] = q[k], [bx, bz] = q[(k + 1) % 4]; P.push(ax, y, az, bx, y, bz, bx, y + h, bz, ax, y, az, bx, y + h, bz, ax, y + h, az); for (let v = 0; v < 6; v++) Cc.push(c.r, c.g, c.b);
+          const uu = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 3.2)) / WN, v0 = -2.2 / 3.1 / WN, v1 = (h - 2.2) / 3.1 / WN, o = hash(ax * .37 + az * .11); U.push(o, v0, o + uu, v0, o + uu, v1, o, v0, o + uu, v1, o, v1); }
+        P.push(x0, y + h, z0, x1, y + h, z1, x1, y + h, z0, x0, y + h, z0, x0, y + h, z1, x1, y + h, z1); for (let v = 0; v < 6; v++) { Cc.push(r.r, r.g, r.b); U.push(...RUV); } };
       for (let b = 0; b < NC; b++) { let a = 0; while (a < NC) { const q = b * NC + a; if (cov[q] < .3) { a++; continue; } const hq = Math.max(3, Math.round(hs[q] / cov[q] / 3) * 3), yq = ys[q] / cov[q]; let e = a + 1;
         while (e < NC && cov[b * NC + e] >= .3 && Math.max(3, Math.round(hs[b * NC + e] / cov[b * NC + e] / 3) * 3) === hq) e++;
         const sd = Math.abs(t.i * 7 + t.j * 13 + a * 3 + b); box(ox + a * cw + 1, oz + b * CELL + 1, ox + e * cw - 1, oz + (b + 1) * CELL - 1, yq, hq + 2.2, STONE[((sd % STONE.length) + STONE.length) % STONE.length], ROOF[sd & 3]); a = e; } }
-      return new THREE.Mesh(mkGeo(P, Cc), vcMat); }
+      return new THREE.Mesh(mkGeo(P, Cc, U), wallMat); }
     let idx = null, loading = 0, acc = 0;
     fetch(new URL("index.json", KU)).then(r => r.json()).then(ix => { idx = ix; const [la0, lo0] = ix.o, kx0 = Math.cos(la0 * Math.PI / 180) * 111320, sx = kxT / kx0, ax0 = (lo0 - LON) * kxT, bz0 = -(la0 - LAT) * 110540;
       for (const key in ix.k) { const [i, j] = key.split("_").map(Number), ax = ax0 + i * ix.tile * sx, bz = bz0 + j * ix.tile, cx = ax + ix.tile * sx / 2, cz = bz + ix.tile / 2;
@@ -725,22 +736,23 @@ async function openCity(cityUrl, root, api) {
       for (const t of tiles) if (t.from) { t.f = Math.min(1, t.f + dt / .7); const a = t.lv[t.from], b = t.lv[t.to]; if (!a || !b) { if (a) a.visible = false; t.from = null; continue; } setFade(b, t.f, 0); setFade(a, t.f, 1); if (t.f >= 1) { a.visible = false; setFade(b, 1, 0); t.from = null; } }
       acc -= dt; if (acc > 0) return; acc = .2;
       const cp = camera.position, t0 = performance.now();
+      for (const t of tiles) for (const l in t.lv) for (const m of t.lv[l].userData.mats) if (m.emissiveIntensity !== undefined && m.emissiveIntensity !== NI) m.emissiveIntensity = NI;
       for (const t of tiles) t.d = Math.hypot(t.cx - cp.x, t.cz - cp.z, Math.max(0, cp.y - 250) * .9);
       for (const t of tiles.slice().sort((a, b) => a.d - b.d)) { const want = t.d < NEAR ? "near" : t.d < MID ? "mid" : t.d < FAR ? "far" : null;
-        if (want && !t.st && loading < 4) { t.st = 1; loading++; fetch(new URL(t.key + ".json", KU)).then(r => r.json()).then(raw => { decodeTile(t, raw); t.st = 2; }).catch(() => { t.st = 0; }).finally(() => loading--); }
+        if (want && !t.st && loading < 4) { t.st = 1; loading++; fetch(new URL(t.key + ".json", KU)).then(r => r.json()).then(raw => { decodeTile(t, raw); t.st = 2; }).catch(e => { console.warn("Kachel", t.key, e); t.st = 0; }).finally(() => loading--); }
         if (want && t.st === 2 && !t.lv[want] && performance.now() - t0 < BUDGET) { const o = want === "far" ? buildFar(t) : buildHouses(t, want === "near"); o.traverse(m => { m.matrixAutoUpdate = false; m.updateMatrix(); }); fadeMats(o); o.visible = false; scene.add(o); t.lv[want] = o; }
         const target = want && t.lv[want] ? want : want ? t.to : null;
         if (target !== t.to) { if (t.from && t.lv[t.from]) t.lv[t.from].visible = false; t.from = t.to && t.lv[t.to] ? t.to : null; t.to = target; t.f = t.from && t.to ? 0 : 1;
           if (t.to) { t.lv[t.to].visible = true; setFade(t.lv[t.to], t.f, 0); } if (t.from) { if (t.to) setFade(t.lv[t.from], 0, 1); else { t.lv[t.from].visible = false; t.from = null; } } }
         for (const l of ["near", "mid", "far"]) { const o = t.lv[l]; if (!o || l === t.to || l === t.from) continue; o.visible = false; if (t.d > (l === "near" ? NEAR * 1.5 : l === "mid" ? MID * 1.3 : FAR * 1.3)) { drop(o); delete t.lv[l]; } }
         if (!want && t.H && t.d > FAR * 1.6) { t.H = null; t.st = 0; } } }
-    return { step, tiles };
+    return { step, tiles, night: v => { NI = v * .9; } };
   })();
   let eiffel = null;
   const hzNear = city.horizont && Math.hypot((city.horizont.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, (city.horizont.lat - LAT) * 110540) < data.radius;   // im eigenen Viertel steht das Wahrzeichen selbst
   if (city.horizont && !hzNear) {
-    const hz = city.horizont, dx = (hz.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(hz.lat - LAT) * 110540, l = Math.hypot(dx, dz), D = Math.min(l, data.radius + 1500);
-    const iron = new THREE.MeshLambertMaterial({ color: "#6B5A48", emissive: C("#FFB547"), emissiveIntensity: 0 }), g = new THREE.Group();
+    const hz = city.horizont, dx = (hz.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(hz.lat - LAT) * 110540, l = Math.hypot(dx, dz), D = city.kacheln && !lite ? l : Math.min(l, data.radius + 1500);   // mit Ganz Paris am echten Ort
+    const iron = new THREE.MeshLambertMaterial({ color: "#6B5A48", emissive: C("#FFB547"), emissiveIntensity: 0, fog: D < 2600 }), g = new THREE.Group();
     [[new THREE.CylinderGeometry(9, 34, 60, 4, 1, true), 30], [new THREE.BoxGeometry(30, 3, 30), 60], [new THREE.CylinderGeometry(4, 9, 80, 4), 100], [new THREE.BoxGeometry(12, 3, 12), 140], [new THREE.CylinderGeometry(.6, 4, 60, 4), 170]]
       .forEach(([geo, y]) => { if (geo.type === "CylinderGeometry") geo.rotateY(Math.PI / 4); const o = new THREE.Mesh(geo.translate(0, y, 0), iron); g.add(o); });
     g.position.set(dx / l * D, 0, dz / l * D); g.scale.setScalar(1.3); scene.add(g);
@@ -748,11 +760,24 @@ async function openCity(cityUrl, root, api) {
     const spark = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: "#FFFFFF", size: 3, sizeAttenuation: false, transparent: true, opacity: 0, fog: false }));
     scene.add(spark); eiffel = { iron, spark };
   }
+  // Ganz Paris: berühmte Bauten ringsum als erkennbare Umrisse (city.fern: Kuppeln, Louvre-Pyramide); im eigenen Viertel steht das echte Wahrzeichen.
+  // Weiter als der Nebel reicht bleiben sie sichtbar, dafür blasser (Farbe Richtung Dunst).
+  const fernMats = [];
+  if (city.kacheln && !lite) (city.fern || []).forEach(f => { const dx = (f.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(f.lat - LAT) * 110540, l = Math.hypot(dx, dz);
+    if ((data.landmarks || []).some(m => m.x != null && Math.hypot(m.x - dx, m.z - dz) < 90) || l < data.radius + 60) return;   // im Viertel selbst: echtes Wahrzeichen bzw. Häuser wachsen erst mit den Wörtern
+    const far = l > 2600, haze = clamp((l - 2600) / 3000, 0, .55), M = (col, em) => { const m = new THREE.MeshLambertMaterial({ color: C(col).lerp(C("#CFE7F7"), haze), emissive: C(em || "#FFC27A"), emissiveIntensity: 0, fog: !far }); fernMats.push([m, f.licht ?? .35]); return m; };
+    const g = new THREE.Group(), y0 = hAt(clamp(dx, -EXTW, EXTW), clamp(dz, -EXTW, EXTW)) - 2;
+    if (f.art === "pyramide") { const py = new THREE.Mesh(new THREE.ConeGeometry(f.b * .7071, f.h, 4, 1, true).rotateY(Math.PI / 4).translate(0, f.h / 2 + 2, 0), M("#9FB4C4", "#FFE6B0")); py.rotation.y = -(f.dreh || 0) * Math.PI / 180; g.add(py); }
+    else { const dm = M(f.farbe, f.farbe === "#D9B03C" ? "#FFD36A" : null), st = M("#E6DCC6");
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(f.r + 2, f.r + 3, f.dt, 20).translate(0, f.dt / 2, 0), st));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(f.r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), dm); cap.scale.y = f.sy; cap.position.y = f.dt; g.add(cap);
+      const lt = f.dt + f.r * f.sy; if (f.top > lt) g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, f.top - lt + .5, 8).translate(0, (lt + f.top) / 2 - .5, 0), f.farbe === "#D9B03C" ? dm : st)); }
+    g.position.set(dx, y0, dz); g.traverse(m => { m.updateMatrix(); m.matrixAutoUpdate = false; }); scene.add(g); });
 
   // ---------- Wahrzeichen (selbst gebaut, Ort aus den Daten) ----------
   const L = c => new THREE.MeshLambertMaterial({ color: c });
   const stone = new THREE.MeshLambertMaterial({ color: "#F6F1E6", emissive: C("#FFE9C2"), emissiveIntensity: 0 });
-  const glowing = [];                                          // Materialien, die nachts leuchten: [Material, Stärke]
+  const glowing = [...fernMats];                               // Materialien, die nachts leuchten: [Material, Stärke]
   if (lampHead) glowing.push([lampHead, 1]);
   if (streetGlow) glowing.push([streetGlow, 1]);
   // Bauteile einer Detailstufe zuordnen: alles, was f() neu an g hängt, bekommt die Stufe n (1 mittel, 2 nah)
@@ -2423,7 +2448,7 @@ async function openCity(cityUrl, root, api) {
     scene.fog.color.copy(sky.hor); el.style.background = `linear-gradient(#${sky.top.getHexString()},#${sky.hor.getHexString()} 75%)`;
     NIGHT = sky.night; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
     car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k]) => m.emissiveIntensity = NIGHT * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
-    if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9;
+    if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT);
     skyC.forEach(c => c.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7));
     clouds.forEach(c => c && c.children.forEach(s => s.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7)));
     $("#s-hour").value = h; $("#s-clock").textContent = `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; $("#s-now").hidden = hourOverride === null;
@@ -2654,7 +2679,7 @@ async function openCity(cityUrl, root, api) {
     }
     if (fly) { fly.k = Math.min(1, fly.k + dt / fly.dur); const e = ease(fly.k); for (const k of ["tx", "ty", "tz", "pol", "az"]) cam[k] = lerp(fly.f[k], fly.t[k], e); cam.dist = lerp(fly.f.dist, fly.t.dist, e) + Math.sin(Math.PI * fly.k) * fly.hop; if (fly.k >= 1) { const r = fly.res; fly = null; r(); } }
     else if (!tour && !ptrs.size && !reduce) cam.az += dt * .01;
-    const tl = Math.hypot(cam.tx, cam.tz), RR = data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
+    const tl = Math.hypot(cam.tx, cam.tz), RR = data.radius + 80; if (tl > RR && !cam.frei) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
     placeCam();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
@@ -2747,5 +2772,5 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { kach, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
+  return { close, _probe: { kach, cam, placeCam, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
