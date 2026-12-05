@@ -5,6 +5,7 @@
   "busfarbe": "#2E8B57",
   "boden": "#D9CCB4",
   "teile": ["montmartre.json", "cite.json", "eiffel.json", "arc.json"],
+  "kacheln": "kacheln/",
   "horizont": { "name": "Eiffelturm", "lat": 48.85837, "lon": 2.29448 },
   "fassade": {
     "waende": ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"],

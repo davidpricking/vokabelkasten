@@ -192,10 +192,10 @@ async function openCity(cityUrl, root, api) {
   const el = document.createElement("div"); el.className = "stw";
   el.innerHTML = `<div class="s-load">Die Stadt wird gebaut …</div>`;
   root.append(el);
-  let city, data;
+  let city, data, teilFile;
   try {
     city = await (await fetch(cityUrl)).json();
-    data = await (await fetch(new URL(city.teile.find(t => api.teil && t.startsWith(api.teil)) || city.teile[0], cityUrl))).json();   // api.teil wählt einen anderen Stadtteil
+    teilFile = city.teile.find(t => api.teil && t.startsWith(api.teil)) || city.teile[0]; data = await (await fetch(new URL(teilFile, cityUrl))).json();   // api.teil wählt einen anderen Stadtteil
   } catch (e) {
     el.querySelector(".s-load").textContent = "Die Welt konnte nicht geladen werden.";
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { el.remove(); api.onClose(); }; el.append(b);
@@ -268,6 +268,8 @@ async function openCity(cityUrl, root, api) {
 
   // ---------- Spielstand: wie bei Camden { built: [{id,en,de,t,b}], seen, dist, dSeen, tier, wait } + mk (gezeigte Wahrzeichen) ----------
   const W = api.state;
+  // Neuaufbau (David 04.12.2026): alte Spielstände einmal leeren, damit jeder die Stadt samt Baustellen neu entstehen sieht; der Lernstand bleibt, die Häuser kommen aus den sitzenden Wörtern zurück
+  const NEUBAU = 1; if ((W.neubau || 0) < NEUBAU) { if (W.built?.length) { W.built = []; W.seen = 0; W.mk = []; W.tier = {}; } W.neubau = NEUBAU; }
   W.built = W.built || []; W.seen = W.seen || 0; W.dist = W.dist || []; W.dSeen = W.dSeen ?? W.dist.length; W.tier = W.tier || {}; W.mk = W.mk || [];
   const owner = new Int32Array(N).fill(-1), slotAt = DIST.map(() => 0), cnt = DIST.map(() => 0);
   const openD = () => Math.min(DIST.length - 1, W.dist.length);
@@ -622,7 +624,7 @@ async function openCity(cityUrl, root, api) {
   // Die Stadt ringsum bis zum Horizont, dazu ein fernes Wahrzeichen (z. B. der Eiffelturm)
   {
     // echte Häuser ringsum (data.ring aus OSM: Mitte, Breite, Tiefe, Höhe in dm), sonst zufällige Kästen; darunter ein weiter Boden bis in den Dunst
-    const RG = data.ring, nR = RG ? Math.min(RG.length / 5, lite ? 2000 : small ? 4500 : 9000) : 0, n = RG ? nR : small ? 500 : 900, farB = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), n),
+    const KA = !!city.kacheln && !lite, RG = KA ? null : data.ring, nR = RG ? Math.min(RG.length / 5, lite ? 2000 : small ? 4500 : 9000) : 0, n = KA ? 0 : RG ? nR : small ? 500 : 900, farB = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), n),
       farR = new THREE.InstancedMesh(new THREE.CylinderGeometry(Math.SQRT1_2 * .62, Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: FAC.dach || "#7E8E9C" }), n);
     for (let k = 0; k < n; k++) { let x, z, h, w, d, ry = 0;
       if (RG) { x = RG[k * 5] / 10; z = RG[k * 5 + 1] / 10; w = RG[k * 5 + 2] / 10; d = RG[k * 5 + 3] / 10; h = RG[k * 5 + 4] / 10 + hash(k * 9.1) * .8; }   // kleine Höhenstreuung: keine deckungsgleichen Dachflächen
@@ -630,10 +632,10 @@ async function openCity(cityUrl, root, api) {
       const rh = Math.min(3, w * .3, d * .3), y = hAt(x, z) - 1;
       _q.setFromEuler(_e.set(0, ry, 0)); _m.compose(_v.set(x, y, z), _q, _s.set(w, h + 1, d)); farB.setMatrixAt(k, _m); farB.setColorAt(k, C(WALLS[k % WALLS.length]));
       _m.compose(_v.set(x, y + h + 1, z), _q, _s.set(w + .01, rh, d + .01)); farR.setMatrixAt(k, _m); }
-    if (RG) { const R0 = EXTW * .97, R1 = data.radius + 1700, rg = new THREE.RingGeometry(R0, R1, 96, lite ? 10 : 24).rotateX(-Math.PI / 2), P = rg.attributes.position, UV = rg.attributes.uv;
+    if (RG || KA) { const R0 = EXTW * .97, R1 = data.radius + (KA ? 3600 : 1700), rg = new THREE.RingGeometry(R0, R1, 96, lite ? 10 : KA ? 48 : 24).rotateX(-Math.PI / 2), P = rg.attributes.position, UV = rg.attributes.uv;
       // Fluss im Ring (city.fluss: OSM-Uferflächen, z. B. die Seine) als Bild auf dem Boden: scharfe Ufer, keine zweite Fläche, also kein Flackern
       let fmap = null, inRiver = () => false;
-      if (city.fluss) { const TS = lite || small ? 1024 : 2048, cv = document.createElement("canvas"), g2 = cv.getContext("2d"), KX = Math.cos(LAT * Math.PI / 180) * 111320, px = v => (v + R1) / (2 * R1) * TS;
+      if (city.fluss && !KA) { const TS = lite || small ? 1024 : 2048, cv = document.createElement("canvas"), g2 = cv.getContext("2d"), KX = Math.cos(LAT * Math.PI / 180) * 111320, px = v => (v + R1) / (2 * R1) * TS;
         cv.width = cv.height = TS; g2.fillStyle = city.boden || "#D9CCB4"; g2.fillRect(0, 0, TS, TS); g2.beginPath();
         city.fluss.forEach(r => { let lo = r[1], la = r[2]; for (let k = 1; k < r.length; k += 2) { if (k > 1) { lo += r[k]; la += r[k + 1]; } const x = px((lo / 1e5 - LON) * KX), z = px(-(la / 1e5 - LAT) * 110540); k > 1 ? g2.lineTo(x, z) : g2.moveTo(x, z); } g2.closePath(); });
         g2.fillStyle = "#4F7FA3"; g2.fill("evenodd"); g2.strokeStyle = "#C9BBA2"; g2.lineWidth = Math.max(1, TS / 1600); g2.stroke();   // Kaimauer als feiner Rand
@@ -642,9 +644,98 @@ async function openCity(cityUrl, root, api) {
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), inSq = Math.abs(x) < EXTW - 2 && Math.abs(z) < EXTW - 2;
         let y = hAt(clamp(x, -EXTW, EXTW), clamp(z, -EXTW, EXTW)) - (inSq ? 4 : 1.1); if (!inSq && WL != null && inRiver(x, z)) y = WL - .3; P.setY(i, y);
         UV.setXY(i, (x + R1) / (2 * R1), 1 - (z + R1) / (2 * R1)); }
-      rg.computeVertexNormals(); const fg = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: fmap ? "#FFFFFF" : city.boden || "#D9CCB4", map: fmap, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 })); fg.receiveShadow = true; scene.add(fg); }
+      rg.computeVertexNormals(); const fg = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: fmap ? "#FFFFFF" : city.boden || "#D9CCB4", map: fmap, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 })); fg.receiveShadow = true; scene.add(fg);
+      // Ganz Paris: Bodenbild aus tools/paris-kacheln.py (Straßen, Brücken, Parks, Seine); Ufer im Bild senken das Gelände auf Wasserhöhe
+      if (KA) new THREE.TextureLoader().load(new URL("boden-" + teilFile.replace(/\.json$/, "") + ".webp", cityUrl).href, tx => { tx.anisotropy = 4; if ("colorSpace" in tx) tx.colorSpace = THREE.SRGBColorSpace;
+        fg.material.map = tx; fg.material.color.set("#FFFFFF"); fg.material.needsUpdate = true; if (WL == null) return;
+        const TS = 512, cv = document.createElement("canvas"); cv.width = cv.height = TS; const c2 = cv.getContext("2d"); c2.drawImage(tx.image, 0, 0, TS, TS); const px2 = c2.getImageData(0, 0, TS, TS).data;
+        for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (Math.abs(x) < EXTW - 2 && Math.abs(z) < EXTW - 2) continue; const k = (clamp(Math.floor((z + R1) / (2 * R1) * TS), 0, TS - 1) * TS + clamp(Math.floor((x + R1) / (2 * R1) * TS), 0, TS - 1)) * 4;
+          if (px2[k + 2] > px2[k] + 30) P.setY(i, WL - .3); }
+        P.needsUpdate = true; rg.computeVertexNormals(); }); }
     farB.receiveShadow = true; scene.add(farB, farR);
   }
+
+  // ---------- Ganz Paris ringsum (city.kacheln, tools/paris-kacheln.py): echte OSM-Häuser in 500-m-Kacheln. Nah mit Fenstern und Mansarddach, mittel genaue Grundrisse,
+  // fern Häuserblöcke als Klötze; Wechsel weich (Raster-Überblendung). Eine Kachel wird erst geladen, wenn sie in Sicht kommt (dann bleibt sie offline im Welt-Speicher).
+  const kach = (() => {
+    if (!city.kacheln) return null;
+    const KU = new URL(city.kacheln, cityUrl), tiles = [], KR = data.radius, kxT = Math.cos(LAT * Math.PI / 180) * 111320;
+    const NEAR = small ? 380 : 650, MID = small ? 1000 : 1600, FAR = 3500, BUDGET = small ? 6 : 10;
+    const STONE = WALLS.map(c => C(c)), ROOF = ["#5E6B78", "#66737F", "#56606B", "#707B86"].map(c => C(c)),
+      PALC = [null, "#6F7A85", "#A8553E", "#7A5A44", "#E8E2D2", "#6FA08A", "#9FB8C8", "#2E3238", "#D4AF37", "#8C959E"].map(c => c && C(c)), roofOf = (rc, sd) => PALC[rc] || ROOF[sd & 3];
+    const winTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 64, 64);
+      x.fillStyle = "#3D4A5A"; x.fillRect(20, 12, 24, 38); x.fillStyle = "#6B7B8E"; x.fillRect(22, 14, 9, 16); x.fillStyle = "#2A2E33"; x.fillRect(16, 50, 32, 3); x.fillStyle = "#D9CDB6"; x.fillRect(0, 60, 64, 4);
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; })();
+    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true }), vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }; c.userData = { fade: 1, F, I };
+      c.onBeforeCompile = sh => { sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
+      c.customProgramCacheKey = () => "kfade" + (c.map ? 1 : 0); m.material = c; mats.push(c); }); o.userData.mats = mats; };
+    const setFade = (o, f, inv) => { for (const m of o.userData.mats) { m.userData.F.value = f; m.userData.I.value = inv; } };
+    const drop = o => { scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material?.userData?.fade) c.material.dispose(); }); };
+    const mkGeo = (P, Cc, U) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); if (U) g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g; };
+    const ccwOf = pts => { let a = 0; for (let k = 0; k < pts.length; k++) { const [ax, az] = pts[k], [bx, bz] = pts[(k + 1) % pts.length]; a += ax * bz - bx * az; } return a > 0; };
+    const roofTris = (pts, y, c, RP, RC, holes = []) => { const v2 = pts.map(p => new THREE.Vector2(p[0], p[1])); if (THREE.ShapeUtils.isClockWise(v2)) v2.reverse();
+      const hs = holes.map(h => { const a = h.map(p => new THREE.Vector2(p[0], p[1])); if (!THREE.ShapeUtils.isClockWise(a)) a.reverse(); return a; }), all = v2.concat(...hs);
+      for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(v2, hs)) { for (const q of [a, d, b]) RP.push(all[q].x, y, all[q].y); for (let k = 0; k < 3; k++) RC.push(c.r, c.g, c.b); } };
+    const baseY = (x, z) => hAt(clamp(x, -EXTW, EXTW), clamp(z, -EXTW, EXTW)) - 2.2;
+    // Häuser des eigenen Viertels reichen über den Radius hinaus: dieselben OSM-Häuser aus den Kacheln dort weglassen (sonst doppelte Wände, Flackern)
+    const inPoly = (x, z, q) => { let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) { const [ax, az] = q[k], [bx, bz] = q[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
+    const OWN = new Map(), oKey = (x, z) => Math.floor(x / 25) * 4096 + Math.floor(z / 25);
+    data.b.forEach(row => { const q = decode(row, 5), cx = q.reduce((a, p) => a + p[0], 0) / q.length, cz = q.reduce((a, p) => a + p[1], 0) / q.length; if (Math.hypot(cx, cz) < KR - 80) return;
+      const k = oKey(cx, cz); if (!OWN.has(k)) OWN.set(k, []); OWN.get(k).push({ q, cx, cz }); });
+    const ownHit = (pts, cx, cz) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of OWN.get(oKey(cx + a * 25, cz + b * 25)) || []) if (inPoly(cx, cz, o.q) || inPoly(o.cx, o.cz, pts) || Math.hypot(o.cx - cx, o.cz - cz) < 4 || pts.filter(p => inPoly(p[0], p[1], o.q)).length * 2 >= pts.length || o.q.filter(p => inPoly(p[0], p[1], pts)).length * 2 >= o.q.length) return true; return false; };
+    function decodeTile(t, raw) { const H = [], ox = t.ax, oz = t.bz;
+      for (const f of raw.h) { const rings = []; let x = 0, z = 0, k = 1; while (k < f.length) { const n = f[k++], r = []; for (let q = 0; q < n; q++, k += 2) { x += f[k]; z += f[k + 1]; r.push([ox + x / 4 * t.sx, oz + z / 4]); } rings.push(r); }
+        const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz))) continue;
+        H.push({ h: (f[0] % 1000) / 2, rc: Math.floor(f[0] / 1000), pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
+      t.H = H; }
+    // Wand von a nach b (außen links), Dach auf Höhe; Mansarde bei hohen Häusern
+    function buildHouses(t, win) { const WP = [], WU = [], WC = [], RP = [], RC = [];
+      const wall = (ax, az, bx, bz, y0, y1, c, u0) => { const l = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(l / 3.2)); WP.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
+        if (win) { const v0 = u0 / 3.1, v1 = (y1 - y0 + u0) / 3.1; WU.push(0, v0, u, v0, u, v1, 0, v0, u, v1, 0, v1); } for (let k = 0; k < 6; k++) WC.push(c.r, c.g, c.b); };
+      for (const { h, rc, pts, holes, sd, y } of t.H) { const c = STONE[sd % STONE.length], r = roofOf(rc, sd), ccw = ccwOf(pts), mh = h > 12 && !holes.length ? Math.min(4, h * .2) : 0, hw = y + 2.5 + h - mh, top = y + 2.5 + h, u0 = -2.2;
+        const ring = (q, out) => { for (let k = 0; k < q.length; k++) { const [ax, az] = q[k], [bx, bz] = q[(k + 1) % q.length]; if (out) wall(bx, bz, ax, az, y, out === 2 ? top : hw, c, u0); else wall(ax, az, bx, bz, y, out === 2 ? top : hw, c, u0); } };
+        if (ccw) ring(pts, 1); else ring(pts.slice().reverse(), 1);
+        for (const ho of holes) ring(ccwOf(ho) ? ho.slice().reverse() : ho, 2);
+        if (mh) { const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length, inn = pts.map(p => [cx + (p[0] - cx) * .9, cz + (p[1] - cz) * .9]);
+          for (let k = 0; k < pts.length; k++) { const [ax, az] = pts[k], [bx, bz] = pts[(k + 1) % pts.length], [cx2, cz2] = inn[k], [dx, dz] = inn[(k + 1) % pts.length];
+            const tri = ccw ? [[bx, hw, bz], [ax, hw, az], [cx2, top, cz2], [bx, hw, bz], [cx2, top, cz2], [dx, top, dz]] : [[ax, hw, az], [bx, hw, bz], [dx, top, dz], [ax, hw, az], [dx, top, dz], [cx2, top, cz2]];
+            for (const p of tri) { RP.push(...p); RC.push(r.r, r.g, r.b); } }
+          roofTris(inn, top, r, RP, RC); } else roofTris(pts, top, r, RP, RC, holes); }
+      const g = new THREE.Group(); g.add(new THREE.Mesh(mkGeo(WP, WC, win ? WU : null), win ? wallMat : vcMat), new THREE.Mesh(mkGeo(RP, RC), vcMat)); return g; }
+    const CELL = 20, NC = 500 / CELL;
+    function buildFar(t) { const cov = new Float32Array(NC * NC), hs = new Float32Array(NC * NC), ys = new Float32Array(NC * NC), ox = t.ax, oz = t.bz, cw = CELL * t.sx;
+      for (const { h, pts, y } of t.H) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+        let ar = 0; for (let k = 0; k < pts.length; k++) { const [ax, az] = pts[k], [bx, bz] = pts[(k + 1) % pts.length]; ar += ax * bz - bx * az; } const fill = Math.min(1, Math.abs(ar) / 2 / Math.max(1, (x1 - x0) * (z1 - z0)));
+        for (let a = Math.max(0, Math.floor((x0 - ox) / cw)); a <= Math.min(NC - 1, Math.floor((x1 - ox) / cw)); a++) for (let b = Math.max(0, Math.floor((z0 - oz) / CELL)); b <= Math.min(NC - 1, Math.floor((z1 - oz) / CELL)); b++) {
+          const ov = (Math.min(x1, ox + (a + 1) * cw) - Math.max(x0, ox + a * cw)) * (Math.min(z1, oz + (b + 1) * CELL) - Math.max(z0, oz + b * CELL)) / (cw * CELL) * fill; if (ov <= 0) continue; const q = b * NC + a; cov[q] += ov; hs[q] += ov * h; ys[q] += ov * y; } }
+      const P = [], Cc = [], box = (x0, z0, x1, z1, y, h, c, r) => { const q = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]];
+        for (let k = 0; k < 4; k++) { const [ax, az] = q[k], [bx, bz] = q[(k + 1) % 4]; P.push(ax, y, az, bx, y, bz, bx, y + h, bz, ax, y, az, bx, y + h, bz, ax, y + h, az); for (let v = 0; v < 6; v++) Cc.push(c.r, c.g, c.b); }
+        P.push(x0, y + h, z0, x1, y + h, z1, x1, y + h, z0, x0, y + h, z0, x0, y + h, z1, x1, y + h, z1); for (let v = 0; v < 6; v++) Cc.push(r.r, r.g, r.b); };
+      for (let b = 0; b < NC; b++) { let a = 0; while (a < NC) { const q = b * NC + a; if (cov[q] < .3) { a++; continue; } const hq = Math.max(3, Math.round(hs[q] / cov[q] / 3) * 3), yq = ys[q] / cov[q]; let e = a + 1;
+        while (e < NC && cov[b * NC + e] >= .3 && Math.max(3, Math.round(hs[b * NC + e] / cov[b * NC + e] / 3) * 3) === hq) e++;
+        const sd = Math.abs(t.i * 7 + t.j * 13 + a * 3 + b); box(ox + a * cw + 1, oz + b * CELL + 1, ox + e * cw - 1, oz + (b + 1) * CELL - 1, yq, hq + 2.2, STONE[((sd % STONE.length) + STONE.length) % STONE.length], ROOF[sd & 3]); a = e; } }
+      return new THREE.Mesh(mkGeo(P, Cc), vcMat); }
+    let idx = null, loading = 0, acc = 0;
+    fetch(new URL("index.json", KU)).then(r => r.json()).then(ix => { idx = ix; const [la0, lo0] = ix.o, kx0 = Math.cos(la0 * Math.PI / 180) * 111320, sx = kxT / kx0, ax0 = (lo0 - LON) * kxT, bz0 = -(la0 - LAT) * 110540;
+      for (const key in ix.k) { const [i, j] = key.split("_").map(Number), ax = ax0 + i * ix.tile * sx, bz = bz0 + j * ix.tile, cx = ax + ix.tile * sx / 2, cz = bz + ix.tile / 2;
+        if (Math.hypot(cx, cz) + ix.tile * .75 < KR) continue;   // ganz im eigenen Stadtteil
+        tiles.push({ key, i, j, ax, bz, sx, cx, cz, H: null, st: 0, lv: {}, to: null, from: null, f: 1 }); } }).catch(() => {});
+    function step(dt) { if (!tiles.length) return;
+      for (const t of tiles) if (t.from) { t.f = Math.min(1, t.f + dt / .7); const a = t.lv[t.from], b = t.lv[t.to]; if (!a || !b) { if (a) a.visible = false; t.from = null; continue; } setFade(b, t.f, 0); setFade(a, t.f, 1); if (t.f >= 1) { a.visible = false; setFade(b, 1, 0); t.from = null; } }
+      acc -= dt; if (acc > 0) return; acc = .2;
+      const cp = camera.position, t0 = performance.now();
+      for (const t of tiles) t.d = Math.hypot(t.cx - cp.x, t.cz - cp.z, Math.max(0, cp.y - 250) * .9);
+      for (const t of tiles.slice().sort((a, b) => a.d - b.d)) { const want = t.d < NEAR ? "near" : t.d < MID ? "mid" : t.d < FAR ? "far" : null;
+        if (want && !t.st && loading < 4) { t.st = 1; loading++; fetch(new URL(t.key + ".json", KU)).then(r => r.json()).then(raw => { decodeTile(t, raw); t.st = 2; }).catch(() => { t.st = 0; }).finally(() => loading--); }
+        if (want && t.st === 2 && !t.lv[want] && performance.now() - t0 < BUDGET) { const o = want === "far" ? buildFar(t) : buildHouses(t, want === "near"); o.traverse(m => { m.matrixAutoUpdate = false; m.updateMatrix(); }); fadeMats(o); o.visible = false; scene.add(o); t.lv[want] = o; }
+        const target = want && t.lv[want] ? want : want ? t.to : null;
+        if (target !== t.to) { if (t.from && t.lv[t.from]) t.lv[t.from].visible = false; t.from = t.to && t.lv[t.to] ? t.to : null; t.to = target; t.f = t.from && t.to ? 0 : 1;
+          if (t.to) { t.lv[t.to].visible = true; setFade(t.lv[t.to], t.f, 0); } if (t.from) { if (t.to) setFade(t.lv[t.from], 0, 1); else { t.lv[t.from].visible = false; t.from = null; } } }
+        for (const l of ["near", "mid", "far"]) { const o = t.lv[l]; if (!o || l === t.to || l === t.from) continue; o.visible = false; if (t.d > (l === "near" ? NEAR * 1.5 : l === "mid" ? MID * 1.3 : FAR * 1.3)) { drop(o); delete t.lv[l]; } }
+        if (!want && t.H && t.d > FAR * 1.6) { t.H = null; t.st = 0; } } }
+    return { step, tiles };
+  })();
   let eiffel = null;
   const hzNear = city.horizont && Math.hypot((city.horizont.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, (city.horizont.lat - LAT) * 110540) < data.radius;   // im eigenen Viertel steht das Wahrzeichen selbst
   if (city.horizont && !hzNear) {
@@ -1894,14 +1985,18 @@ async function openCity(cityUrl, root, api) {
     const s = { o, mk, g, plane, bauU, cutAt, hasT, Hn, phase: -1, flood, occ, ix0, ix1, iz0, iz1, clones: [...clones.values()], spots, poles, planks, rails, workers, crew, cranes, lo, hi, BH, CS, cx, cz, p: -1, force: null, finished: false, fall: 0, sparkT: 0 };
     o.userData.site = s; sites.push(s); s.p = W.mk.includes(mk.name) ? 1 : bauP(mk); s.pGoal = s.pRes = s.p; s.finished = s.p >= 1; siteLevel(s, s.p); return s;
   }
-  const PHASEN = ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], phaseOf = (s, p) => p < .15 ? 0 : p < .5 ? 1 : p < .85 || !s.hasT ? 2 : 3;
+  const PH_TYP = { sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
+    chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
+    arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
+    redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"] },
+    PHASEN_OF = s => PH_TYP[s.mk.type] || ["Fundament", "Mauern", "Dach", "der Turm"], phaseOf = (s, p) => p < .15 ? 0 : p < .5 ? 1 : p < .85 || !s.hasT ? 2 : 3;
   function siteLevel(s, p) {
     const cA = s.cutAt(0, p), cT = s.cutAt(1, p), y = Math.max(cA, s.hasT ? cT : cA);
     s.bauU.uCutA.value = cA; s.bauU.uCutT.value = cT; s.plane.constant = p >= 1 ? 1e6 : s.o.position.y + y + .01;
     s.clones.forEach(m => { const sd = p >= 1 ? m.userData.side0 : THREE.DoubleSide; if (m.side !== sd) { m.side = sd; m.needsUpdate = true; } });
     let n = 0; while (n < s.spots.length && s.spots[n].t <= p) n++;
     s.poles.count = n * 2; s.planks.count = n; s.rails.count = n * 2; [s.poles, s.planks, s.rails].forEach(m => m.instanceMatrix.needsUpdate = true); s.nSpots = n; s.y = y;
-    const ph = phaseOf(s, p); if (s.phase >= 0 && ph > s.phase && p < 1 && s.o.visible) { const wp = s.o.position; label("🏗️ Neue Bauphase: " + PHASEN[ph], wp.x, wp.y + Math.min(y, s.hi) + 14, wp.z, "bubble", 4.5); api.sound?.("good"); } s.phase = ph;
+    const ph = phaseOf(s, p); if (s.phase >= 0 && ph > s.phase && p < 1 && s.o.visible) { const wp = s.o.position; label("🏗️ Neue Bauphase: " + PHASEN_OF(s)[ph], wp.x, wp.y + Math.min(y, s.hi) + 14, wp.z, "bubble", 4.5); api.sound?.("good"); } s.phase = ph;
     s.g.visible = p < 1 || s.fall > 0;
   }
   // Kran-Ablauf: Liste von Zielposen { a: Drehwinkel, r: Laufkatze, h: Hakenhöhe, d: Dauer, go: bei Ende }; Hakenhöhe in Bauwerk-Koordinaten
@@ -2201,7 +2296,9 @@ async function openCity(cityUrl, root, api) {
     const next = MARKS.filter(m => m.d <= shownD && !markOn(m)).map(m => ({ m, left: m.at + 1 - builtIn(m.d) })).sort((a, b) => a.left - b.left)[0];
     if (next) { const pct = (1 - next.left / Math.max(next.m.at + 1, next.left)) * 100;
       $("#s-goal").innerHTML = `<div class="r"><span>Nächstes Wahrzeichen</span><span>noch <b>${next.left}</b> ${next.left === 1 ? "Wort" : "Wörter"}</span></div><b class="n">★ ${esc(next.m.name)}</b><div class="s-bar"><i style="width:${pct}%"></i></div>`; }
-    else $("#s-goal").innerHTML = shownD < DIST.length - 1 ? `<div class="r"><span>Alle Wahrzeichen hier stehen</span></div><b class="n">Schaff eine Unit, dann lichtet sich der Nebel über ${esc(DIST[shownD + 1][0])}</b>`
+    const bauNext = !next && MARKS.filter(m => m.d <= shownD && m.bau && markOn(m) && bauP(m) < 1).map(m => ({ m, left: Math.max(1, Math.ceil(m.at + m.bau - builtIn(m.d))), p: bauP(m) })).sort((a, b) => a.left - b.left)[0];
+    if (bauNext) $("#s-goal").innerHTML = `<div class="r"><span>🏗️ Baustelle</span><span>noch <b>${bauNext.left}</b> ${bauNext.left === 1 ? "Wort" : "Wörter"}</span></div><b class="n">${esc(bauNext.m.name)}</b><div class="s-bar"><i style="width:${Math.round(bauNext.p * 100)}%"></i></div>`;
+    else if (!next) $("#s-goal").innerHTML = shownD < DIST.length - 1 ? `<div class="r"><span>Alle Wahrzeichen hier stehen</span></div><b class="n">Schaff eine Unit, dann lichtet sich der Nebel über ${esc(DIST[shownD + 1][0])}</b>`
       : `<b class="n">Ganz ${esc(data.name)} ist offen!</b><div class="r"><span>${esc(T_.weiter || "Jedes neue Wort baut weiter.")}</span></div>`;
     marks.forEach(o => { const mk = o.userData.mk, on = markOn(mk) && (W.mk.includes(mk.name) || !!mk.bau); o.visible = on; });
   }
@@ -2277,7 +2374,7 @@ async function openCity(cityUrl, root, api) {
   function markSheet(mk, quiet) {
     if (!quiet && mk.d <= shownD) { api.sound?.("tap"); flyTo(mk.x, hAt(mk.x, mk.z) + 12, mk.z, (VIEWD[mk.type] || 90), 1.05, undefined, 1.6); }
     const bs = sites.find(q => q.mk === mk && !q.finished && q.g.visible && q.o.visible && markOn(mk)), on = !bs && markOn(mk) && W.mk.includes(mk.name), left = mk.at + 1 - builtIn(mk.d), txt = (city.wahrzeichen || {})[mk.name] || "";
-    sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN[phaseOf(bs, bs.p)]}. Noch ${Math.max(1, Math.ceil(mk.at + mk.bau - builtIn(mk.d)))} Wörter, dann ist es fertig.</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
+    sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${Math.max(1, Math.ceil(mk.at + mk.bau - builtIn(mk.d)))} Wörter, dann ist es fertig.</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
     if ($("#s-more")) $("#s-more").onclick = () => infoSheet(mk);
     el.querySelectorAll("#s-sheet .s-bw").forEach(x => x.onclick = () => api.say?.(BAU_WORTE[+x.dataset.i][0]));
   }
@@ -2561,7 +2658,7 @@ async function openCity(cityUrl, root, api) {
     placeCam();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo));
+    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -2650,5 +2747,5 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
+  return { close, _probe: { kach, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
