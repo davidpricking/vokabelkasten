@@ -2014,6 +2014,7 @@ function renderWelt() {
   document.body.classList.add("weltopen");
   import(PROFIL.welt === "camden" ? "./welt/welt.js" : `./welt/${PROFIL.welt}.js`).then(m => m.open(document.body, {
     cards: () => S.cards, state: S.welt, save, units: weltUnits,
+    streak: liveStreak, gram: () => Object.values(S.gcat || {}).reduce((n, lang) => n + Object.values(lang).reduce((m, t) => m + Object.values(t).filter(c => c && c.lv >= 3).length, 0), 0),
     treasure: { ready: treasureReady(), day: dayKey(), claim: () => { dayLog().treasure = 1; earnPack({ up: 6, sat: 1 }, true); save(); } },
     say: canSpeak ? t => say(t, PROFIL.weltSay || "en-GB") : null,
     sound: k => sound(k), confetti,
