@@ -166,7 +166,7 @@ const out = {
   name: cfg.name, stadt: cfg.stadt, origin: cfg.origin, radius: R, scale: .1,
   hill: cfg.hill ? { ...cfg.hill, xz: ll(cfg.hill.lat, cfg.hill.lon).map(v => Math.round(v)) } : null,
   districts: cfg.districts.map(([n, lat, lon, bonus]) => [n, ...ll(lat, lon).map(v => Math.round(v)), bonus]),
-  landmarks: marks.map(({ name, type, d, at, rot, xz }) => ({ name, type, d, at, rot: rot || 0, x: Math.round(xz[0] * 10) / 10, z: Math.round(xz[1] * 10) / 10 })),
+  landmarks: marks.map(({ name, type, d, at, rot, bau, xz }) => ({ name, type, d, at, rot: rot || 0, ...(bau ? { bau } : {}), x: Math.round(xz[0] * 10) / 10, z: Math.round(xz[1] * 10) / 10 })),
   names,
   // je Gebäude: [Höhe dm (0 = unbekannt), Art, Name-Index (-1), Laden (0 keiner, 1 Bäckerei, 2 Café, 3 Atelier, 4 Laden), Sockel dm, x0, z0, x1, z1, …]
   b: kept.map(b => [b.h ? Math.round(b.h * 10) : 0, b.k, b.name ? nameIdx(b.name) : -1, b.shop || 0, Math.round(b.min * 10), ...flat(b.pts)]),
