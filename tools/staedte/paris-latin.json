@@ -1,0 +1,28 @@
+{
+  "name": "Quartier Latin",
+  "stadt": "Paris",
+  "out": "welt/paris/latin.json",
+  "origin": [48.8460, 2.3430],
+  "radius": 720,
+  "fineStep": 2,
+  "mainRoads": ["Boulevard Saint-Michel", "Boulevard Saint-Germain", "Rue Soufflot", "Rue Saint-Jacques", "Rue Monge", "Rue Gay-Lussac", "Rue de Vaugirard", "Rue des Écoles", "Boulevard de Port-Royal", "Rue Claude Bernard", "Rue d'Assas", "Avenue de l'Observatoire", "Rue de Médicis", "Place du Panthéon", "Place Edmond Rostand"],
+  "busRoads": ["Boulevard Saint-Michel", "Boulevard Saint-Germain", "Rue Monge"],
+  "districts": [
+    ["Panthéon", 48.84619, 2.34607, 90],
+    ["Sorbonne", 48.8489, 2.3432, 0],
+    ["Luxembourg", 48.8465, 2.3375, 0],
+    ["Saint-Michel", 48.8508, 2.3445, 0],
+    ["Mouffetard", 48.8425, 2.3497, 0],
+    ["Val-de-Grâce", 48.8410, 2.3425, 0]
+  ],
+  "landmarks": [
+    { "name": "Le Panthéon", "type": "pantheon", "lat": 48.84619, "lon": 2.34607, "d": 0, "at": 0, "clear": 58, "rot": 0 },
+    { "name": "Saint-Étienne-du-Mont", "type": "label", "lat": 48.84655, "lon": 2.34806, "d": 0, "at": 6, "clear": 0 },
+    { "name": "La Sorbonne", "type": "label", "lat": 48.8489, "lon": 2.3430, "d": 1, "at": 5, "clear": 0 },
+    { "name": "Le Jardin du Luxembourg", "type": "label", "lat": 48.8465, "lon": 2.3370, "d": 2, "at": 4, "clear": 0 },
+    { "name": "La Fontaine Médicis", "type": "label", "lat": 48.84806, "lon": 2.33929, "d": 2, "at": 9, "clear": 0 },
+    { "name": "La Rue Mouffetard", "type": "label", "lat": 48.8425, "lon": 2.3496, "d": 4, "at": 5, "clear": 0 },
+    { "name": "Le Val-de-Grâce", "type": "label", "lat": 48.84053, "lon": 2.34188, "d": 5, "at": 7, "clear": 0 }
+  ],
+  "river": false
+}
