@@ -1432,7 +1432,8 @@ function answered(card, result, sol, dir, typed) {
   const firstTime = !(card.id in R.first), from = card.level;
   const dl = dayLog(); dl.ans++; if (result !== "bad") dl.right++;
   if (firstTime && !R.practice) { delete card.chk; taskDone(); }
-  if (firstTime) { R.first[card.id] = result; if (result !== "bad") R.good++; if (!R.practice) grade(card, result); else if (card.level > 0) { if (result === "bad") grade(card, "bad"); else if (result === "good") rest(card); } }
+  if (firstTime) { R.first[card.id] = result; if (result !== "bad") R.good++; if (!R.practice) grade(card, result); else if (R.unit === PICK && card.level === 0) { if (result !== "bad") grade(card, "good"); }   // Spezielles Üben: neue Wörter kommen in Fach 1, weiter geht es nur in der Tagesrunde
+      else if (card.level > 0) { if (result === "bad") grade(card, "bad"); else if (result === "good") rest(card); } }
   if (firstTime && !R.practice && R.known && R.known[card.id] && from === 0 && result === "good") { card.level = 5; card.st = 30; card.df = 5; card.ivl = 30; card.due = spreadDue(7, 56); }
   // Verwechslung: Die Antwort ist ein anderes Wort aus dem Kasten. Beide werden als Paar gemerkt und gleich zusammen abgefragt.
   const side = dir === "en-de" ? "de" : "en";
@@ -1548,7 +1549,7 @@ function renderSummary() {
     ${`<p>${g === n ? "Alles beim ersten Versuch gewusst." : "beim ersten Versuch gewusst. Die anderen hast du am Ende auch geschafft."}</p>`}
     ${(() => { const fixed = Object.entries(R.first).filter(([id, r]) => r === "bad" && !id.startsWith("g|") && R.done.has(id)).map(([id]) => S.cards.find(c => c.id === id)).filter(Boolean);
       return fixed.length ? `<p class="small">Am Ende geschafft: ${fixed.slice(0, 6).map(c => `<b>${esc(c.en)}</b>`).join(", ")}${fixed.length > 6 ? " …" : ""}. Morgen kommen sie wieder, dann zählt es.</p>` : ""; })()}
-    ${R.mock ? "" : R.practice ? '<p class="muted small">Beim freien Üben und beim Testtraining bleiben richtige Wörter in ihrem Fach, ihre Wartezeit beginnt neu. Falsche rutschen zwei Fächer zurück und kommen morgen wieder.</p>'
+    ${R.mock ? "" : R.practice ? (R.unit === PICK ? '<p class="muted small">Neue Wörter, die du richtig hattest, liegen jetzt in Fach 1. Weiter nach hinten kommen Wörter nur in der Tagesrunde.</p>' : "") + '<p class="muted small">Beim freien Üben und beim Testtraining bleiben richtige Wörter in ihrem Fach, ihre Wartezeit beginnt neu. Falsche rutschen zwei Fächer zurück und kommen morgen wieder.</p>'
       : `<div class="moves">${R.up ? `<span class="up">${R.up} ${R.up === 1 ? "Karte" : "Karten"} nach hinten</span>` : ""}${R.down ? `<span class="down">${R.down} zurück</span>` : ""}</div>
          ${kastenHtml(levelCounts())}`}
     ${monsterSummary()}
