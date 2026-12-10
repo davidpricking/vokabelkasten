@@ -791,7 +791,7 @@ function bindBackup() {
 // ---------- Meine Wörter: Units verwalten und Abfrage einstellen (eigene Seite, damit die Startseite kurz bleibt) ----------
 // ---------- Klassenarbeit: Datum + Units, die App plant bis dahin ----------
 // Ein Wort ist „sicher“, wenn es an zwei verschiedenen Tagen ohne Hilfe gewusst wurde (card.xok, card.xday).
-const EXAM = "\u0000exam", MOCK = "\u0000mock";
+const EXAM = "\u0000exam", MOCK = "\u0000mock", PICK = "\u0000pick";
 // Probe-Klassenarbeit als Arbeitsbogen: klassenarbeit.js (Vorlage zum Umbauen steht dort)
 let kaInst = null;
 function KA() { return kaInst || (kaInst = window.KA_MAKE({ L, exam, examCards, cardsAll, gData, gStore, shuffle, clozeOf, tileTarget, canHear, say, check, gnorm, esc, $, h, toast, renderHome, startRound, MOCK, save, getApp: () => app })); }
@@ -939,6 +939,8 @@ function startRound(unit) {
     pick = shuffle(p.slice(0, ROUND_SIZE));
   } else if (unit === MOCK) {
     const ids = L().mockFix || []; pick = shuffle(cardsAll().filter(c => ids.includes(c.id)));   // Fehler aus der Probearbeit
+  } else if (unit === PICK) {   // Spezielle Vokabeln: genau die ausgewählten Wörter (höchstens 30 zufällige)
+    const ids = new Set((S.pickRun || {}).ids || []); pick = shuffle(cardsL().filter(c => ids.has(c.id))).slice(0, PICK_MAX);
   } else if (unit === FREE) {
     const all = cardsL().filter(c => c.level || !isPaused(c));
     pick = shuffle([...all]).sort((a, b) => a.level - b.level).slice(0, Math.max(ROUND_SIZE, Math.ceil(all.length / 3)));
@@ -1010,7 +1012,8 @@ function renderCard() {
   // Ganz neues Wort: erst anschauen, dann kommt es gleich in der Runde zum selbst Legen (das zählt)
   if (!vf && card.level === 0 && !R.practice && !R.seen[card.id] && !(card.id in R.first)) return renderPreview(card);
   // Gekonnt einsortiert, „Kenn ich schon“ oder Schreibwort: in der schweren Richtung prüfen
-  const dir = vf ? "verb" : R.exam ? (clozeOf(card) && Math.random() < .4 ? "cloze" : "de-en")
+  const pm = R.unit === PICK && !vf ? (S.pickRun || {}).mode || "mix" : "mix";
+  const dir = vf ? "verb" : pm === "hear" && canHear() ? "hear" : pm === "ende" ? "en-de" : pm !== "mix" ? "de-en" : R.exam ? (clozeOf(card) && Math.random() < .4 ? "cloze" : "de-en")
     : (card.chk || R.known[card.id] || card.spell) && !R.practice ? "de-en" : dirFor(card);
   const cz = dir === "cloze" && clozeOf(card), kdir = dir === "en-de" ? "en-de" : "de-en";
   const q = vf ? vf[0] : dir === "en-de" ? card.en : card.de;
@@ -1025,9 +1028,9 @@ function renderCard() {
   const useChoice = card.level <= 1 && fresh && pool.length >= 3 && !R.practice && !R.seen[card.id];
   // Hilfe nimmt mit dem Fach ab: Fach 1–3 Kacheln (ab Fach 3 mit mehr Fallen), ab Fach 4 selbst schreiben, Kacheln nur als Hilfe
   const spellDay = ((card.spell || R.known[card.id]) && !R.practice && dir === "de-en") || (R.exam && (R.mock || card.level >= 2));   // Schreibwort / „Kenn ich schon“: ganzes Wort ohne Hilfe
-  const mode = useChoice ? "choice" : spellDay || S.input === "keyboard" || dir === "hear" || cz || (dir === "de-en" && card.level >= 4) ? "keyboard" : dir === "en-de" ? "speak" : "tiles";
+  const mode = pm === "choice" || (pm === "ende" && pool.length >= 3) ? "choice" : pm === "tiles" ? "tiles" : pm === "keyboard" || pm === "hear" ? "keyboard" : useChoice ? "choice" : spellDay || S.input === "keyboard" || dir === "hear" || cz || (dir === "de-en" && card.level >= 4) ? "keyboard" : dir === "en-de" ? "speak" : "tiles";
   R.mode = mode;
-  const label = R.unit === FREE ? " · Freies Üben" : R.unit && R.unit.startsWith(TAG) ? (R.unit.startsWith(TAG + WB) ? " · Wordbank " + esc(R.unit.slice((TAG + WB).length).replace(/-/g, " ")) : " · #" + esc(R.unit.slice(TAG.length))) : R.fix ? " · Fehler aus der Probearbeit" : R.exam ? " · Klassenarbeit" : R.practice ? " · Testtraining" : "";
+  const label = R.unit === PICK ? " · Spezielle Vokabeln" : R.unit === FREE ? " · Freies Üben" : R.unit && R.unit.startsWith(TAG) ? (R.unit.startsWith(TAG + WB) ? " · Wordbank " + esc(R.unit.slice((TAG + WB).length).replace(/-/g, " ")) : " · #" + esc(R.unit.slice(TAG.length))) : R.fix ? " · Fehler aus der Probearbeit" : R.exam ? " · Klassenarbeit" : R.practice ? " · Testtraining" : "";
   app.replaceChildren(h(`${roundHead()}
     <div class="icard" id="icard">
       <div class="spread"><span class="eyebrow">${vf ? (S.verbPP ? "Simple past und past participle" : "Simple past") : dir === "hear" ? "Hörkarte · schreib, was du hörst" : cz ? "Lückensatz · welches Wort fehlt?" : dir === "de-en" ? `Deutsch → ${esc(lname)}` : `${esc(lname)} → Deutsch`}${label}</span>
@@ -1538,7 +1541,7 @@ function renderSummary() {
   if (R.unit && R.unit.startsWith(TAG)) dayLog().tag = 1;
   const doneQ = checkQuests();
   checkBadges(); save();
-  const what = R.fix ? "Fehler aus der Probearbeit geübt" : R.unit === FREE || (R.unit && R.unit.startsWith(TAG)) ? "Übungsrunde geschafft" : R.practice ? "Testtraining geschafft" : "Runde geschafft";
+  const what = R.unit === PICK ? "Spezielle Vokabeln geübt" : R.fix ? "Fehler aus der Probearbeit geübt" : R.unit === FREE || (R.unit && R.unit.startsWith(TAG)) ? "Übungsrunde geschafft" : R.practice ? "Testtraining geschafft" : "Runde geschafft";
   app.replaceChildren(h(`<div class="done">
     <p class="eyebrow">${what}</p>
     <div class="score">${g}/${n}</div>
@@ -1998,6 +2001,7 @@ function playSection() {
       ${tile("tAlbum", "📒", "Sticker-Album", albumOpenCount().join(" von "), S.albumNew ? "Neue Seite!" : "")}
       ${duel ? tile("tSprint", "⏱️", "Auf Zeit üben", recs ? `${recs} ${recs === 1 ? "Rekord" : "Rekorde"}` : "Jag deinen Rekord", "") : ""}
       ${duel ? tile("tDuel", "⚔️", "Duell", tally.length ? tally.slice(0, 2).map(([nm, w]) => `${esc(nm)} ${w}`).join(" : ") : "Zu zweit an einem Handy", "") : ""}
+      ${has ? tile("tPick", "🎯", "Spezielle Vokabeln üben", "Du wählst Wörter und Übung", "") : ""}
       ${tile("tBadges", "🏅", "Abzeichen", `${earned} von ${BADGES.length}`, "")}
     </div>
   </section>`;
@@ -2008,6 +2012,7 @@ function bindPlay() {
   $("#tAlbum").onclick = () => renderAlbum();
   $("#tBadges").onclick = () => renderBadges();
   if ($("#tSprint")) $("#tSprint").onclick = renderSprint;
+  if ($("#tPick")) $("#tPick").onclick = renderPick;
   if ($("#tDuel")) $("#tDuel").onclick = renderDuelSetup;
 }
 function renderWelt() {
@@ -3693,6 +3698,54 @@ function renderSprintUnit(u) {
     $$(".partcheck input").forEach(c => c.onchange = () => set(c.checked ? [...sel, c.dataset.p] : sel.filter(p => p !== c.dataset.p)));
     $("#spGo").onclick = () => startSprint(u, { key, name: groups.length > 1 && pick.length < groups.length ? `Teil ${pick.map(g => g.p).join(", ")}` : "ganze Unit", cards: pick.flatMap(g => g.l) });
   };
+  draw(); window.scrollTo(0, 0);
+}
+// Spezielle Vokabeln üben (Davids Wunsch): Unit wählen, Abschnitte und einzelne Wörter anhaken, Übungsart wählen.
+// Gezählt wird wie beim Testtraining: Richtige bleiben im Fach, Falsche rutschen zurück. Die Auswahl bleibt gespeichert.
+const PICK_MAX = 30;
+const PICK_MODES = [["mix", "Gemischt", "wie in der Tagesrunde"], ["choice", "Auswählen", "aus 4 Antworten"], ["tiles", "Ergänzen", "Buchstaben legen"],
+  ["keyboard", "Selbst schreiben", "ganzes Wort tippen"], ["hear", "Hören", "anhören und schreiben"], ["ende", "Umgekehrt", "Fremdsprache → Deutsch"]];
+function renderPick() {
+  const units = [...new Set(cardsL().map(c => c.unit))].filter(u => unitPartList(u).length), sel = S.pickSel || {};
+  app.replaceChildren(h(`
+    <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Spezielle Vokabeln</h2></div>
+    <p class="muted small">Wähl eine ${isEn() ? "Unit" : "Unité"}. Danach hakst du Abschnitte oder einzelne Wörter an und suchst dir aus, wie du üben willst.</p>
+    <div class="sprintparts">${units.map((u, i) => { const n = (sel[S.cur + "|" + u] || []).length;
+      return `<button class="sprintpart${n ? " done" : ""}" data-i="${i}"><b style="overflow-wrap:anywhere">${esc(u)}</b><span class="rec">${n ? `${n} gewählt` : "–"}</span></button>`; }).join("")
+      || `<p class="muted">Noch keine freigeschalteten Wörter.</p>`}</div>`));
+  $("#back").onclick = renderHome;
+  $$(".sprintpart").forEach(b => b.onclick = () => renderPickUnit(units[+b.dataset.i]));
+  window.scrollTo(0, 0);
+}
+function renderPickUnit(u) {
+  const groups = unitPartList(u), all = groups.flatMap(g => g.l), k0 = S.cur + "|" + u;
+  S.pickSel = S.pickSel || {};
+  const ids = () => new Set((S.pickSel[k0] || []).filter(id => all.some(c => c.id === id)));
+  const open = new Set();
+  const draw = () => {
+    const on = ids(), n = on.size, mode = S.pickMode || "mix", modes = PICK_MODES.filter(m => m[0] !== "hear" || canHear());
+    app.replaceChildren(h(`
+      <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2 style="overflow-wrap:anywhere">${esc(u)}</h2></div>
+      <div class="row"><button class="btn ghost small" id="pAll">Alle</button><button class="btn ghost small" id="pNone">Keine</button></div>
+      <div class="picklist">${groups.map((g, gi) => { const k = g.l.filter(c => on.has(c.id)).length, st = k === g.l.length ? "on" : k ? "some" : "";
+        return `<div class="pickgrp ${st}"><div class="pickhead"><label class="partcheck${st === "on" ? " on" : ""}"><input type="checkbox" data-g="${gi}"${st === "on" ? " checked" : ""}><b>${g.p !== "alle" ? esc(g.p) : "Alle Wörter"}</b><span class="small muted">${k ? `${k} von ${g.l.length}` : g.l.length}</span></label>
+          <button class="link small" data-open="${gi}" aria-expanded="${open.has(gi)}">${open.has(gi) ? "Wörter zu" : "Einzelne Wörter"}</button></div>
+          ${open.has(gi) ? `<div class="pickwords">${g.l.map(c => `<button class="pickw${on.has(c.id) ? " on" : ""}" data-w="${esc(c.id)}" aria-pressed="${on.has(c.id)}"><b>${esc(c.en)}</b><span class="small muted">${esc(c.de)}</span></button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
+      <section class="panel"><b>Wie willst du üben?</b>
+        <div class="pickmodes">${modes.map(m => `<button class="pickmode${m[0] === mode ? " on" : ""}" data-m="${m[0]}" aria-pressed="${m[0] === mode}"><b>${m[1]}</b><span class="small muted">${m[2]}</span></button>`).join("")}</div>
+        <div class="spread" style="margin-top:10px"><b>${n} ${n === 1 ? "Wort" : "Wörter"} ausgewählt</b></div>
+        ${n > PICK_MAX ? `<p class="muted small">Pro Runde kommen ${PICK_MAX} zufällige davon.</p>` : ""}
+        <button class="btn big wide" id="pkGo"${n ? "" : " disabled"}>🎯 Los</button></section>`));
+    $("#back").onclick = renderPick;
+    const set = l => { S.pickSel[k0] = [...l]; save(); keepScroll(draw); };
+    $("#pAll").onclick = () => set(all.map(c => c.id)); $("#pNone").onclick = () => set([]);
+    $$("[data-g]").forEach(c => c.onchange = () => { const s2 = ids(); groups[+c.dataset.g].l.forEach(x => c.checked ? s2.add(x.id) : s2.delete(x.id)); set(s2); });
+    $$("[data-open]").forEach(b => b.onclick = () => { const gi = +b.dataset.open; open.has(gi) ? open.delete(gi) : open.add(gi); keepScroll(draw); });
+    $$("[data-w]").forEach(b => b.onclick = () => { const s2 = ids(), id = b.dataset.w; s2.has(id) ? s2.delete(id) : s2.add(id); set(s2); });
+    $$("[data-m]").forEach(b => b.onclick = () => { S.pickMode = b.dataset.m; save(); keepScroll(draw); });
+    $("#pkGo").onclick = () => { S.pickRun = { ids: [...on], mode }; save(); startRound(PICK); };
+  };
+  if (!S.pickSel[k0]) S.pickSel[k0] = [];
   draw(); window.scrollTo(0, 0);
 }
 function startSprint(u, p, name = S.name || "Ich") {
