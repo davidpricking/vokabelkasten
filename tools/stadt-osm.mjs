@@ -155,7 +155,9 @@ for (const el of osm.elements) {
 
 // Wahrzeichen: Häuser am Ort eines selbst gebauten Wahrzeichens fallen weg
 const marks = cfg.landmarks.map(m => ({ ...m, xz: ll(m.lat, m.lon) }));
-const kept = buildings.filter(b => !marks.some(m => m.clear && Math.hypot(b.c[0] - m.xz[0], b.c[1] - m.xz[1]) < m.clear));
+// clearKlein [Radius, Fläche]: nur kleine Bauten im weiteren Umkreis (z. B. die kleinen Pyramiden; der Louvre-Palast bleibt)
+const kept = buildings.filter(b => !marks.some(m => (m.clear && Math.hypot(b.c[0] - m.xz[0], b.c[1] - m.xz[1]) < m.clear) ||
+  (m.clearKlein && b.a < m.clearKlein[1] && Math.hypot(b.c[0] - m.xz[0], b.c[1] - m.xz[1]) < m.clearKlein[0])));
 // Läden auf die Häuser verteilen, in denen sie liegen (nächstes Haus bis 12 m)
 for (const s of SHOPS) { let best = null, bd = 12; for (const b of kept) { const d = Math.hypot(b.c[0] - s.p[0], b.c[1] - s.p[1]) - Math.sqrt(b.a / Math.PI); if (d < bd) { bd = d; best = b; } } if (best && !best.shop) { best.shop = s.k; if (s.name && !best.name) best.name = s.name; } }
 // Reihenfolge: von der Mitte nach außen (das Spiel verteilt danach auf die Viertel)
@@ -166,7 +168,7 @@ const out = {
   name: cfg.name, stadt: cfg.stadt, origin: cfg.origin, radius: R, scale: .1,
   hill: cfg.hill ? { ...cfg.hill, xz: ll(cfg.hill.lat, cfg.hill.lon).map(v => Math.round(v)) } : null,
   districts: cfg.districts.map(([n, lat, lon, bonus]) => [n, ...ll(lat, lon).map(v => Math.round(v)), bonus]),
-  landmarks: marks.map(({ name, type, d, at, rot, bau, xz }) => ({ name, type, d, at, rot: rot || 0, ...(bau ? { bau } : {}), x: Math.round(xz[0] * 10) / 10, z: Math.round(xz[1] * 10) / 10 })),
+  landmarks: marks.map(({ name, type, d, at, rot, bau, ziegel, xz }) => ({ name, type, d, at, rot: rot || 0, ...(bau ? { bau } : {}), ...(ziegel ? { ziegel } : {}), x: Math.round(xz[0] * 10) / 10, z: Math.round(xz[1] * 10) / 10 })),
   names,
   // je Gebäude: [Höhe dm (0 = unbekannt), Art, Name-Index (-1), Laden (0 keiner, 1 Bäckerei, 2 Café, 3 Atelier, 4 Laden), Sockel dm, x0, z0, x1, z1, …]
   b: kept.map(b => [b.h ? Math.round(b.h * 10) : 0, b.k, b.name ? nameIdx(b.name) : -1, b.shop || 0, Math.round(b.min * 10), ...flat(b.pts)]),

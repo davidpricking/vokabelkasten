@@ -1,0 +1,29 @@
+{
+  "name": "Louvre",
+  "stadt": "Paris",
+  "out": "welt/paris/louvre.json",
+  "origin": [48.8612, 2.3368],
+  "radius": 720,
+  "fineStep": 2,
+  "mainRoads": ["Rue de Rivoli", "Rue du Louvre", "Rue Saint-Honoré", "Avenue de l'Opéra", "Quai François Mitterrand", "Quai du Louvre", "Quai des Tuileries", "Pont Royal", "Pont Neuf", "Pont du Carrousel", "Rue de Richelieu", "Rue des Pyramides", "Place du Carrousel", "Place André Malraux", "Rue du Pont Neuf", "Rue Croix des Petits Champs", "Rue Berger", "Rue de Castiglione", "Rue Coquillière", "Rue Montmartre", "Rue Rambuteau"],
+  "busRoads": ["Rue de Rivoli", "Avenue de l'Opéra", "Rue du Louvre"],
+  "districts": [
+    ["Pyramide", 48.86101, 2.33585, 90],
+    ["Tuileries", 48.8632, 2.3285, 0],
+    ["Palais-Royal", 48.8637, 2.3370, 0],
+    ["Les Halles", 48.8622, 2.3450, 0],
+    ["Pont des Arts", 48.8584, 2.3375, 0],
+    ["Saint-Germain-l'Auxerrois", 48.8597, 2.3413, 0]
+  ],
+  "landmarks": [
+    { "name": "La Pyramide du Louvre", "type": "pyramide", "lat": 48.86099, "lon": 2.33579, "d": 0, "at": 0, "clear": 24, "clearKlein": [60, 200], "rot": -0.362, "bau": 40 },
+    { "name": "L'Arc de Triomphe du Carrousel", "type": "label", "lat": 48.86173, "lon": 2.33291, "d": 0, "at": 6, "clear": 0 },
+    { "name": "Le Jardin des Tuileries", "type": "label", "lat": 48.8634, "lon": 2.3270, "d": 1, "at": 4, "clear": 0 },
+    { "name": "Le Palais-Royal", "type": "label", "lat": 48.8637, "lon": 2.3372, "d": 2, "at": 5, "clear": 0 },
+    { "name": "Saint-Eustache", "type": "label", "lat": 48.8634, "lon": 2.34518, "d": 3, "at": 5, "clear": 0 },
+    { "name": "La Bourse de Commerce", "type": "label", "lat": 48.86282, "lon": 2.34282, "d": 3, "at": 8, "clear": 0 },
+    { "name": "Le Pont des Arts", "type": "label", "lat": 48.85844, "lon": 2.33754, "d": 4, "at": 4, "clear": 0 },
+    { "name": "Saint-Germain-l'Auxerrois", "type": "label", "lat": 48.8595, "lon": 2.34134, "d": 5, "at": 6, "clear": 0 }
+  ],
+  "river": true
+}

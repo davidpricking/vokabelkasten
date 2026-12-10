@@ -1,0 +1,29 @@
+{
+  "name": "Le Marais",
+  "stadt": "Paris",
+  "out": "welt/paris/marais.json",
+  "origin": [48.8570, 2.3605],
+  "radius": 720,
+  "fineStep": 2,
+  "mainRoads": ["Rue de Rivoli", "Rue des Francs Bourgeois", "Rue de Turenne", "Rue Saint-Antoine", "Boulevard Beaumarchais", "Rue Saint-Paul", "Quai de l'Hôtel de Ville", "Quai des Célestins", "Rue Rambuteau", "Rue du Temple", "Rue Vieille du Temple", "Rue des Archives", "Rue Beaubourg", "Rue du Renard", "Boulevard Henri IV", "Boulevard Bourdon", "Rue de Sévigné", "Place de la Bastille", "Pont Louis-Philippe", "Pont Marie", "Pont de Sully", "Rue François Miron", "Place des Vosges"],
+  "busRoads": ["Rue de Rivoli", "Rue Saint-Antoine", "Boulevard Beaumarchais", "Rue du Renard"],
+  "districts": [
+    ["Place des Vosges", 48.85563, 2.36555, 90],
+    ["Saint-Paul", 48.8546, 2.3614, 0],
+    ["Rue des Rosiers", 48.8570, 2.3590, 0],
+    ["Archives", 48.8597, 2.3575, 0],
+    ["Beaubourg", 48.8606, 2.3524, 0],
+    ["Bastille", 48.8534, 2.3688, 0]
+  ],
+  "landmarks": [
+    { "name": "La Place des Vosges", "type": "label", "lat": 48.85563, "lon": 2.36555, "d": 0, "at": 0, "clear": 0, "rot": -0.227, "ziegel": [63, 98] },
+    { "name": "L'Hôtel de Sully", "type": "label", "lat": 48.85464, "lon": 2.36381, "d": 0, "at": 7, "clear": 0 },
+    { "name": "Saint-Paul-Saint-Louis", "type": "label", "lat": 48.85461, "lon": 2.36144, "d": 1, "at": 5, "clear": 0 },
+    { "name": "La Rue des Rosiers", "type": "label", "lat": 48.85623, "lon": 2.36126, "d": 2, "at": 4, "clear": 0 },
+    { "name": "Le Musée Carnavalet", "type": "label", "lat": 48.8576, "lon": 2.3625, "d": 3, "at": 6, "clear": 0 },
+    { "name": "Le Centre Pompidou", "type": "label", "lat": 48.86052, "lon": 2.35244, "d": 4, "at": 4, "clear": 0 },
+    { "name": "La Fontaine Stravinsky", "type": "label", "lat": 48.85948, "lon": 2.35149, "d": 4, "at": 8, "clear": 0 },
+    { "name": "La Colonne de Juillet", "type": "label", "lat": 48.85317, "lon": 2.36914, "d": 5, "at": 5, "clear": 0 }
+  ],
+  "river": true
+}

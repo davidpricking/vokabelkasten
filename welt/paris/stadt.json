@@ -4,10 +4,10 @@
   "farbe": "#1C3F94",
   "busfarbe": "#2E8B57",
   "boden": "#D9CCB4",
-  "teile": ["montmartre.json", "cite.json", "eiffel.json", "arc.json", "latin.json"],
+  "teile": ["montmartre.json", "cite.json", "eiffel.json", "arc.json", "latin.json", "louvre.json", "marais.json"],
   "kacheln": "kacheln/",
-  "teilnamen": {"montmartre": "Montmartre", "cite": "Île de la Cité", "eiffel": "Tour Eiffel", "arc": "Arc de Triomphe", "latin": "Quartier Latin"},
-  "teilorte": {"montmartre": "in Montmartre", "cite": "auf der Île de la Cité", "eiffel": "am Eiffelturm", "arc": "am Arc de Triomphe", "latin": "im Quartier Latin"},
+  "teilnamen": {"montmartre": "Montmartre", "cite": "Île de la Cité", "eiffel": "Tour Eiffel", "arc": "Arc de Triomphe", "latin": "Quartier Latin", "louvre": "Louvre", "marais": "Le Marais"},
+  "teilorte": {"montmartre": "in Montmartre", "cite": "auf der Île de la Cité", "eiffel": "am Eiffelturm", "arc": "am Arc de Triomphe", "latin": "im Quartier Latin", "louvre": "am Louvre", "marais": "im Marais"},
   "seine": [[48.835099,2.223102],[48.83503,2.223485],[48.834748,2.22411],[48.834554,2.224413],[48.833212,2.225402],[48.832445,2.225802],[48.829513,2.226676],[48.828991,2.226894],[48.828246,2.227382],[48.827202,2.228343],[48.826437,2.22919],[48.825062,2.231167],[48.824158,2.232693],[48.823268,2.234501],[48.822445,2.236858],[48.822074,2.238181],[48.821811,2.239774],[48.821759,2.2412],[48.821892,2.243448],[48.822138,2.24483],[48.822798,2.247298],[48.823744,2.250246],[48.824394,2.251806],[48.825145,2.253259],[48.826931,2.2561],[48.827653,2.257046],[48.828149,2.257554],[48.829663,2.258776],[48.830747,2.259756],[48.833247,2.262234],[48.834223,2.263343],[48.83572,2.26476],[48.837267,2.266431],[48.840475,2.269519],[48.842807,2.271614],[48.845781,2.274479],[48.848493,2.27755],[48.855285,2.28698],[48.855934,2.287718],[48.857357,2.288918],[48.858032,2.289603],[48.85918,2.291044],[48.861609,2.294332],[48.862095,2.295311],[48.862778,2.297316],[48.86317,2.298844],[48.863395,2.300234],[48.863505,2.301863],[48.863637,2.312309],[48.863695,2.314766],[48.863792,2.316606],[48.863797,2.317635],[48.863679,2.318632],[48.862366,2.323136],[48.861441,2.326101],[48.860413,2.328989],[48.859836,2.330854],[48.85893,2.334715],[48.858624,2.336503],[48.858195,2.338578],[48.857758,2.340106],[48.857241,2.341579],[48.856162,2.34391],[48.855643,2.345197],[48.854701,2.3482],[48.853256,2.351667],[48.852498,2.354071],[48.850846,2.358778],[48.850685,2.359101],[48.850385,2.359445]],
   "horizont": { "name": "Eiffelturm", "lat": 48.85837, "lon": 2.29448, "fr": "la tour Eiffel", "de": "Der Eiffelturm: 330 m hoch, gebaut 1889 für die Weltausstellung." },
   "fern": [
@@ -28,6 +28,7 @@
       "quelle": "„Sacre Coeur“ von 333DDD-oficial, sketchfab.com/3d-models/bd117d1bb7164bd4940af806dde08298, CC BY 4.0, verkleinert und zugeschnitten" }
   },
   "quellen": [
+    "Louvre-Pyramide nach Foto: Benh LIEU SONG, CC BY-SA 3.0 (Louvre_Museum_Wikimedia_Commons).",
     "Höhen: IGN LiDAR HD (Licence Ouverte 2.0).",
     "Arc de Triomphe, Reliefs als 3D-Tiefe aus freien Fotos (Wikimedia Commons) mit Depth Anything V2 Small (Apache 2.0):",
     "„Le Départ“, „Le Triomphe“, „La Résistance“: Fotos Alvesgaspar, CC BY-SA 3.0 (Paris_July_2011-15a/16a/17a).",
@@ -70,7 +71,23 @@
     "Le Jardin du Luxembourg": "Der große Park vor dem Palais du Luxembourg, wo der französische Senat tagt. Kinder lassen hier kleine Segelboote auf dem Teich fahren.",
     "La Fontaine Médicis": "Ein langer Brunnen mit einem Wasserbecken im Schatten von Platanen, gebaut um 1630 für Königin Maria de’ Medici.",
     "La Rue Mouffetard": "Eine alte, schmale Marktstraße. Hier gibt es Obst, Käse, Brot und viele kleine Cafés.",
-    "Le Val-de-Grâce": "Eine Kirche mit großer Kuppel, gebaut für Königin Anna von Österreich. Daneben liegt ein Militärkrankenhaus."
+    "Le Val-de-Grâce": "Eine Kirche mit großer Kuppel, gebaut für Königin Anna von Österreich. Daneben liegt ein Militärkrankenhaus.",
+    "La Pyramide du Louvre": "Die Glaspyramide ist der Eingang zum Louvre, einem der größten Kunstmuseen der Welt. Hier hängt die Mona Lisa.",
+    "L'Arc de Triomphe du Carrousel": "Ein kleinerer Triumphbogen vor dem Louvre, gebaut 1806 bis 1808 für Napoleon. Oben steht ein Wagen mit vier Pferden.",
+    "Le Jardin des Tuileries": "Der große Schlossgarten zwischen Louvre und Place de la Concorde, mit Teichen, Statuen und Stühlen zum Ausruhen.",
+    "Le Palais-Royal": "Ein Palast mit einem stillen Garten. Im Hof stehen viele schwarz-weiß gestreifte Säulen.",
+    "Saint-Eustache": "Eine riesige Kirche neben dem Forum des Halles. Ihre Orgel ist eine der größten in Frankreich.",
+    "La Bourse de Commerce": "Ein runder Bau mit Glaskuppel, früher eine Börse für Getreide, heute ein Museum für moderne Kunst.",
+    "Le Pont des Arts": "Eine Brücke nur für Fußgänger, vom Louvre über die Seine. Früher hingen hier Tausende Liebesschlösser.",
+    "Saint-Germain-l'Auxerrois": "Die alte Kirche gegenüber vom Louvre. Hier beteten die Könige, als sie noch im Louvre wohnten.",
+    "La Place des Vosges": "Der älteste geplante Platz von Paris, gebaut 1605 bis 1612. Rundherum stehen 36 Häuser aus rotem Ziegel mit Bogengängen.",
+    "L'Hôtel de Sully": "Ein Adelspalast mit zwei Innenhöfen. Durch seinen Garten kommt man direkt zur Place des Vosges.",
+    "Saint-Paul-Saint-Louis": "Eine Kirche mit hoher Kuppel, gebaut im 17. Jahrhundert. Victor Hugo schenkte ihr zwei Weihwasserbecken.",
+    "La Rue des Rosiers": "Die bekannteste Straße im alten jüdischen Viertel. Hier gibt es Falafel, Bäckereien und kleine Läden.",
+    "Le Musée Carnavalet": "Das Museum für die Geschichte von Paris, in zwei alten Adelshäusern. Der Eintritt ist frei.",
+    "Le Centre Pompidou": "Ein Museum für moderne Kunst. Rohre, Treppen und Rolltreppen liegen außen, in bunten Farben.",
+    "La Fontaine Stravinsky": "Ein Brunnen mit 16 bunten, beweglichen Figuren direkt neben dem Centre Pompidou.",
+    "La Colonne de Juillet": "Die Säule auf der Place de la Bastille erinnert an die Revolution von 1830. Oben steht eine goldene Figur, der Geist der Freiheit."
   },
   "steckbriefe": {
     "Sacré-Cœur": {
@@ -716,7 +733,9 @@
         ]
       ]
     },
-    "Le Panthéon": {"fakten": [["Baubeginn", "1764"], ["Fertig", "1790"], ["Architekt", "Jacques-Germain Soufflot"], ["Höhe der Kuppel", "83 m"], ["Länge", "110 m"], ["Säulen am Portikus", "22"]], "wusstest": ["Über dem Eingang steht: „Aux grands hommes la patrie reconnaissante“ – „Den großen Männern das dankbare Vaterland“. Heute liegen hier auch große Frauen wie Marie Curie und Joséphine Baker.", "1851 zeigte Léon Foucault unter der Kuppel mit einem 67 m langen Pendel, dass sich die Erde dreht.", "Eigentlich sollte es eine Kirche für die heilige Genoveva werden, die Schutzpatronin von Paris."], "woerter": [["la coupole", "die Kuppel"], ["la colonne", "die Säule"], ["le tombeau", "das Grab"]]}
+    "Le Panthéon": {"fakten": [["Baubeginn", "1764"], ["Fertig", "1790"], ["Architekt", "Jacques-Germain Soufflot"], ["Höhe der Kuppel", "83 m"], ["Länge", "110 m"], ["Säulen am Portikus", "22"]], "wusstest": ["Über dem Eingang steht: „Aux grands hommes la patrie reconnaissante“ – „Den großen Männern das dankbare Vaterland“. Heute liegen hier auch große Frauen wie Marie Curie und Joséphine Baker.", "1851 zeigte Léon Foucault unter der Kuppel mit einem 67 m langen Pendel, dass sich die Erde dreht.", "Eigentlich sollte es eine Kirche für die heilige Genoveva werden, die Schutzpatronin von Paris."], "woerter": [["la coupole", "die Kuppel"], ["la colonne", "die Säule"], ["le tombeau", "das Grab"]]},
+    "La Pyramide du Louvre": {"fakten": [["Eröffnet", "1989"], ["Architekt", "Ieoh Ming Pei"], ["Höhe", "21,6 m"], ["Breite", "35,4 m"], ["Glasscheiben", "673"]], "wusstest": ["Der Louvre war früher ein Königsschloss. Seit 1793 ist er ein Museum.", "Unter der Pyramide liegt die große Eingangshalle. Von dort geht es zur Mona Lisa.", "Am Anfang fanden viele Pariser die Glaspyramide hässlich. Heute ist sie ein Wahrzeichen."], "woerter": [["la pyramide", "die Pyramide"], ["le verre", "das Glas"], ["le musée", "das Museum"], ["le tableau", "das Gemälde"]]},
+    "La Place des Vosges": {"fakten": [["Gebaut", "1605 bis 1612"], ["Bauherr", "König Heinrich IV."], ["Größe", "etwa 140 × 140 m"], ["Häuser", "36"]], "wusstest": ["Früher hieß der Platz „Place Royale“, also Königsplatz.", "Den Namen Vosges bekam er 1800, weil das Département Vosges als erstes seine Steuern bezahlt hatte.", "Der Dichter Victor Hugo wohnte im Haus Nummer 6. Heute ist dort ein Museum."], "woerter": [["la place", "der Platz"], ["la brique", "der Ziegelstein"], ["l'arcade", "der Bogengang"], ["la fontaine", "der Brunnen"]]}
   },
   "raeume": {
     "boulangerie": {
