@@ -128,7 +128,7 @@ for (const el of osm.elements) {
       const pts = ring(g, .2); if (pts.length < 3 || !inside(pts)) continue; plazas.push(flat(pts));             // Plätze und Fußgängerflächen als Fläche
     } else if (t.amenity === "fountain" && el.type === "way" && g.length > 3) {
       const pts = ring(g, .15); if (pts.length < 3 || !inside(pts)) continue; water.push(flat(pts));            // Brunnenbecken in echter Form
-    } else if (t.highway && ROAD_W[t.highway] && !t.tunnel) {
+    } else if (t.highway && ROAD_W[t.highway] && !t.tunnel && t.indoor !== "yes" && !(parseFloat(t.level) < 0)) {   // Wege in Gebäuden und Krypten nicht
       const pts = simplify(g.map(xy), .6); if (!inside(pts)) continue;
       const w = parseFloat(t.width) > 1 ? parseFloat(t.width) : ROAD_W[t.highway];
       const kind = cfg.busRoads?.includes(t.name) ? 3 : CAR_ROAD.test(t.highway) && t.oneway !== "-1" ? (cfg.mainRoads?.includes(t.name) ? 2 : 1) : t.highway === "steps" ? 4 : 0;
@@ -166,7 +166,7 @@ const out = {
   name: cfg.name, stadt: cfg.stadt, origin: cfg.origin, radius: R, scale: .1,
   hill: cfg.hill ? { ...cfg.hill, xz: ll(cfg.hill.lat, cfg.hill.lon).map(v => Math.round(v)) } : null,
   districts: cfg.districts.map(([n, lat, lon, bonus]) => [n, ...ll(lat, lon).map(v => Math.round(v)), bonus]),
-  landmarks: marks.map(({ name, type, d, at, rot, xz }) => ({ name, type, d, at, rot: rot || 0, x: Math.round(xz[0] * 10) / 10, z: Math.round(xz[1] * 10) / 10 })),
+  landmarks: marks.map(({ name, type, d, at, rot, bau, xz }) => ({ name, type, d, at, rot: rot || 0, ...(bau ? { bau } : {}), x: Math.round(xz[0] * 10) / 10, z: Math.round(xz[1] * 10) / 10 })),
   names,
   // je Gebäude: [Höhe dm (0 = unbekannt), Art, Name-Index (-1), Laden (0 keiner, 1 Bäckerei, 2 Café, 3 Atelier, 4 Laden), Sockel dm, x0, z0, x1, z1, …]
   b: kept.map(b => [b.h ? Math.round(b.h * 10) : 0, b.k, b.name ? nameIdx(b.name) : -1, b.shop || 0, Math.round(b.min * 10), ...flat(b.pts)]),
@@ -195,9 +195,10 @@ if (demFile) {
   if (fineFile) {       // feines Raster (1 m) im eigenen Ausschnitt, gleiche Grundhöhe
     const F = JSON.parse(strip(readFileSync(fineFile, "utf8"))), atF = sampler(F);
     const [xa, za] = ll(F.nord, F.west), [xb, zb] = ll(F.nord - (F.zeilen - 1) * F.dLat, F.west + (F.spalten - 1) * F.dLon);
-    const x0 = Math.ceil(xa) + 1, z0 = Math.ceil(za) + 1, nx = Math.floor(xb - x0) - 1, nz = Math.floor(zb - z0) - 1, h = [];
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) h.push(Math.round((atF(x0 + i, z0 + j) - base) * 10));
-    out.demf = { x0, z0, step: 1, nx: nx + 1, nz: nz + 1, h };
+    const SF = cfg.fineStep || 1;   // Rasterweite in m (größer = kleinere Datei)
+    const x0 = Math.ceil(xa) + 1, z0 = Math.ceil(za) + 1, nx = Math.floor((xb - x0) / SF) - 1, nz = Math.floor((zb - z0) / SF) - 1, h = [];
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) h.push(Math.round((atF(x0 + i * SF, z0 + j * SF) - base) * 10));
+    out.demf = { x0, z0, step: SF, nx: nx + 1, nz: nz + 1, h };
     console.log(`Feines Gelände ${nx + 1}×${nz + 1} m ab (${x0}, ${z0})`);
   }
 }

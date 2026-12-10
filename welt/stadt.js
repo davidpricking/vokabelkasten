@@ -128,6 +128,9 @@ const CSS = `
 .stw .s-bottom{position:absolute;left:0;right:0;bottom:0;display:grid;gap:8px;padding:0 max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));pointer-events:none}
 .stw .s-bottom>*{pointer-events:auto;max-width:460px}
 .stw .s-hint{background:#F2B705;color:#3A2A00;justify-content:flex-start;text-align:left}
+.stw .s-task{display:flex;align-items:center;gap:8px;background:#1C3F94;color:#fff;border-radius:16px;padding:8px 10px 8px 14px;box-shadow:0 6px 20px rgba(0,0,0,.2);font-weight:800;font-size:17px;pointer-events:auto}
+.stw .s-task small{display:block;font-weight:400;font-size:13px;opacity:.85}
+.stw .s-task .s-btn{min-height:38px;min-width:38px;padding:0 10px}
 .stw .s-goal{background:rgba(255,253,248,.95);border-radius:18px;padding:12px 14px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
 .stw .s-goal .r{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#4A5060}
 .stw .s-goal b.n{display:block;font-size:19px;line-height:1.15;margin:2px 0 8px}
@@ -153,6 +156,10 @@ const CSS = `
 .stw .s-x{position:absolute;right:10px;top:10px;min-height:40px;min-width:40px;background:#EDE8DC}
 .stw .s-act{background:var(--s-ink,#1C3F94);color:#fff}
 .stw .s-act.red{background:#D7263D}
+.stw .s-quiz{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.stw .s-quiz .s-btn{justify-content:center;font-size:16px;min-height:52px}
+.stw .s-quiz .s-btn.ok{background:#2E7D4F;color:#fff}
+.stw .s-quiz .s-btn.no{background:#D7263D;color:#fff}
 .stw .s-banner{position:absolute;left:50%;top:28%;transform:translate(-50%,-50%) scale(.8);opacity:0;pointer-events:none;text-align:center;transition:all .35s cubic-bezier(.2,.9,.3,1.4);z-index:4;width:min(92vw,520px)}
 .stw .s-banner.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 .stw .s-banner .s-sign{display:inline-block;flex:none;font-size:clamp(22px,6vw,34px);padding:10px 20px;white-space:normal;box-shadow:0 10px 30px rgba(0,0,0,.35)}
@@ -180,8 +187,8 @@ const CSS = `
 
 // Wie viele Häuser warten auf ihren Bau? (für die Kachel; ohne Daten nutzbar)
 export function pending(cards, state) {
-  const have = new Set((state.built || []).map(b => b.id));
-  return cards.filter(c => c.level >= SIT && !have.has(c.id)).length + Math.max(0, (state.built || []).length - (state.seen || 0));
+  const all = [state, ...Object.values(state.tv || {})], have = new Set(all.flatMap(s => (s.built || []).map(b => b.id)));
+  return cards.filter(c => c.level >= SIT && !have.has(c.id)).length + all.reduce((n, s) => n + Math.max(0, (s.built || []).length - (s.seen || 0)), 0);
 }
 
 export function makeWorld(cityUrl) {
@@ -189,6 +196,7 @@ export function makeWorld(cityUrl) {
 }
 
 async function openCity(cityUrl, root, api) {
+  const api0 = api;
   if (!document.getElementById("stadt-css")) { const st = document.createElement("style"); st.id = "stadt-css"; st.textContent = CSS; document.head.append(st); }
   const el = document.createElement("div"); el.className = "stw";
   el.innerHTML = `<div class="s-load">Die Stadt wird gebaut …</div>`;
@@ -196,7 +204,10 @@ async function openCity(cityUrl, root, api) {
   let city, data, teilFile;
   try {
     city = await (await fetch(cityUrl)).json();
-    teilFile = city.teile.find(t => api.teil && t.startsWith(api.teil)) || city.teile[0]; data = await (await fetch(new URL(teilFile, cityUrl))).json();   // api.teil wählt einen anderen Stadtteil
+    // Stadtteil: api.teil (Tests) wählt fest; sonst der zuletzt besuchte der freigespielten (state.auf), anfangs der erste
+    const R0 = api.state, fr = Math.min(city.teile.length, R0.frei || 1), TK = t => t.replace(/\.json$/, "");
+    teilFile = city.teile.find(t => api.teil && t.startsWith(api.teil)) || city.teile.slice(0, fr).find(t => TK(t) === (api._auf || R0.auf)) || city.teile[fr - 1] || city.teile[0];
+    data = await (await fetch(new URL(teilFile, cityUrl))).json();
   } catch (e) {
     el.querySelector(".s-load").textContent = "Die Welt konnte nicht geladen werden.";
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { el.remove(); api.onClose(); }; el.append(b);
@@ -268,9 +279,22 @@ async function openCity(cityUrl, root, api) {
   const MARKS = data.landmarks;
 
   // ---------- Spielstand: wie bei Camden { built: [{id,en,de,t,b}], seen, dist, dSeen, tier, wait } + mk (gezeigte Wahrzeichen) ----------
-  const W = api.state;
+  // Jeder Stadtteil hat seinen eigenen Spielstand: der erste liegt wie bisher direkt in api.state, die anderen in api.state.tv[name].
+  // Neue Wörter bauen nur im neuesten freigespielten Stadtteil; ist er ganz offen (alle Viertel), wird der nächste frei (David 10.12.2026: „Nächstes Viertel nach Fertigstellung“).
+  const ROOT = api.state, TKEY = f => f.replace(/\.json$/, ""), tIdx = city.teile.indexOf(teilFile), tKey = TKEY(teilFile);
+  ROOT.tv = ROOT.tv || {}; const stOf = i => i === 0 ? ROOT : ROOT.tv[TKEY(city.teile[i])];
+  const W = tIdx <= 0 ? ROOT : (ROOT.tv[tKey] = ROOT.tv[tKey] || {});
+  const frei = () => Math.min(city.teile.length, ROOT.frei || 1), bauHier = api.teil ? true : tIdx === frei() - 1;
+  if (!api.teil) ROOT.auf = tKey;
+  (ROOT.tn = ROOT.tn || {})[tKey] = data.name;
+  const elseIds = new Set(), elseDist = new Set(); city.teile.forEach((t, i) => { const s2 = i === tIdx ? null : stOf(i); if (s2) { (s2.built || []).forEach(b => elseIds.add(b.id)); (s2.dist || []).forEach(k => elseDist.add(k)); } });
+  api = { ...api, teile: () => city.teile.slice(0, frei()).map(t => ({ key: TKEY(t), name: ROOT.tn[TKEY(t)] || (city.teilnamen || {})[TKEY(t)] || TKEY(t) })),
+    switchTeil: k => openCity(cityUrl, root, { ...api0, teil: undefined, _auf: k }) };
   // Neuaufbau (David 04.12.2026): alte Spielstände einmal leeren, damit jeder die Stadt samt Baustellen neu entstehen sieht; der Lernstand bleibt, die Häuser kommen aus den sitzenden Wörtern zurück
   const NEUBAU = 1; if ((W.neubau || 0) < NEUBAU) { if (W.built?.length) { W.built = []; W.seen = 0; W.mk = []; W.tier = {}; } W.neubau = NEUBAU; }
+  // Jahreszeit aus dem Datum (api.jahreszeit überschreibt, z. B. für Tests): Winter Schnee auf Dächern, Dezember Lichterketten, Frühling Blüten, Herbst buntes Laub
+  const JZ = api.jahreszeit || (() => { const d = new Date(), m = d.getMonth() + 1, t = d.getDate(); return m === 12 || m <= 2 ? "winter" : (m === 3 && t >= 20) || m === 4 || (m === 5 && t <= 10) ? "fruehling" : m === 10 || m === 11 ? "herbst" : "sommer"; })();
+  const SNOW = JZ === "winter" ? .55 : 0, XMAS = api.jahreszeit ? JZ === "winter" : new Date().getMonth() === 11, SNOWC = new THREE.Color("#F2F5F8");
   W.built = W.built || []; W.seen = W.seen || 0; W.dist = W.dist || []; W.dSeen = W.dSeen ?? W.dist.length; W.tier = W.tier || {}; W.mk = W.mk || [];
   const owner = new Int32Array(N).fill(-1), slotAt = DIST.map(() => 0), cnt = DIST.map(() => 0);
   const openD = () => Math.min(DIST.length - 1, W.dist.length);
@@ -288,15 +312,21 @@ async function openCity(cityUrl, root, api) {
   W.built.forEach((w, k) => { if (w.b == null) { w.b = nextSlot(); if (w.b >= 0) place(w.b, k); } });
   if (W.built.some(w => w.b < 0)) { W.built = W.built.filter(w => w.b >= 0); owner.fill(-1); cnt.fill(0); W.built.forEach((w, k) => place(w.b, k)); }
   const units = api.units ? api.units() : [];
-  units.filter(u => u.done && !W.dist.includes(u.key)).forEach(u => { if (W.dist.length < DIST.length - 1) W.dist.push(u.key); });
+  if (bauHier) units.filter(u => u.done && !W.dist.includes(u.key) && !elseDist.has(u.key) && !(W.alt || []).includes(u.key)).forEach(u => { if (W.dist.length < DIST.length - 1) W.dist.push(u.key); });
   const have = new Set(W.built.map(b => b.id)), wait = [];
-  api.cards().filter(c => c.level >= SIT && !have.has(c.id)).forEach(c => {
+  if (bauHier) api.cards().filter(c => c.level >= SIT && !have.has(c.id) && !elseIds.has(c.id)).forEach(c => {
     let b = nextSlot();
     while (b < 0 && W.dist.length < DIST.length - 1) { W.dist.push("voll:" + W.dist.length); b = nextSlot(); }
     if (b < 0) { wait.push(c.id); return; }
     place(b, W.built.length); W.built.push({ id: c.id, en: c.en, de: c.de, t: Date.now(), b });
   });
   W.wait = wait;
+  // ganz offen → nächster Stadtteil frei; die wartenden Wörter bauen dort weiter
+  let neuTeil = null; W.nd = DIST.length;
+  if (bauHier && !api.teil && W.dist.length >= DIST.length - 1 && frei() < city.teile.length) { ROOT.frei = frei() + 1; neuTeil = TKEY(city.teile[ROOT.frei - 1]); ROOT.neu = ROOT.bau = neuTeil; (ROOT.tv[neuTeil] = ROOT.tv[neuTeil] || {}).alt = units.filter(u => u.done).map(u => u.key);   // schon geschaffte Units öffnen dort nichts mehr
+    ROOT.tn[neuTeil] = (city.teilnamen || {})[neuTeil] || neuTeil; (ROOT.to = ROOT.to || {})[neuTeil] = (city.teilorte || {})[neuTeil] || "in " + ROOT.tn[neuTeil]; }
+  else if (ROOT.neu && !api.teil && TKEY(city.teile[frei() - 1]) === ROOT.neu && tIdx !== frei() - 1) neuTeil = ROOT.neu;
+  if (tKey === ROOT.neu) delete ROOT.neu;
   const fresh = Math.max(0, W.built.length - W.seen), startBuilt = W.built.length - fresh;
   const levelOf = new Map(api.cards().map(c => [c.id, c.level]));
   const tierNow = w => tierOf(levelOf.get(w.id) ?? SIT);
@@ -361,7 +391,7 @@ async function openCity(cityUrl, root, api) {
   wallMat.side = wallMatF.side = THREE.DoubleSide;
   const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const WALLS = FAC.waende || ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"];
-  const ROOFC = C(FAC.dach || "#9AA6B2"), GOLD = C("#C9A227"), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
+  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), GOLD = C("#C9A227"), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
 
   // Ein Haus: Wände mit Fenstern, Mansarddach aus Zink, Schornsteine, Markise beim Laden, Geranien und goldener First je nach Fach
   // Dreieck so ordnen, dass seine Vorderseite nach oben zeigt
@@ -467,7 +497,7 @@ async function openCity(cityUrl, root, api) {
   // Boden wird in der Tiefe leicht nach hinten geschoben: liegt ein Bauwerk genau auf Geländehöhe (Terrasse, Platz, Sockel), gewinnt immer das Bauwerk – kein Flackern
   const ground = new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({ map: groundT, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 })); ground.receiveShadow = true; scene.add(ground);
   if (DF) {      // feines Geländenetz über dem Hügel; das grobe Netz darunter wird dort etwas abgesenkt
-    const W2 = DF.nx - 1, D2 = DF.nz - 1, st = small ? 2.5 : 1.5, fGeo = new THREE.PlaneGeometry(W2, D2, Math.round(W2 / st), Math.round(D2 / st)).rotateX(-Math.PI / 2).translate(DF.x0 + W2 / 2, 0, DF.z0 + D2 / 2);
+    const W2 = (DF.nx - 1) * DF.step, D2 = (DF.nz - 1) * DF.step, st = Math.max(small ? 2.5 : 1.5, DF.step * 1.5), fGeo = new THREE.PlaneGeometry(W2, D2, Math.round(W2 / st), Math.round(D2 / st)).rotateX(-Math.PI / 2).translate(DF.x0 + W2 / 2, 0, DF.z0 + D2 / 2);
     const P = fGeo.attributes.position, UV = fGeo.attributes.uv; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, hGround(x, z)); UV.setXY(i, (x + EXT) / (2 * EXT), (EXT - z) / (2 * EXT)); }
     fGeo.computeVertexNormals(); const fine = new THREE.Mesh(fGeo, ground.material); fine.receiveShadow = true; scene.add(fine);
     const G = gGeo.attributes.position, cell = 2 * EXT / GN; for (let i = 0; i < G.count; i++) { const x = G.getX(i), z = G.getZ(i); if (x > DF.x0 + cell && x < DF.x0 + W2 - cell && z > DF.z0 + cell && z < DF.z0 + D2 - cell) G.setY(i, G.getY(i) - 2); }
@@ -594,6 +624,17 @@ async function openCity(cityUrl, root, api) {
   treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.identity(), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
     _m.compose(_v.set(x, y, z), _q.identity(), _s.set(1, s * 1.3, 1)); trunkI.setMatrixAt(i, _m); });
   treeI.count = trunkI.count = treePts.length; treeI.castShadow = true; scene.add(treeI, trunkI);
+  if (JZ !== "sommer" && treePts.length) { const c = new THREE.Color(), BL = ["#F4C2D0", "#FFFFFF", "#F7D6E0"].map(C), HB = ["#D98C2B", "#C9682A", "#E3B23C", "#A8502A"].map(C);
+    for (let i = 0; i < treePts.length; i++) { treeI.getColorAt(i, c); const h = hash(i * 1.7);
+      if (JZ === "winter") c.lerp(C("#7F8B78"), .5).lerp(SNOWC, .35); else if (JZ === "fruehling") { if (h < .35) c.copy(BL[i % 3]); } else c.lerp(HB[i % 4], h < .7 ? .75 : .25); treeI.setColorAt(i, c); }
+    treeI.instanceColor.needsUpdate = true; }
+  // Dezember: Lichterketten in den Bäumen (leuchten nur abends)
+  let xmas = null;
+  if (XMAS && treePts.length) { const P2 = [], C2 = [], LC = ["#FF4D4D", "#FFD34D", "#4DFF88", "#4DA6FF", "#FFFFFF"].map(C);
+    treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z) + s * 1.6;
+      for (let k = 0; k < 10; k++) { const a = k * 2.4 + i, e = (k / 10 - .5) * 1.6; P2.push(x + Math.cos(a) * s * 1.02 * Math.cos(e * .8), y + e * s * .7, z + Math.sin(a) * s * 1.02 * Math.cos(e * .8)); const cc = LC[(k + i) % 5]; C2.push(cc.r, cc.g, cc.b); } });
+    const g2 = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(P2, 3)).setAttribute("color", new THREE.Float32BufferAttribute(C2, 3));
+    xmas = new THREE.Points(g2, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false })); scene.add(xmas); }
   const glowT = glowTexMake(); dispose.push(glowT);
   const lampPts = decode(data.lamps, 0); let lampHead = null;
   // Pariser Laternen: dunkelgrüner Mast mit Laternenkopf (Licht kommt nachts dazu)
@@ -623,9 +664,10 @@ async function openCity(cityUrl, root, api) {
   scene.add(lamps);
 
   // Die Stadt ringsum bis zum Horizont, dazu ein fernes Wahrzeichen (z. B. der Eiffelturm)
+  let ringMesh = null;
   {
     // echte Häuser ringsum (data.ring aus OSM: Mitte, Breite, Tiefe, Höhe in dm), sonst zufällige Kästen; darunter ein weiter Boden bis in den Dunst
-    const KA = !!city.kacheln && !lite, RG = KA ? null : data.ring, nR = RG ? Math.min(RG.length / 5, lite ? 2000 : small ? 4500 : 9000) : 0, n = KA ? 0 : RG ? nR : small ? 500 : 900, farB = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), n),
+    const KA = !!city.kacheln, RG = KA ? null : data.ring, nR = RG ? Math.min(RG.length / 5, lite ? 2000 : small ? 4500 : 9000) : 0, n = KA ? 0 : RG ? nR : small ? 500 : 900, farB = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), n),
       farR = new THREE.InstancedMesh(new THREE.CylinderGeometry(Math.SQRT1_2 * .62, Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: FAC.dach || "#7E8E9C" }), n);
     for (let k = 0; k < n; k++) { let x, z, h, w, d, ry = 0;
       if (RG) { x = RG[k * 5] / 10; z = RG[k * 5 + 1] / 10; w = RG[k * 5 + 2] / 10; d = RG[k * 5 + 3] / 10; h = RG[k * 5 + 4] / 10 + hash(k * 9.1) * .8; }   // kleine Höhenstreuung: keine deckungsgleichen Dachflächen
@@ -645,7 +687,7 @@ async function openCity(cityUrl, root, api) {
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), inSq = Math.abs(x) < EXTW - 2 && Math.abs(z) < EXTW - 2;
         let y = hAt(clamp(x, -EXTW, EXTW), clamp(z, -EXTW, EXTW)) - (inSq ? 4 : 1.1); if (!inSq && WL != null && inRiver(x, z)) y = WL - .3; P.setY(i, y);
         UV.setXY(i, (x + R1) / (2 * R1), 1 - (z + R1) / (2 * R1)); }
-      rg.computeVertexNormals(); const fg = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: fmap ? "#FFFFFF" : city.boden || "#D9CCB4", map: fmap, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 })); fg.receiveShadow = true; scene.add(fg);
+      rg.computeVertexNormals(); const fg = ringMesh = new THREE.Mesh(rg, new THREE.MeshLambertMaterial({ color: fmap ? "#FFFFFF" : city.boden || "#D9CCB4", map: fmap, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 })); fg.receiveShadow = true; scene.add(fg);
       // Ganz Paris: Bodenbild aus tools/paris-kacheln.py (Straßen, Brücken, Parks, Seine); Ufer im Bild senken das Gelände auf Wasserhöhe
       if (KA) new THREE.TextureLoader().load(new URL("boden-" + teilFile.replace(/\.json$/, "") + ".webp", cityUrl).href, tx => { tx.anisotropy = 4; if ("colorSpace" in tx) tx.colorSpace = THREE.SRGBColorSpace;
         fg.material.map = tx; fg.material.color.set("#FFFFFF"); fg.material.needsUpdate = true; if (WL == null) return;
@@ -661,9 +703,9 @@ async function openCity(cityUrl, root, api) {
   const kach = (() => {
     if (!city.kacheln) return null;
     const KU = new URL(city.kacheln, cityUrl), tiles = [], KR = data.radius, kxT = Math.cos(LAT * Math.PI / 180) * 111320;
-    const NEAR = small ? 380 : 650, MID = small ? 1000 : 1600, FAR = 3500, BUDGET = small ? 6 : 10;
-    const STONE = WALLS.map(c => C(c)), ROOF = ["#5E6B78", "#66737F", "#56606B", "#707B86"].map(c => C(c)),
-      PALC = [null, "#6F7A85", "#A8553E", "#7A5A44", "#E8E2D2", "#6FA08A", "#9FB8C8", "#2E3238", "#D4AF37", "#8C959E"].map(c => c && C(c)), roofOf = (rc, sd) => PALC[rc] || ROOF[sd & 3];
+    const NEAR = lite ? 0 : small ? 380 : 650, MID = lite ? 0 : small ? 1000 : 1600, FAR = lite ? 1800 : 3500, BUDGET = lite ? 4 : small ? 6 : 10;   // Sparmodus: nur ferne Häuserblöcke
+    const STONE = WALLS.map(c => C(c)), ROOF = ["#5E6B78", "#66737F", "#56606B", "#707B86"].map(c => C(c).lerp(SNOWC, SNOW)),
+      PALC = [null, "#6F7A85", "#A8553E", "#7A5A44", "#E8E2D2", "#6FA08A", "#9FB8C8", "#2E3238", "#D4AF37", "#8C959E"].map((c, k) => c && (k === 8 ? C(c) : C(c).lerp(SNOWC, SNOW))), roofOf = (rc, sd) => PALC[rc] || ROOF[sd & 3];
     // Fassade: 8 × 8 Fenster je Bild; nachts leuchtet ein Teil davon warm (eigenes Leuchtbild, Zufall fest)
     const WN = 8, mkCv = () => { const c = document.createElement("canvas"); c.width = c.height = 64 * WN; return [c, c.getContext("2d")]; }, cvTex = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (srgb && "colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
     const [cA, x] = mkCv(), [cB, y] = mkCv(); x.fillStyle = "#fff"; x.fillRect(0, 0, 64 * WN, 64 * WN); y.fillStyle = "#000"; y.fillRect(0, 0, 64 * WN, 64 * WN);
@@ -752,7 +794,7 @@ async function openCity(cityUrl, root, api) {
   let eiffel = null;
   const hzNear = city.horizont && Math.hypot((city.horizont.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, (city.horizont.lat - LAT) * 110540) < data.radius;   // im eigenen Viertel steht das Wahrzeichen selbst
   if (city.horizont && !hzNear) {
-    const hz = city.horizont, dx = (hz.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(hz.lat - LAT) * 110540, l = Math.hypot(dx, dz), D = city.kacheln && !lite ? l : Math.min(l, data.radius + 1500);   // mit Ganz Paris am echten Ort
+    const hz = city.horizont, dx = (hz.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(hz.lat - LAT) * 110540, l = Math.hypot(dx, dz), D = city.kacheln ? l : Math.min(l, data.radius + 1500);   // mit Ganz Paris am echten Ort
     const iron = new THREE.MeshLambertMaterial({ color: "#6B5A48", emissive: C("#FFB547"), emissiveIntensity: 0, fog: D < 2600 }), g = new THREE.Group();
     [[new THREE.CylinderGeometry(9, 34, 60, 4, 1, true), 30], [new THREE.BoxGeometry(30, 3, 30), 60], [new THREE.CylinderGeometry(4, 9, 80, 4), 100], [new THREE.BoxGeometry(12, 3, 12), 140], [new THREE.CylinderGeometry(.6, 4, 60, 4), 170]]
       .forEach(([geo, y]) => { if (geo.type === "CylinderGeometry") geo.rotateY(Math.PI / 4); const o = new THREE.Mesh(geo.translate(0, y, 0), iron); g.add(o); });
@@ -764,7 +806,7 @@ async function openCity(cityUrl, root, api) {
   // Ganz Paris: berühmte Bauten ringsum als erkennbare Umrisse (city.fern: Kuppeln, Louvre-Pyramide); im eigenen Viertel steht das echte Wahrzeichen.
   // Weiter als der Nebel reicht bleiben sie sichtbar, dafür blasser (Farbe Richtung Dunst).
   const fernMats = [], fernPos = [];
-  if (city.kacheln && !lite) (city.fern || []).forEach(f => { const dx = (f.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(f.lat - LAT) * 110540, l = Math.hypot(dx, dz);
+  if (city.kacheln) (city.fern || []).forEach(f => { const dx = (f.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(f.lat - LAT) * 110540, l = Math.hypot(dx, dz);
     if ((data.landmarks || []).some(m => m.x != null && Math.hypot(m.x - dx, m.z - dz) < 90) || l < data.radius + 60) return;   // im Viertel selbst: echtes Wahrzeichen bzw. Häuser wachsen erst mit den Wörtern
     const far = l > 2600, haze = clamp((l - 2600) / 3000, 0, .55), M = (col, em) => { const m = new THREE.MeshLambertMaterial({ color: C(col).lerp(C("#CFE7F7"), haze), emissive: C(em || "#FFC27A"), emissiveIntensity: 0, fog: !far }); fernMats.push([m, f.licht ?? .35]); return m; };
     const g = new THREE.Group(), y0 = hAt(clamp(dx, -EXTW, EXTW), clamp(dz, -EXTW, EXTW)) - 2;
@@ -788,7 +830,7 @@ async function openCity(cityUrl, root, api) {
   const pGeos = new Map(), pointedWins = (g, list, mat, lv, dz = 1) => { const by = new Map();
     list.forEach(e => { const r = Math.max(.2, Math.round(((e[5] - .866 * e[4]) / e[4]) * 4) / 4), k = String(r); if (!pGeos.has(k)) pGeos.set(k, new THREE.ExtrudeGeometry(pShape(.5, r), { depth: .4, bevelEnabled: false, curveSegments: 4 })); if (!by.has(k)) by.set(k, []); by.get(k).push(e); });
     for (const [k, l] of by) { const I = new THREE.InstancedMesh(pGeos.get(k), mat, l.length); l.forEach(([x, y, z, ry, w], i) => { _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0, "YXZ")), _s.set(w, w, dz)); I.setMatrixAt(i, _m); }); I.userData.lv = lv; g.add(I); } };
-  const VIEWD = { arc: 190, sacrecoeur: 170, notredame: 190, eiffel: 480, chapelle: 110, conciergerie: 120, chaillot: 260, birhakeim: 200 };
+  const VIEWD = { pantheon: 200, arc: 190, sacrecoeur: 170, notredame: 190, eiffel: 480, chapelle: 110, conciergerie: 120, chaillot: 260, birhakeim: 200 };
   // ---------- Reliefs aus Höhenbildern (Farbbild mit Schattenfugen + Normalenbild) und Foto-Tiefenreliefs, für alle Bauwerke ----------
   const hTex = (H, w, h, o = {}) => { const c = document.createElement("canvas").getContext("2d");
     const blur = (A, r) => { const B = new Float32Array(w * h), C2 = new Float32Array(w * h);
@@ -824,7 +866,90 @@ async function openCity(cityUrl, root, api) {
     const q = new Uint16Array(b.slice(36, 36 + nv * 6)), pos = new Float32Array(nv * 3); for (let i = 0; i < nv * 3; i++) { const a = i % 3; pos[i] = lo[a] + q[i] / 65535 * (hi[a] - lo[a]); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(new Uint32Array(b.slice(36 + nv * 6, 36 + nv * 6 + ni * 4)), 1)); geo.computeVertexNormals(); return geo; });
   const BUILD = {
-    label() { const g = new THREE.Group(); g.userData.top = 25; return g; },     // nur Name und Ort (das Gebäude kommt aus den Daten)
+    label() { const g = new THREE.Group(); g.userData.top = 25; return g; },
+    pantheon() {
+      // Panthéon nach Fotos (Wikimedia Commons): griechisches Kreuz 112 × 84 m, fensterlose Mauern mit Girlandenfries, Gesims und Balustrade,
+      // flache Schieferdächer; Portikus mit korinthischen Säulen, Giebel mit Relief (David d'Angers) und Inschrift „AUX GRANDS HOMMES …“;
+      // über der Vierung der Tambour mit 32 Säulen im Kreis, Balustrade, Attika mit Rundbogenfenstern, bleigraue Rippenkuppel, Laterne mit Kreuz (83 m)
+      const g = new THREE.Group(), st = new THREE.MeshLambertMaterial({ color: "#EADFC6", map: scTex().wall, emissive: C("#FFE2B0"), emissiveIntensity: 0 }), st2 = new THREE.MeshLambertMaterial({ color: "#DDD0B4", emissive: C("#FFE2B0"), emissiveIntensity: 0 }), dk = L("#3A3630");
+      const slate = new THREE.MeshLambertMaterial({ color: C("#8A939C").lerp(SNOWC, SNOW * .8), map: scTex().slab }), lead = L("#8E959C"), gold = L("#C9A227"); st.userData.tri = 3.6; slate.userData.tri = 2.4; glowing.push([st, .55], [st2, .45]);
+      const M = (geo, m = st) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
+      const BX = [[], [], []], bx = (lv, x, y, z, sx, sy, sz, ry = 0) => BX[lv].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz)));
+      const CX = 8, Y0 = 1.2, WH = 26;                                                                // Vierung, Sockeloberkante, Mauerhöhe
+      // Sockel und Kreuzarme (Langhaus etwas höher als das Querhaus, damit keine Flächen aufeinanderliegen)
+      M(new THREE.BoxGeometry(100, 5.2, 45).translate(CX, Y0 - 2.6, 0), st2); M(new THREE.BoxGeometry(45, 5.1, 88).translate(CX, Y0 - 2.65, 0), st2);
+      M(new THREE.BoxGeometry(96, WH, 41).translate(CX, Y0 + WH / 2, 0)); M(new THREE.BoxGeometry(41, WH - .2, 84).translate(CX, Y0 - .1 + (WH - .2) / 2, 0));
+      const NX0 = CX - 48, NX1 = CX + 48, TX0 = CX - 20.5, TX1 = CX + 20.5;
+      // Gesims (Kranzgesims) und Girlandenfries rundum
+      M(new THREE.BoxGeometry(97.6, 1.4, 42.6).translate(CX, Y0 + WH + .2, 0), st2).userData.lv = 1; M(new THREE.BoxGeometry(42.6, 1.3, 85.6).translate(CX, Y0 + WH + .1, 0), st2).userData.lv = 1;
+      const walls = [[NX0, -20.5, TX0, -20.5], [TX1, -20.5, NX1, -20.5], [NX1, -20.5, NX1, 20.5], [NX1, 20.5, TX1, 20.5], [TX0, 20.5, NX0, 20.5],
+        [TX0, -20.5, TX0, -42], [TX0, -42, TX1, -42], [TX1, -42, TX1, -20.5], [TX1, 20.5, TX1, 42], [TX1, 42, TX0, 42], [TX0, 42, TX0, 20.5]];
+      const swag = new THREE.TorusGeometry(1.5, .22, 4, 10, Math.PI).rotateZ(Math.PI), swags = [], posts = [];
+      walls.forEach(([x0, z0, x1, z1], wi) => { const L2 = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L2, uz = (z1 - z0) / L2, nx = uz, nz = -ux, ry = Math.atan2(-uz, ux);   // Außennormale (Umlauf im Uhrzeigersinn)
+        for (let s = 2.2; s < L2 - 1.5; s += 3.6) swags.push([x0 + ux * s + nx * .12, Y0 + WH - 2.2, z0 + uz * s + nz * .12, ry]);
+        for (let s = .4; s < L2 - .35; s += .62) posts.push([x0 + ux * s + nx * -.3, z0 + uz * s + nz * -.3]);
+        lvTag(g, 1, () => { const r = M(new THREE.BoxGeometry(L2, .3, .5).translate(L2 / 2, 0, 0), st2); r.geometry.rotateY(ry).translate(x0 + nx * -.3, Y0 + WH + 2.2 + (wi % 2) * .06, z0 + nz * -.3); }); });
+      lvTag(g, 1, () => { const I = new THREE.InstancedMesh(swag, st2, swags.length); swags.forEach(([x, y, z, ry], k) => { _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(1, 1, 1)); I.setMatrixAt(k, _m); }); g.add(I); });
+      posts.forEach(([x, z]) => bx(2, x, Y0 + WH + 1.45, z, .26, 1.3, .26));
+      // flache Satteldächer der Kreuzarme
+      const gable = (hw, h, len) => new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(0, h)]), { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
+      M(gable(19.6, 6.5, 94).rotateY(Math.PI / 2).translate(CX, Y0 + WH + .95, 0), slate); M(gable(19.4, 6.2, 82).translate(CX, Y0 + WH + .85, 0), slate);
+      // Tür in der Säulenhalle
+      M(new THREE.BoxGeometry(.4, 9, 5).translate(NX0 - .15, Y0 + 4.5, 0), dk); for (const z of [-11, 11]) M(new THREE.BoxGeometry(.4, 6.5, 3.4).translate(NX0 - .15, Y0 + 5, z), dk).userData.lv = 1;
+      // Portikus: Stufen, korinthische Säulen (Schaft, Basis, Kapitell, Deckplatte)
+      for (let k = 0; k < 4; k++) M(new THREE.BoxGeometry(17 + k * .9, .4, 40 + k * 1.2).translate(NX0 - 8.5 - k * .45, Y0 - .12 - k * .4, 0), st2);
+      const PCOL = []; for (const z of [-17, -10.2, -3.4, 3.4, 10.2, 17]) PCOL.push([NX0 - 14.5, z]); for (const z of [-17, -10.2, 10.2, 17]) { PCOL.push([NX0 - 8.5, z]); PCOL.push([NX0 - 3, z]); }
+      const colG = new THREE.CylinderGeometry(.82, .95, 17.6, 16).translate(0, 8.8 + .6, 0), capG = new THREE.CylinderGeometry(1.25, .85, 1.9, 12).translate(0, 18.2 + .95, 0), abG = new THREE.BoxGeometry(2.7, .5, 2.7).translate(0, 21.35, 0), baseG = new THREE.CylinderGeometry(1.2, 1.25, .6, 12).translate(0, .3, 0);
+      PCOL.forEach(([x, z]) => { M(colG.clone().translate(x, Y0, z)); lvTag(g, 1, () => { M(capG.clone().translate(x, Y0, z), st2); M(abG.clone().translate(x, Y0, z), st2); M(baseG.clone().translate(x, Y0, z), st2); }); });
+      lvTag(g, 2, () => PCOL.forEach(([x, z]) => { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; M(new THREE.BoxGeometry(.5, .7, .14).translate(0, 0, 1.18).rotateY(a).translate(x, Y0 + 19.6, z), st2); } }));
+      const PX0 = NX0 - 16.2, EY = Y0 + 21.6;                                                          // Vorderkante Gebälk, Unterkante Gebälk
+      M(new THREE.BoxGeometry(16.4, 3.6, 39.2).translate(NX0 - 8.1, EY + 1.8, 0)); M(new THREE.BoxGeometry(17.2, 1.1, 40.4).translate(NX0 - 8.4, EY + 4.15, 0), st2);
+      // Inschrift im Fries
+      const insc = canvasTex(1024, 64, c => { c.fillStyle = "#E3D7BD"; c.fillRect(0, 0, 1024, 64); c.fillStyle = "#3E3528"; c.font = "bold 34px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("AUX GRANDS HOMMES LA PATRIE RECONNAISSANTE", 512, 34, 960); }); dispose.push(insc);
+      lvTag(g, 1, () => { const p = new THREE.Mesh(new THREE.PlaneGeometry(34, 1.8), new THREE.MeshLambertMaterial({ map: insc })); p.rotation.y = -Math.PI / 2; p.position.set(NX0 - 16.36, EY + 2.3, 0); g.add(p); });
+      // Giebel: Giebelfeld mit Relief (die Patrie in der Mitte verteilt Kränze, links Gelehrte und Künstler, rechts Soldaten), Schräggesimse, Dach
+      const PH = 7.6, PW = 19.4, PY = EY + 4.7;
+      M(gable(PW, PH, 15.6).rotateY(Math.PI / 2).translate(NX0 - 8.4 + .4, PY, 0));
+      { const w = 512, h = 200, cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d"); c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
+        const fig = (x, sc, v, arms) => { c.fillStyle = `rgb(${v},${v},${v})`; c.beginPath(); c.ellipse(x, h - 92 * sc, 9 * sc, 10 * sc, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(x - 14 * sc, h); c.lineTo(x - 11 * sc, h - 78 * sc); c.lineTo(x + 11 * sc, h - 78 * sc); c.lineTo(x + 15 * sc, h); c.fill();
+          if (arms) { c.lineWidth = 6 * sc; c.strokeStyle = c.fillStyle; c.beginPath(); c.moveTo(x - 10 * sc, h - 70 * sc); c.lineTo(x - 34 * sc, h - 95 * sc); c.moveTo(x + 10 * sc, h - 70 * sc); c.lineTo(x + 34 * sc, h - 95 * sc); c.stroke(); } };
+        fig(256, 1.9, 230, true); for (let k = 1; k <= 9; k++) { const sc = 1.65 - k * .13, v = 150 + (k % 3) * 25; fig(256 - k * 24, sc, v); fig(256 + k * 24, sc, v); }
+        const src = c.getImageData(0, 0, w, h).data, H = new Float32Array(w * h); for (let i = 0; i < w * h; i++) H[i] = src[i * 4] / 255;
+        const rm = hTex(H, w, h, { ns: 7, ao: 5, base: [226, 214, 190] }), sh = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-PW + 1.6, .2), new THREE.Vector2(PW - 1.6, .2), new THREE.Vector2(0, PH - 1)]));
+        const P = sh.attributes.position, UV = sh.attributes.uv; for (let i = 0; i < P.count; i++) UV.setXY(i, (P.getX(i) + PW) / (2 * PW), P.getY(i) / PH);
+        const t = new THREE.Mesh(sh.rotateY(-Math.PI / 2).translate(NX0 - 16.2 + .3, PY, 0), rm); t.userData.lv = 1; g.add(t); }
+      const SL = Math.hypot(PW + 1, PH + .4), SA = Math.atan2(PH + .4, PW + 1);
+      for (const s of [-1, 1]) { const r = M(new THREE.BoxGeometry(17, .9, SL).translate(0, .45, -s * SL / 2).rotateX(s * SA).translate(NX0 - 8.4, PY - .3, s * (PW + 1)), st2);
+        M(new THREE.BoxGeometry(16.6, .35, SL - .6).translate(0, 1.07, -s * (SL - .6) / 2).rotateX(s * SA).translate(NX0 - 8.4, PY - .3, s * (PW + .7)), slate); }
+      M(new THREE.BoxGeometry(16.9, .7, 40.1).translate(NX0 - 8.4, PY + .05, 0), st2).userData.lv = 1;
+      // Kuppelbau über der Vierung
+      const DY = Y0 + WH + 1;
+      M(new THREE.BoxGeometry(36, 5, 36).translate(CX, DY + 2.5, 0)); M(new THREE.CylinderGeometry(17, 17.4, 4, 40).translate(CX, DY + 7.02, 0), st2);
+      const D0 = DY + 9, CH = 12.6;                                                                  // Säulenfuß, Säulenhöhe
+      M(new THREE.CylinderGeometry(12.6, 12.6, CH + 1.4, 32).translate(CX, D0 + .02 + (CH + 1.4) / 2, 0));
+      const dcol = new THREE.CylinderGeometry(.6, .7, CH, 12).translate(0, CH / 2, 0), dcap = new THREE.CylinderGeometry(.92, .62, 1.1, 10).translate(0, CH + .55, 0);
+      for (let k = 0; k < 32; k++) { const a = (k + .5) / 32 * Math.PI * 2, x = CX + Math.cos(a) * 15.2, z = Math.sin(a) * 15.2; M(dcol.clone().translate(x, D0, z)); lvTag(g, 1, () => M(dcap.clone().translate(x, D0, z), st2));
+        if (k % 2 === 0) bx(0, CX + Math.cos(a + .1) * 12.66, D0 + 6, Math.sin(a + .1) * 12.66, 2.2, 7, .3, -a - .1 + Math.PI / 2); }
+      M(new THREE.CylinderGeometry(16.3, 16.3, 2.6, 40).translate(CX, D0 + CH + 1.1 + 1.3, 0)); M(new THREE.CylinderGeometry(16.9, 16.5, .8, 40).translate(CX, D0 + CH + 3.7 + .4, 0), st2);
+      const BY = D0 + CH + 4.5;
+      lvTag(g, 1, () => M(new THREE.TorusGeometry(16.1, .18, 4, 48).rotateX(Math.PI / 2).translate(CX, BY + 1.3, 0), st2));
+      for (let k = 0; k < 110; k++) { const a = k / 110 * Math.PI * 2; bx(2, CX + Math.cos(a) * 16.1, BY + .6, Math.sin(a) * 16.1, .24, 1.2, .24); }
+      M(new THREE.CylinderGeometry(13.4, 13.6, 6.6, 36).translate(CX, BY + 3.3, 0)); M(new THREE.CylinderGeometry(14.1, 13.7, .8, 36).translate(CX, BY + 6.9, 0), st2);
+      for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, ry = -a + Math.PI / 2; bx(0, CX + Math.cos(a) * 13.52, BY + 3, Math.sin(a) * 13.52, 1.3, 2.4, .3, ry);
+        lvTag(g, 2, () => M(new THREE.CylinderGeometry(.65, .65, .3, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).rotateY(ry + Math.PI / 2).translate(CX + Math.cos(a) * 13.55, BY + 4.2, Math.sin(a) * 13.55), dk)); }
+      const KY = BY + 7.3, KR = 13.5;
+      M(new THREE.SphereGeometry(KR, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.05, 1).translate(CX, KY, 0), lead);
+      lvTag(g, 1, () => { for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; M(new THREE.TorusGeometry(KR + .06, .13, 3, 16, Math.PI / 2).scale(1, 1.05, 1).rotateY(-a).translate(CX, KY, 0), L("#7A8188")); } });
+      const LY = KY + KR * 1.05 - .8;
+      M(new THREE.CylinderGeometry(3.4, 3.6, 1.4, 20).translate(CX, LY + .7, 0), st2); M(new THREE.CylinderGeometry(2.3, 2.3, 4.2, 16).translate(CX, LY + 3.5, 0));
+      lvTag(g, 1, () => { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; M(new THREE.CylinderGeometry(.22, .25, 3.6, 6).translate(CX + Math.cos(a) * 2.9, LY + 3.2, Math.sin(a) * 2.9)); }
+        for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * Math.PI * 2; bx(0, CX + Math.cos(a) * 2.34, LY + 3.3, Math.sin(a) * 2.34, .8, 1.8, .2, -a + Math.PI / 2); } });
+      M(new THREE.CylinderGeometry(3.3, 3.2, .6, 20).translate(CX, LY + 5.9, 0), st2); M(new THREE.SphereGeometry(2.9, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .75, 1).translate(CX, LY + 6.2, 0), lead);
+      M(new THREE.CylinderGeometry(.3, .45, 1.2, 8).translate(CX, LY + 8.9, 0), lead); M(new THREE.SphereGeometry(.45, 8, 6).translate(CX, LY + 9.8, 0), gold);
+      M(new THREE.BoxGeometry(.25, 2.4, .25).translate(CX, LY + 11.2, 0), dk); M(new THREE.BoxGeometry(.25, .25, 1.4).translate(CX, LY + 11.7, 0), dk);
+      for (let lv = 0; lv <= 2; lv++) if (BX[lv].length) { const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lv === 0 ? dk : st2, BX[lv].length); BX[lv].forEach((m, k) => I.setMatrixAt(k, m)); I.userData.lv = lv; I.castShadow = lv < 2; g.add(I); }
+      g.userData.top = 83; return g;
+    },     // nur Name und Ort (das Gebäude kommt aus den Daten)
     notredame() {
       // Notre-Dame (gotisch): Westfassade mit drei Spitzbogen-Portalen samt Bogenläufen, Königsgalerie, Fensterrose mit Maßwerk, Großer Galerie und zwei Türmen (69 m)
       // mit hohen Schallöffnungen; Schiff mit Obergaden, Seitenschiffe mit Strebebögen und Fialen, Querhaus mit Rosen und Giebeln, Chor mit Strebebögen, Vierungsturm 96 m
@@ -2016,7 +2141,7 @@ async function openCity(cityUrl, root, api) {
   const PH_TYP = { sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
-    redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"] },
+    pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"] },
     PHASEN_OF = s => PH_TYP[s.mk.type] || ["Fundament", "Mauern", "Dach", "der Turm"], phaseOf = (s, p) => p < .15 ? 0 : p < .5 ? 1 : p < .85 || !s.hasT ? 2 : 3;
   function siteLevel(s, p) {
     const cA = s.cutAt(0, p), cT = s.cutAt(1, p), y = Math.max(cA, s.hasT ? cT : cA);
@@ -2119,6 +2244,7 @@ async function openCity(cityUrl, root, api) {
   }
   const pM = new THREE.Matrix4(), pL = new THREE.Matrix4(), pR = new THREE.Matrix4();
   function placePerson(p, x, z, yaw, swing, bob, arm) {
+    p.px = x; p.pz = z;
     pM.compose(_v.set(x, (p.y ?? hAt(x, z)) + .86 * p.s + bob, z), _q.setFromEuler(_e.set(0, yaw, 0)), _s.setScalar(p.s * 1.25)); pM.multiply(pL.makeTranslation(0, -.86, 0));
     for (const k of ["body", "hip", "head", "hair"]) ppl[k].setMatrixAt(p.k, pM);
     for (const side of [0, 1]) { const sg = side ? 1 : -1;
@@ -2285,6 +2411,65 @@ async function openCity(cityUrl, root, api) {
     const rp = []; for (const [x, z] of [[-1.1, -1.1], [1.1, -1.1], [1.1, 1.1], [-1.1, 1.1]]) rp.push(x, 1.6, z, x * 2.6, 5.2, z * 2.6); g.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(rp, 3)), new THREE.LineBasicMaterial({ color: "#4A3B2E" })));
     g.userData = { a: hash(k + 3) * 6.28, r: 160 + k * 90, y: 150 + k * 35, sp: .012 + k * .004, eM }; scene.add(g); balloons.push(g); }
   let fwT = 2;
+  // Leute auf der Straße sagen kurze französische Sätze mit gelernten Wörtern (antippen = vorlesen)
+  const NOUN = /^(le |la |les |l'|l’|un |une |des )/i;
+  const SATZ_N = ["Regarde, {w} !", "J'adore {w} !", "Où est {w} ?", "Tu vois {w} ?", "Voilà {w} !", "Il me faut {w}."], SATZ_X = ["« {w} » – je connais ce mot !", "Tu sais dire « {w} » ?", "« {w} », c'est facile !"],
+    SATZ_0 = ["Bonjour !", "Il fait beau aujourd'hui.", "On va au café ?", "Paris est magnifique !", "Bonne journée !", "À bientôt !"];
+  let talkT = 4;
+  // Winter: Schneeflocken rund um die Kamera (nur nah)
+  let flakes = null;
+  if (SNOW && !lite) { const NF = small ? 700 : 1500, fp = new Float32Array(NF * 3); for (let k = 0; k < NF; k++) fp.set([(Math.random() - .5) * 360, Math.random() * 160, (Math.random() - .5) * 360], k * 3);
+    flakes = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(fp, 3)), new THREE.PointsMaterial({ color: "#FFFFFF", size: 2.2, sizeAttenuation: false, transparent: true, opacity: .85, depthWrite: false }));
+    flakes.frustumCulled = false; scene.add(flakes); }
+  function stepSnow(dt) { if (!flakes) return; flakes.visible = cam.dist < 700 && !inRoom; if (!flakes.visible) return; const a = flakes.geometry.attributes.position, gy = hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW));
+    flakes.position.set(cam.tx, gy, cam.tz);
+    for (let k = 0; k < a.count; k++) { let y = a.getY(k) - dt * (3 + (k % 5)); if (y < 0) y += 160; a.setY(k, y); a.setX(k, a.getX(k) + Math.sin(T + k) * dt * .6); } a.needsUpdate = true;
+    if (xmas) xmas.material.size = 3 + Math.sin(T * 3) * .6; }
+  // Ausflugsschiffe auf der Seine (city.seine: Mittellinie aus tools/seine-mittellinie.py); Höhe = Wasserspiegel, außerhalb des Viertels vom Boden ringsum
+  const boats = [];
+  if (city.seine && !lite && city.seine.some(([la, lo]) => Math.hypot((lo - LON) * Math.cos(LAT * Math.PI / 180) * 111320, (la - LAT) * 110540) < data.radius + 2600)) { const KXs = Math.cos(LAT * Math.PI / 180) * 111320, SP = city.seine.map(([la, lo]) => [(lo - LON) * KXs, -(la - LAT) * 110540]), cum = [0];
+    for (let k = 1; k < SP.length; k++) cum.push(cum[k - 1] + Math.hypot(SP[k][0] - SP[k - 1][0], SP[k][1] - SP[k - 1][1]));
+    // nur der Abschnitt in Sichtweite des Viertels: dort pendeln die Schiffe hin und her
+    const inR = SP.map(([x, z]) => Math.hypot(x, z) < data.radius + 2600), k0 = inR.indexOf(true), k1 = inR.lastIndexOf(true), D0 = k0 >= 0 ? cum[k0] : 0, LEN = k0 >= 0 ? Math.max(1, cum[k1] - D0) : 0;
+    const at = d => { d = ((d % (2 * LEN)) + 2 * LEN) % (2 * LEN); const back = d > LEN, e = D0 + (back ? 2 * LEN - d : d); let k = 1; while (k < cum.length - 1 && cum[k] < e) k++; const t = (e - cum[k - 1]) / (cum[k] - cum[k - 1] || 1), [ax, az] = SP[k - 1], [bx, bz] = SP[k];
+      return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, a: Math.atan2(bx - ax, bz - az) + (back ? Math.PI : 0), side: back ? 1 : -1 }; };
+    const hull = new THREE.MeshLambertMaterial({ color: "#F4F1EA" }), deck = new THREE.MeshLambertMaterial({ color: "#2B3A55" }), glass = new THREE.MeshLambertMaterial({ color: "#8FB4CC", emissive: C("#FFE0A0"), emissiveIntensity: 0 });
+    glowing.push([glass, 1.2]);
+    for (let k = 0; k < 6; k++) { const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.4, 26).translate(0, .3, 0), hull), new THREE.Mesh(new THREE.ConeGeometry(2.6, 4, 4, 1).rotateY(Math.PI / 4).rotateX(Math.PI / 2).scale(1, .54, 1).translate(0, .3, 14.9), hull));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 19).translate(0, 2.05, -1), glass), new THREE.Mesh(new THREE.BoxGeometry(4.6, .25, 19.4).translate(0, 3.2, -1), deck));
+      g.userData = { d: k * LEN / 3 + (k % 2) * LEN / 6, sp: 3.2 + hash(k) * 1.4, y: null, t: 0 }; scene.add(g); boats.push(g); }
+    boats.at = at; boats.info = () => [k0, k1, D0, LEN, !!ringMesh, boats.map(g => g.userData.y)];
+    var stepBoats = dt => { const ray = stepBoats.ray || (stepBoats.ray = new THREE.Raycaster()), cp = camera.position;
+      boats.forEach(g => { const u = g.userData; u.d += u.sp * dt; const p = at(u.d); g.visible = Math.hypot(p.x - cp.x, p.z - cp.z) < 3000; if (!g.visible) return;
+        const ox = p.x + Math.cos(p.a) * p.side * 9, oz = p.z - Math.sin(p.a) * p.side * 9;   // rechts fahren: zwei Spuren
+        if ((u.t -= dt) < 0 || u.y == null) { u.t = .5; if (Math.abs(ox) < EXTW - 5 && Math.abs(oz) < EXTW - 5) u.y = WL != null ? WL : null; else if (ringMesh) { ray.set(_v.set(ox, 500, oz), _s.set(0, -1, 0)); const h = ray.intersectObject(ringMesh)[0]; u.y = h ? h.point.y : WL != null ? WL - .3 : null; } }
+        if (u.y == null) { g.visible = false; return; }
+        g.position.set(ox, u.y + .05 + Math.sin(T * 1.3 + u.d) * .06, oz); g.rotation.y = p.a; }); }; }
+  // Stadtgeräusche, im Browser erzeugt (keine Tondateien): leises Stadtrauschen, tagsüber Vögel, Glocken zur vollen Stunde
+  // und beim Antippen einer fertigen Kirche. Nur wenn in der App „Töne“ an sind (api.soundOn); startet nach der ersten Berührung.
+  const KIRCHE = new Set(["notredame", "sacrecoeur", "chapelle"]);
+  const snd = { ac: null, hum: null, birdT: 3, hour: new Date().getHours() };
+  function audioStart() { if (snd.ac || !api.soundOn?.()) return; try {
+    const ac = snd.ac = new (window.AudioContext || window.webkitAudioContext)(), n = ac.sampleRate * 4, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); let last = 0;
+    for (let i = 0; i < n; i++) { last = (last + .02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 420; const g = ac.createGain(); g.gain.value = 0;
+    src.connect(lp); lp.connect(g); g.connect(ac.destination); src.start(); snd.hum = g; } catch (e) { snd.ac = null; } }
+  function bell(t0, f, v = .12) { const ac = snd.ac; if (!ac) return; [[.5, 1], [1, .8], [1.19, .5], [1.5, .35], [2, .3], [2.51, .18], [3, .12]].forEach(([r, a]) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * r;
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(v * a, t0 + .01); g.gain.exponentialRampToValueAtTime(.0001, t0 + 4.5 / Math.sqrt(r)); o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + 5); }); }
+  function peal(n = 6) { if (!snd.ac) return; const t = snd.ac.currentTime + .05; for (let k = 0; k < n; k++) bell(t + k * 1.1, [392, 330, 294][k % 3], .1); }
+  function chirp() { const ac = snd.ac, t = ac.currentTime + .02, f = 2600 + Math.random() * 1600; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) { const o = ac.createOscillator(), g = ac.createGain(), a = t + k * .13;
+    o.frequency.setValueAtTime(f, a); o.frequency.exponentialRampToValueAtTime(f * (1.3 + Math.random() * .4), a + .08); g.gain.setValueAtTime(.0001, a); g.gain.exponentialRampToValueAtTime(.025, a + .015); g.gain.exponentialRampToValueAtTime(.0001, a + .1); o.connect(g); g.connect(ac.destination); o.start(a); o.stop(a + .12); } }
+  function stepSound(dt) { if (!snd.ac) return; const on = api.soundOn?.() && !document.hidden, near = clamp(1 - (cam.dist - 120) / 1100, 0, 1);
+    snd.hum.gain.setTargetAtTime(on ? .035 * near * (1 - NIGHT * .6) : 0, snd.ac.currentTime, .4); if (!on) return;
+    if (NIGHT < .3 && near > .5 && (snd.birdT -= dt) < 0) { snd.birdT = 2 + Math.random() * 6; chirp(); }
+    const h = new Date().getHours(); if (h !== snd.hour) { snd.hour = h; if (MARKS.some(m => KIRCHE.has(m.type) && markDone(m)) && h >= 8 && h <= 21) peal(Math.min(12, h % 12 || 12)); } }
+  function stepTalk(dt) { if ((talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
+    const vis = people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 260); if (!vis.length) return;
+    const p = vis[Math.floor(Math.random() * vis.length)]; _v.set(p.px, hAt(p.px, p.pz) + 2.3, p.pz).project(camera); if (Math.abs(_v.x) > .9 || Math.abs(_v.y) > .9 || _v.z > 1) return;
+    const ws = W.built.slice(0, built), w = ws.length && Math.random() < .75 ? ws[Math.floor(Math.random() * ws.length)] : null;
+    const L = w ? (NOUN.test(w.en) ? SATZ_N : SATZ_X) : SATZ_0, txt = L[Math.floor(Math.random() * L.length)].replace("{w}", w ? w.en : "");
+    label("💬 " + txt, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "bubble", 4, () => api.say?.(txt)); }
   function stepBonus(dt) { balloons.forEach((g, k) => { const u = g.userData; u.a += dt * u.sp; g.position.set(home.x + Math.cos(u.a) * u.r, u.y + Math.sin(T * .4 + k) * 4, home.z + Math.sin(u.a) * u.r); u.eM.emissiveIntensity = NIGHT * (.35 + .25 * Math.max(0, Math.sin(T * 3 + k * 2))); });
     if (BONUS >= 3 && NIGHT > .5 && !inRoom && (fwT -= dt) < 0) { fwT = 2.5 + Math.random() * 3; const a = Math.random() * 6.28, r = Math.random() * 260; burst(home.x + Math.cos(a) * r, 120 + Math.random() * 60, home.z + Math.sin(a) * r, 90, "fire"); } }
 
@@ -2316,11 +2501,13 @@ async function openCity(cityUrl, root, api) {
       <div class="s-sign"><span id="s-name">${esc(data.name)}</span><small id="s-count"></small></div>
       <button class="s-btn" id="s-dist" aria-label="Viertel">🗺️ <b id="s-dn"></b></button>
       <button class="s-btn" id="s-ppl" aria-label="Menschen ein- oder ausblenden">👥</button>
+      <button class="s-btn" id="s-find" aria-label="Suchauftrag auf Französisch">🔎</button>
       <button class="s-btn" id="s-home" aria-label="Zur Übersicht">⌂</button>
     </div>
     <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · Höhen © IGN" : ""}${city.modelle || city.quellen ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
     <div class="s-bottom" id="s-bottom">
       <button class="s-btn s-hint" id="s-hint" hidden></button>
+      <div class="s-task" id="s-task" hidden></div>
       <div class="s-goal" id="s-goal"></div>
       <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button></div>
     </div>
@@ -2352,10 +2539,11 @@ async function openCity(cityUrl, root, api) {
   // Schilder an den berühmten Bauten ringsum: antippen zeigt das französische Wort mit Aussprache
   // Hinfliegen: die Kamera darf dann über ganz Paris (bis an den Rand des Bodens); der Haus-Knopf bringt sie zurück ins Viertel
   const FLYMAX = data.radius + 3100;
-  const fernSheet = (f, p) => { const fly = city.kacheln && !lite && p && Math.hypot(p.x, p.z) < FLYMAX;
+  const fernSheet = (f, p) => { if (checkTask(null, { fern: f })) return; const fly = city.kacheln && p && Math.hypot(p.x, p.z) < FLYMAX;
     sheet(`<div class="s-en" style="font-size:24px">${esc(f.fr || f.name)}</div><div class="s-de">${esc(f.de || "")}</div><div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-fsay">🔊 Anhören</button>` : ""}${fly ? `<button class="s-btn s-act" id="s-ffly">✈️ Hinfliegen</button>` : ""}</div>`);
     api.sound?.("tap"); if ($("#s-fsay")) $("#s-fsay").onclick = () => api.say(f.fr || f.name); api.say?.(f.fr || f.name);
     if ($("#s-ffly")) $("#s-ffly").onclick = () => { hideSheet(); cam.frei = true; flyTo(p.x, p.y * .45, p.z, clamp(p.y * 3, 180, 420), 1.1, undefined, 3.2); }; };
+  const fernAll = fernPos.slice(); if (eiffel && city.horizont) fernAll.push({ f: city.horizont, x: eiffel.x, y: eiffel.top, z: eiffel.z });
   fernPos.forEach(p => label(p.f.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(p.f, p)));
   if (eiffel && city.horizont) { const p = { x: eiffel.x, y: eiffel.top, z: eiffel.z }; label(city.horizont.fr || city.horizont.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(city.horizont, p)); }
 
@@ -2367,6 +2555,7 @@ async function openCity(cityUrl, root, api) {
     return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1 }, k: 0, dur: reduce ? .01 : dur, hop: Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
   const ptrs = new Map(); let pinch0 = 0, mid0 = null, downAt = null;
   const cv = renderer.domElement;
+  cv.addEventListener("pointerdown", () => audioStart(), { once: true });
   cv.addEventListener("pointerdown", e => { try { cv.setPointerCapture(e.pointerId); } catch (x) { } ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); mid0 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; } });
   cv.addEventListener("pointermove", e => {
@@ -2411,18 +2600,65 @@ async function openCity(cityUrl, root, api) {
   }
   const roomOf = i => { const m = meta[i]; const R = city.raeume || {}; const keys = Object.keys(R); if (!keys.length) return null; return m.shop === 1 && R.boulangerie ? "boulangerie" : m.shop === 2 && R.cafe ? "cafe" : keys[i % keys.length]; };
   function select(i, quiet) {
+    if (!quiet && checkTask(i, null)) return;
     const m = meta[i], w = W.built[owner[i]], card = api.cards().find(c => c.id === w.id), fach = card ? card.level : SIT, t = tierOf(fach), rk = roomOf(i), rd = rk && city.raeume[rk];
     const how = t === 0 ? `Die Farbe ist grau, weil „${esc(w.en)}“ zurückgerutscht ist. Üb es wieder bis Fach ${SIT}, dann strahlt das Haus wieder.`
       : t === 1 ? `Noch ${5 - fach} ${5 - fach === 1 ? "Fach" : "Fächer"}, dann blühen Geranien und du kannst hinein.` : t === 2 ? `Geranien blühen! Noch ${7 - fach} ${7 - fach === 1 ? "Fach" : "Fächer"} bis zum goldenen Dach.` : "Goldenes Dach! Dieses Wort sitzt richtig fest.";
     sheet(`${m.name ? `<div class="s-pill" style="display:inline-block;margin-bottom:6px">${esc(m.name)}</div>` : ""}<div class="s-en">${esc(w.en)}</div><div class="s-de">${esc(w.de)}</div>
       <div class="s-pills"><span class="s-pill">Haus Nr. ${owner[i] + 1}</span><span class="s-pill${t === 3 ? " gold" : ""}">Fach ${fach}</span><span class="s-pill">${esc(DIST[m.d][0])}</span></div>
       <div class="s-how">${how}</div>
-      <div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-say">🔊 Anhören</button>` : ""}${rd ? (t >= 2 ? `<button class="s-btn s-act red" id="s-enter">🚪 ${esc(rd.titel)} betreten</button>` : `<button class="s-btn" disabled>🔒 Hinein ab Fach 5</button>`) : ""}</div>`);
+      <div class="s-pills">${W.built.length >= 4 ? `<button class="s-btn s-act" id="s-quiz">🧠 ${t === 0 ? "Wort retten" : "Abfrage"}</button>` : ""}${api.say ? `<button class="s-btn s-act" id="s-say">🔊 Anhören</button>` : ""}${rd ? (t >= 2 ? `<button class="s-btn s-act red" id="s-enter">🚪 ${esc(rd.titel)} betreten</button>` : `<button class="s-btn" disabled>🔒 Hinein ab Fach 5</button>`) : ""}</div>`);
     if ($("#s-say")) $("#s-say").onclick = () => api.say(w.en);
     if ($("#s-enter")) $("#s-enter").onclick = () => enterRoom(rk);
+    if ($("#s-quiz")) $("#s-quiz").onclick = () => quizHouse(i);
     if (!quiet) { api.sound?.("good"); flyTo(m.x, m.g + m.h * .4, m.z, clamp(m.h * 4 + m.r * 6, 90, 260), 1.0, undefined, 1.2); }
   }
+  // Suchaufträge auf Französisch (🔎): „Trouve une boulangerie !“ – gesucht wird unter den gebauten Häusern und fertigen Wahrzeichen des Spielers
+  const SHOPW = { 1: ["une boulangerie", "eine Bäckerei"], 2: ["un café", "ein Café"], 3: ["une galerie d'art", "eine Kunstgalerie"], 4: ["un magasin", "ein Geschäft"] };
+  let task = null;
+  function newTask() {
+    const cand = [], have = new Set();
+    for (let k = 0; k < built; k++) { const m = meta[W.built[k].b]; if (m.shop && SHOPW[m.shop] && !have.has(m.shop)) { have.add(m.shop); cand.push({ shop: m.shop, fr: SHOPW[m.shop][0], de: SHOPW[m.shop][1] }); } }
+    MARKS.forEach(mk => { if (mk.d <= shownD && markOn(mk) && W.mk.includes(mk.name) && mk.type !== "label") cand.push({ mk, fr: mk.name, de: "" }); });
+    fernAll.forEach(q => cand.push({ fern: q.f, fr: q.f.fr || q.f.name, de: "" }));   // berühmte Bauten ringsum (Schild antippen)
+    if (task && cand.length > 1) { const k = cand.findIndex(c => c.fr === task.fr); if (k >= 0) cand.splice(k, 1); }
+    const box = $("#s-task");
+    if (!cand.length) { box.hidden = false; box.innerHTML = `<div style="flex:1">Bau erst ein paar Häuser, dann gibt es Suchaufträge.</div><button class="s-btn" id="s-tx">✕</button>`; $("#s-tx").onclick = () => { box.hidden = true; }; task = null; return; }
+    task = cand[Math.floor(Math.random() * cand.length)];
+    const fr = `Trouve ${task.fr} !`;
+    box.hidden = false; box.innerHTML = `<div style="flex:1">🔎 ${esc(fr)}${task.de ? `<small>Finde ${esc(task.de)} und tipp darauf.</small>` : `<small>${task.fern ? "Finde das Schild am berühmten Gebäude und tipp darauf." : "Finde das Wahrzeichen und tipp darauf."}</small>`}</div>${api.say ? `<button class="s-btn" id="s-tsay" aria-label="Anhören">🔊</button>` : ""}<button class="s-btn" id="s-tx" aria-label="Beenden">✕</button>`;
+    if ($("#s-tsay")) $("#s-tsay").onclick = () => api.say(fr); api.say?.(fr);
+    $("#s-tx").onclick = () => { box.hidden = true; task = null; };
+  }
+  function checkTask(i, mk) {
+    if (!task) return false; const fq = fernAll.find(q => q.f === task.fern), hit = task.fern ? mk && mk.fern === task.fern : task.mk ? mk === task.mk : i != null && meta[i].shop === task.shop; if (!hit) return false;
+    const x = fq ? fq.x : mk ? mk.x : meta[i].x, z = fq ? fq.z : mk ? mk.z : meta[i].z, y = fq ? fq.y : mk ? hAt(mk.x, mk.z) + 20 : meta[i].top + 3;
+    burst(x, y, z, 120, "conf"); api.sound?.("up"); W.funde = (W.funde || 0) + 1; api.save();
+    const msg = task.mk || task.fern ? `Bravo ! Voilà ${task.fr}.` : `Bravo ! C'est ${task.fr}.`; api.say?.(msg);
+    banner(msg, `${W.funde}. Fund · gleich kommt der nächste Auftrag`, 1800).then(() => { if (task) newTask(); }); return true; }
+  // Haus antippen → „Abfrage“: Wie heißt das deutsche Wort auf Französisch? 4 Antworten aus den eigenen Häusern.
+  // Ist das Wort fällig, zählt die Antwort im Karteikasten (api.review); ein graues Haus strahlt nach der richtigen Antwort wieder.
+  function quizHouse(i) {
+    const w = W.built[owner[i]], m = meta[i], pool = [...new Set(W.built.filter(b => b.id !== w.id && b.en !== w.en).map(b => b.en))];
+    for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
+    const opts = [w.en, ...pool.slice(0, 3)].sort(() => Math.random() - .5);
+    sheet(`<div class="s-h">Wie heißt das auf Französisch?</div><div class="s-en" style="font-size:24px">${esc(w.de)}</div><div class="s-quiz">${opts.map((o, k) => `<button class="s-btn" data-k="${k}">${esc(o)}</button>`).join("")}</div><div class="s-how" id="s-qres" hidden></div>`);
+    el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(b => b.onclick = () => {
+      const ok = opts[+b.dataset.k] === w.en; el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(x => { x.disabled = true; if (opts[+x.dataset.k] === w.en) x.classList.add("ok"); }); if (!ok) b.classList.add("no");
+      const t0 = tierOf(levelOf.get(w.id) ?? SIT), lv = api.review?.(w.id, ok), t1 = lv == null ? t0 : tierOf(lv); if (lv != null) levelOf.set(w.id, lv);
+      api.say?.(w.en); api.sound?.(ok ? "good" : "bad");
+      if (ok) burst(m.x, m.top + 3, m.z, 70, "conf");
+      if (t1 !== t0) { shownTier[i] = t1; W.tier[w.id] = t1; rebuild(); api.save(); }
+      const r = $("#s-qres"); r.hidden = false;
+      r.innerHTML = ok ? (t1 > t0 ? (t0 === 0 ? "Richtig! Das Haus strahlt wieder." : `Richtig! „${esc(w.en)}“ ist jetzt in Fach ${lv}.`) : lv != null && lv !== undefined && t1 === t0 && t0 < 3 ? `Richtig! Jetzt in Fach ${lv}.` : "Richtig!")
+        : `„${esc(w.de)}“ heißt <b>${esc(w.en)}</b>.${t1 < t0 ? " Das Haus wird grau, bis das Wort wieder sitzt." : ""}`;
+      r.insertAdjacentHTML("beforeend", ` <button class="s-btn" id="s-qnext" style="margin-left:6px">Nächstes Haus →</button>`);
+      $("#s-qnext").onclick = () => { const ids = []; for (let k = 0; k < built; k++) if (W.built[k].b !== i) ids.push(W.built[k].b); const grey = ids.filter(b => (shownTier[b] ?? 1) === 0), list = grey.length ? grey : ids; if (!list.length) return hideSheet(); const n = list[Math.floor(Math.random() * list.length)]; select(n, false); quizHouse(n); };
+    });
+  }
   function markSheet(mk, quiet) {
+    if (!quiet && checkTask(null, mk)) return;
+    if (!quiet && KIRCHE.has(mk.type) && markDone(mk)) { audioStart(); peal(3); }
     if (!quiet && mk.d <= shownD) { api.sound?.("tap"); flyTo(mk.x, hAt(mk.x, mk.z) + 12, mk.z, (VIEWD[mk.type] || 90), 1.05, undefined, 1.6); }
     const bs = sites.find(q => q.mk === mk && !q.finished && q.g.visible && q.o.visible && markOn(mk)), on = !bs && markOn(mk) && W.mk.includes(mk.name), left = mk.at + 1 - builtIn(mk.d), txt = (city.wahrzeichen || {})[mk.name] || "";
     sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${Math.max(1, Math.ceil(mk.at + mk.bau - builtIn(mk.d) - gramB(mk)))} Wörter, dann ist es fertig.${gramB(mk) ? ` Deine Grammatik hat ${gramB(mk)} ${gramB(mk) === 1 ? "Wort" : "Wörter"} mitgebaut.` : " Tipp: Auch Grammatik, die sitzt, baut mit."}</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
@@ -2448,6 +2684,7 @@ async function openCity(cityUrl, root, api) {
   function hideSheet() { $("#s-sheet").classList.remove("on"); $("#s-bottom").style.visibility = ""; }
   if ($("#s-src")) $("#s-src").onclick = e => { e.preventDefault(); sheet(`<div class="s-en" style="font-size:22px">Quellen</div><div class="s-how">Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0.<br>${Object.entries(city.modelle || {}).map(([n, md]) => `${esc(n)}: ${esc(md.quelle)}<br>`).join("")}${(city.quellen || []).map(q => esc(q) + "<br>").join("")}3D-Grafik: three.js (MIT).</div>`); };
   const pplBtn = () => { $("#s-ppl").style.opacity = showPeople ? "" : ".45"; $("#s-ppl").setAttribute("aria-pressed", showPeople ? "true" : "false"); }; pplBtn();
+  $("#s-find").onclick = () => { hideSheet(); newTask(); };
   $("#s-ppl").onclick = () => { showPeople = !showPeople; for (const k in ppl) ppl[k].visible = showPeople; for (const k in tx) tx[k].visible = showPeople; pplBtn();
     try { localStorage.setItem("vokabelkasten.welt.menschen", showPeople ? "1" : "0"); } catch (e) {} };
   $("#s-home").onclick = () => { hideSheet(); cam.frei = false; flyTo(overviewTarget().x, 15, overviewTarget().z, overviewDist(), .95, undefined, 1.4); };
@@ -2474,7 +2711,7 @@ async function openCity(cityUrl, root, api) {
     scene.fog.color.copy(sky.hor); el.style.background = `linear-gradient(#${sky.top.getHexString()},#${sky.hor.getHexString()} 75%)`;
     NIGHT = sky.night; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
     car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k]) => m.emissiveIntensity = NIGHT * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
-    if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT);
+    if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT); if (xmas) xmas.material.opacity = NIGHT > .15 ? Math.min(1, NIGHT * 1.3) : 0;
     skyC.forEach(c => c.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7));
     clouds.forEach(c => c && c.children.forEach(s => s.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7)));
     $("#s-hour").value = h; $("#s-clock").textContent = `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; $("#s-now").hidden = hourOverride === null;
@@ -2499,6 +2736,8 @@ async function openCity(cityUrl, root, api) {
     banner("🎁 Schatz gefunden!", "Ein Sticker-Päckchen wartet auf der Startseite", 2400);
   }
   function finishIntro() {
+    if (neuTeil) { const nm = (city.teilnamen || {})[neuTeil] || neuTeil; banner(`Neuer Stadtteil: ${nm}!`, `Deine nächsten Wörter bauen dort weiter`, 3200);
+      const h = $("#s-hint"); h.hidden = false; h.textContent = `🧭 ${nm} ist frei. Tipp hier, um hinzufahren!`; h.onclick = () => { h.hidden = true; close(true); api.switchTeil(neuTeil); }; return; }
     if (!treasure || treasure.found) return;
     const h = $("#s-hint"); h.hidden = false; h.textContent = "🎁 Heute ist ein Schatz versteckt. Folge dem Lichtstrahl!";
     h.onclick = () => { hideSheet(); flyTo(treasure.m.x, treasure.y, treasure.m.z, 220, 1.0, undefined, 1.6); };
@@ -2712,7 +2951,7 @@ async function openCity(cityUrl, root, api) {
     placeCam();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepBonus(dt);
+    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepBonus(dt); stepTalk(dt); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -2791,7 +3030,7 @@ async function openCity(cityUrl, root, api) {
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { m.remove(); api.onClose(); }; m.append(b); root.append(m);
   }
   function close(keep) {
-    alive = false; cancelAnimationFrame(raf); clearInterval(timeTimer);
+    alive = false; cancelAnimationFrame(raf); clearInterval(timeTimer); try { snd.ac?.close(); } catch (e) {}
     removeEventListener("resize", resize); document.removeEventListener("visibilitychange", onVis);
     if (tour) { W.seen = W.built.length; W.dSeen = openD(); W.built.forEach(w => W.tier[w.id] = tierNow(w)); marks.forEach(o => { if (markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name)) W.mk.push(o.userData.mk.name); }); api.save(); }
     const free = s => s.traverse(o => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
@@ -2801,5 +3040,5 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { kach, cam, placeCam, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
+  return { close, _probe: { talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }

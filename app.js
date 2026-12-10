@@ -1555,7 +1555,7 @@ function renderSummary() {
     ${monsterSummary()}
     ${gl.map(x => `<p class="small">${x}</p>`).join("")}
     ${doneQ.map(q => `<p class="questdone">✓ Tagesaufgabe geschafft: ${esc(q)}</p>`).join("")}
-    ${weltNew() || weltDistrictNew() || treasureReady() ? `<button class="packbtn welt" id="toWelt" type="button"><span class="weltmini" aria-hidden="true">${SKYLINE}</span><span><b>${weltDistrictNew() ? `Ein neues Viertel ${PROFIL.weltOrt || "in Camden"}!` : weltNew() ? (weltNew() === 1 ? `Ein neues Haus ${PROFIL.weltOrt || "in Camden"}!` : weltNew() + ` neue Häuser ${PROFIL.weltOrt || "in Camden"}!`) : `🎁 ${(PROFIL.weltOrt || "in Camden").replace(/^in/, "In")} ist ein Schatz versteckt!`}</b><span class="small">${weltNew() || weltDistrictNew() ? "Antippen und zuschauen, wie es wächst" : "Folge dem Lichtstrahl und tipp ihn an"}</span></span></button>` : ""}
+    ${weltNew() || weltDistrictNew() || treasureReady() ? `<button class="packbtn welt" id="toWelt" type="button"><span class="weltmini" aria-hidden="true">${SKYLINE}</span><span><b>${weltDistrictNew() ? `Ein neues Viertel ${weltOrt()}!` : weltNew() ? (weltNew() === 1 ? `Ein neues Haus ${weltOrt()}!` : weltNew() + ` neue Häuser ${weltOrt()}!`) : `🎁 ${weltOrt().replace(/^in/, "In").replace(/^auf/, "Auf")} ist ein Schatz versteckt!`}</b><span class="small">${weltNew() || weltDistrictNew() ? "Antippen und zuschauen, wie es wächst" : "Folge dem Lichtstrahl und tipp ihn an"}</span></span></button>` : ""}
     ${earned ? `<button class="packbtn" id="openPack" type="button"><span class="pack mini" aria-hidden="true"><i></i></span><span><b>${S.packQ.length > 1 ? S.packQ.length + " Sticker-Päckchen!" : "Neues Sticker-Päckchen!"}</b><span class="small">Antippen und aufreißen</span></span></button>` : ""}
     <div class="xpline"><b>+${R.xp} Punkte</b><span class="lvchip static"><span>Level ${lv}</span><i><b style="width:${levelPct(S.xp)}%"></b></i></span></div>
     ${R.newBadges.length ? `<div class="newbadges">${R.newBadges.map(b => `<div class="badge got"><span>${b.icon}</span><b>${esc(b.name)}</b></div>`).join("")}</div>` : ""}
@@ -1984,14 +1984,15 @@ function pagesCompleted() {
 const SKYLINE = `<svg viewBox="0 0 120 56"><rect x="4" y="22" width="20" height="34" rx="2" fill="#E8B796"/><rect x="26" y="10" width="18" height="46" rx="2" fill="#FF6B6B"/><rect x="46" y="26" width="16" height="30" rx="2" fill="#FFD166"/><rect x="64" y="4" width="22" height="52" rx="2" fill="#4CC9F0"/><rect x="88" y="18" width="14" height="38" rx="2" fill="#06D6A0"/><rect x="104" y="28" width="14" height="28" rx="2" fill="#C77DFF"/><g fill="#fff" opacity=".75"><rect x="8" y="28" width="4" height="5"/><rect x="16" y="28" width="4" height="5"/><rect x="30" y="16" width="4" height="5"/><rect x="37" y="16" width="4" height="5"/><rect x="30" y="26" width="4" height="5"/><rect x="68" y="10" width="5" height="6"/><rect x="77" y="10" width="5" height="6"/><rect x="68" y="22" width="5" height="6"/><rect x="77" y="22" width="5" height="6"/><rect x="50" y="32" width="4" height="5"/><rect x="92" y="24" width="4" height="5"/></g></svg>`;
 function weltNew() {
   if (!PROFIL.welt) return 0;   // Sprachen ohne eigene Welt
-  const W = S.welt || {}, built = W.built || [], have = new Set([...built.map(b => b.id), ...(W.wait || [])]);
-  return S.cards.filter(c => c.level >= 3 && !have.has(c.id)).length + Math.max(0, built.length - (W.seen || 0));
+  // mehrere Stadtteile (Paris): Häuser aller Teile zählen, gewartet wird nur im Teil, der gerade baut
+  const W = S.welt || {}, all = [W, ...Object.values(W.tv || {})], cur = weltCur(), have = new Set([...all.flatMap(s => (s.built || []).map(b => b.id)), ...(cur.wait || [])]);
+  return S.cards.filter(c => c.level >= 3 && !have.has(c.id)).length + all.reduce((n, s) => n + Math.max(0, (s.built || []).length - (s.seen || 0)), 0);
 }
 // ---------- Spielen und sammeln: ein kompakter Bereich auf der Startseite ----------
 function playSection() {
   albumUnlock();
   const has = cardsL().length;
-  const n = (S.welt.built || []).length, fresh = weltNew(), dn = weltDistrictNew(), tr = treasureReady(), nd = 1 + (S.welt.dist || []).length;
+  const n = [S.welt, ...Object.values(S.welt.tv || {})].reduce((m, s) => m + (s.built || []).length, 0), fresh = weltNew(), dn = weltDistrictNew(), tr = treasureReady(), nd = 1 + (weltCur().dist || []).length;
   const ws = weekStart(dayKey()), tally = duelTally(duelsWeek(ws)), recs = Object.keys(S.records || {}).filter(k => k.startsWith(S.cur + "|")).length;
   const earned = BADGES.filter(b => S.badges[b[0]]).length, duel = has >= DUEL_N;
   const tile = (id, ic, t, sub, news) => `<button class="tile${news ? " hot" : ""}" id="${id}"><span class="ti" aria-hidden="true">${ic}</span><b>${t}</b><span class="small muted">${sub}</span>${news ? `<span class="tnews">${news}</span>` : ""}</button>`;
@@ -1999,7 +2000,7 @@ function playSection() {
     ${S.packQ.length ? `<button class="btn wide gold" id="homePack">🎁 ${S.packQ.length === 1 ? "Päckchen öffnen" : S.packQ.length + " Päckchen öffnen"}</button>` : ""}
     ${questCard()}
     <div class="tiles">
-      ${PROFIL.welt ? tile("tWelt", SKYLINE, PROFIL.weltName || "Camden-Welt", `${n} ${n === 1 ? "Haus" : "Häuser"} · Viertel ${nd}/${PROFIL.weltViertel || 7}`, dn ? "Neues Viertel!" : fresh ? `+${fresh} ${fresh === 1 ? "Haus" : "Häuser"}` : tr ? "🎁 Schatz" : "") : ""}
+      ${PROFIL.welt ? tile("tWelt", SKYLINE, PROFIL.weltName || "Camden-Welt", `${n} ${n === 1 ? "Haus" : "Häuser"} · Viertel ${nd}/${weltCur().nd || PROFIL.weltViertel || 7}`, dn ? "Neues Viertel!" : fresh ? `+${fresh} ${fresh === 1 ? "Haus" : "Häuser"}` : tr ? "🎁 Schatz" : "") : ""}
       ${tile("tAlbum", "📒", "Sticker-Album", albumOpenCount().join(" von "), S.albumNew ? "Neue Seite!" : "")}
       ${duel ? tile("tSprint", "⏱️", "Auf Zeit üben", recs ? `${recs} ${recs === 1 ? "Rekord" : "Rekorde"}` : "Jag deinen Rekord", "") : ""}
       ${duel ? tile("tDuel", "⚔️", "Duell", tally.length ? tally.slice(0, 2).map(([nm, w]) => `${esc(nm)} ${w}`).join(" : ") : "Zu zweit an einem Handy", "") : ""}
@@ -2021,6 +2022,9 @@ function renderWelt() {
   document.body.classList.add("weltopen");
   import(PROFIL.welt === "camden" ? "./welt/welt.js" : `./welt/${PROFIL.welt}.js`).then(m => m.open(document.body, {
     cards: () => S.cards, state: S.welt, save, units: weltUnits,
+    // Abfrage in der Welt: zählt nur, wenn das Wort fällig ist (sonst würde Antippen das Wiederholen ersetzen); gibt das Fach zurück
+    review: (id, ok) => { const c = S.cards.find(x => x.id === id); if (!c) return null; const d = dayLog(); d.ans++; if (ok) d.right++; if (c.level > 0 && c.due <= Date.now()) { grade(c, ok ? "good" : "bad"); c.seen = Date.now(); } save(); return c.level; },
+    soundOn: () => !!S.sound,
     streak: liveStreak, gram: () => Object.values(S.gcat || {}).reduce((n, lang) => n + Object.values(lang).reduce((m, t) => m + Object.values(t).filter(c => c && c.lv >= 3).length, 0), 0),
     treasure: { ready: treasureReady(), day: dayKey(), claim: () => { dayLog().treasure = 1; earnPack({ up: 6, sat: 1 }, true); save(); } },
     say: canSpeak ? t => say(t, PROFIL.weltSay || "en-GB") : null,
@@ -3874,7 +3878,10 @@ function weltUnits() {
   S.cards.forEach(c => { if (c.unit === SAMPLE_UNIT) return; const k = c.lang + "|" + c.unit; const u = g[k] || (g[k] = { key: k, name: c.unit, n: 0, sit: 0 }); u.n++; if (c.level >= 3) u.sit++; });
   return Object.values(g).map(u => ({ ...u, pct: u.sit / u.n, done: u.n >= 8 && u.sit / u.n >= .8 }));
 }
-function weltDistrictNew() { if (!PROFIL.welt) return false; const have = new Set(S.welt.dist || []); return (S.welt.dist || []).length < (PROFIL.weltViertel || 7) - 1 && weltUnits().some(u => u.done && !have.has(u.key)); }
+// Stadtteil, in dem neue Wörter gerade bauen (Paris: nach Montmartre die nächsten Teile, welt/stadt.js), und sein Ortsname für die Startseite
+function weltCur() { const W = S.welt || {}; return W.bau ? (W.tv?.[W.bau] || {}) : W; }
+function weltOrt() { const W = S.welt || {}; return W.bau ? (W.to?.[W.bau] || "in " + (W.tn?.[W.bau] || "")) : (PROFIL.weltOrt || "in Camden"); }
+function weltDistrictNew() { if (!PROFIL.welt) return false; const W = S.welt || {}, cur = weltCur(), have = new Set([W, ...Object.values(W.tv || {})].flatMap(s => s.dist || [])); return (cur.dist || []).length < (cur.nd || PROFIL.weltViertel || 7) - 1 && weltUnits().some(u => u.done && !have.has(u.key)); }
 function treasureReady() { return !!PROFIL.welt && !!S.cards.length && goalCount() >= Math.min(S.goal, ROUND_SIZE) && !dayLog().treasure && (S.welt.built || []).length >= 3; }
 
 async function boot() {
