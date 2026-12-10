@@ -274,6 +274,9 @@ async function openCity(cityUrl, root, api) {
     let d = 0, dd = 1e9; DIST.forEach(([, x, z, bonus], k) => { const q = Math.hypot(cx - x, cz - z) - bonus; if (q < dd) { dd = q; d = k; } });
     meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d };
   }
+  // Plätze aus rotem Ziegel mit Werksteinecken und hohen Schieferdächern (Place des Vosges): Häuser im Ring [innen, außen] um das Wahrzeichen
+  (data.landmarks || []).forEach(mk => { if (!mk.ziegel) return; const cr = Math.cos(mk.rot || 0), sr = Math.sin(mk.rot || 0), [ri, ra] = mk.ziegel;
+    meta.forEach(m => { const dx = m.x - mk.x, dz = m.z - mk.z, q = Math.max(Math.abs(dx * cr - dz * sr), Math.abs(dx * sr + dz * cr)); if (q > ri && q < ra) m.ziegel = 1; }); });
   // Reihenfolge je Viertel: vom Mittelpunkt nach außen
   const order = DIST.map(([, x, z], d) => meta.filter(m => m.d === d).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).map(m => m.i));
   const MARKS = data.landmarks;
@@ -398,7 +401,7 @@ async function openCity(cityUrl, root, api) {
   const upTri = (t, P) => { const [a, b, c] = t.map(k => P[k]); return (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0 ? [t[0], t[2], t[1]] : t; };
   function house(i, walls, other, tier, off = [0, 0, 0], gnd = groundBag) {
     const m = meta[i], pts = m.pts, [ox, oy, oz] = off, top = m.top + oy, lo = m.lo + oy, n = pts.length;
-    const wc = tier === 0 ? GREY : C(WALLS[i % WALLS.length]), gy0 = m.g + oy, split = m.h > 6 ? gy0 + 3.8 : lo;   // Erdgeschoss mit Läden und Türen
+    const wc = tier === 0 ? GREY : m.ziegel ? C(["#B45A44", "#A9503C", "#B8624A"][i % 3]) : C(WALLS[i % WALLS.length]), gy0 = m.g + oy, split = m.h > 6 ? gy0 + 3.8 : lo;   // Erdgeschoss mit Läden und Türen
     let sa = 0; for (let k = 0; k < n; k++) { const a = pts[k], b = pts[(k + 1) % n]; sa += a[0] * b[1] - b[0] * a[1]; }
     const sg = sa > 0 ? 1 : -1;                                   // Außennormale einer Kante (dx, dz) ist sg·(dz, −dx)
     let u = 0, longest = 0, le = 0;
@@ -413,7 +416,7 @@ async function openCity(cityUrl, root, api) {
       u += len;
     }
     // Dach: Mansarde aus Zink (Ring nach innen geschoben), bei verwinkelten Grundrissen ein flaches Dach mit Brüstung
-    const rh = Math.min(2.6, m.h * .3), rc = tier === 3 ? GOLD : tier === 0 ? C("#8E9196") : ROOFC;
+    const rh = m.ziegel ? Math.min(6.5, m.h * .5) : Math.min(2.6, m.h * .3), rc = tier === 3 ? GOLD : tier === 0 ? C("#8E9196") : ROOFC;
     const D = clamp(m.r * .35, .8, 2.2), inner = [];
     let ok = n <= 14;
     for (let k = 0; ok && k < n; k++) {
@@ -830,7 +833,7 @@ async function openCity(cityUrl, root, api) {
   const pGeos = new Map(), pointedWins = (g, list, mat, lv, dz = 1) => { const by = new Map();
     list.forEach(e => { const r = Math.max(.2, Math.round(((e[5] - .866 * e[4]) / e[4]) * 4) / 4), k = String(r); if (!pGeos.has(k)) pGeos.set(k, new THREE.ExtrudeGeometry(pShape(.5, r), { depth: .4, bevelEnabled: false, curveSegments: 4 })); if (!by.has(k)) by.set(k, []); by.get(k).push(e); });
     for (const [k, l] of by) { const I = new THREE.InstancedMesh(pGeos.get(k), mat, l.length); l.forEach(([x, y, z, ry, w], i) => { _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0, "YXZ")), _s.set(w, w, dz)); I.setMatrixAt(i, _m); }); I.userData.lv = lv; g.add(I); } };
-  const VIEWD = { pantheon: 200, arc: 190, sacrecoeur: 170, notredame: 190, eiffel: 480, chapelle: 110, conciergerie: 120, chaillot: 260, birhakeim: 200 };
+  const VIEWD = { pantheon: 200, pyramide: 110, arc: 190, sacrecoeur: 170, notredame: 190, eiffel: 480, chapelle: 110, conciergerie: 120, chaillot: 260, birhakeim: 200 };
   // ---------- Reliefs aus Höhenbildern (Farbbild mit Schattenfugen + Normalenbild) und Foto-Tiefenreliefs, für alle Bauwerke ----------
   const hTex = (H, w, h, o = {}) => { const c = document.createElement("canvas").getContext("2d");
     const blur = (A, r) => { const B = new Float32Array(w * h), C2 = new Float32Array(w * h);
@@ -950,6 +953,47 @@ async function openCity(cityUrl, root, api) {
       for (let lv = 0; lv <= 2; lv++) if (BX[lv].length) { const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lv === 0 ? dk : st2, BX[lv].length); BX[lv].forEach((m, k) => I.setMatrixAt(k, m)); I.userData.lv = lv; I.castShadow = lv < 2; g.add(I); }
       g.userData.top = 83; return g;
     },     // nur Name und Ort (das Gebäude kommt aus den Daten)
+    pyramide() {
+      // Louvre-Pyramide nach Fotos (Wikimedia Commons, Benh LIEU SONG): Glaspyramide 35,4 m breit, 21,6 m hoch, Rautengitter aus Stahl,
+      // Eingang auf der Westseite mit flachem Vordach, drei kleine Pyramiden (Norden, Süden, Osten), dreieckige Wasserbecken im Granitpflaster
+      const g = new THREE.Group(), B = 17.7, H = 21.6, Y0 = .3;
+      const lat = (n, w2) => canvasTex(512, 512, c => { c.clearRect(0, 0, 512, 512); c.fillStyle = "rgba(196,214,226,.5)"; c.beginPath(); c.moveTo(0, 512); c.lineTo(512, 512); c.lineTo(256, 0); c.fill();
+        c.strokeStyle = "rgba(62,68,74,1)"; c.lineWidth = w2; const P = (u, v) => [u * 512, (1 - v) * 512];
+        for (let k = 0; k <= n; k++) { const t = k / n;   // Linien parallel zur linken Kante (u − v/2 = t) und zur rechten (u + v/2 = 1 − t)
+          let [a, b2] = [P(t, 0), P(t + (1 - t) / 2, 1 - t)]; c.beginPath(); c.moveTo(...a); c.lineTo(...b2); c.stroke();
+          [a, b2] = [P(1 - t, 0), P((1 - t) / 2, 1 - t)]; c.beginPath(); c.moveTo(...a); c.lineTo(...b2); c.stroke(); }
+        c.lineWidth = w2 * 2.2; c.beginPath(); c.moveTo(0, 512); c.lineTo(512, 512); c.lineTo(256, 0); c.closePath(); c.stroke(); });
+      const glass = n => { const m = new THREE.MeshLambertMaterial({ map: lat(n, n > 10 ? 2.2 : 4), transparent: true, side: THREE.DoubleSide, depthWrite: false, emissive: C("#FFE2A8"), emissiveIntensity: 0 }); glowing.push([m, .75]); return m; };
+      const pyr = (b, h, m, x = 0, z = 0, y = Y0) => { const pos = [], uv = [], cs = [[-b, -b], [b, -b], [b, b], [-b, b]];
+        for (let i = 0; i < 4; i++) { const [ax, az] = cs[i], [bx2, bz] = cs[(i + 1) % 4]; pos.push(bx2, 0, bz, ax, 0, az, 0, h, 0); uv.push(0, 0, 1, 0, .5, 1); }
+        const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)).setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
+        const o = new THREE.Mesh(geo.translate(x, y, z), m); g.add(o); return o; };
+      const granite = L("#B9B4AA"), steel = L("#5A6168"), water = new THREE.MeshLambertMaterial({ color: "#3F7FB8", emissive: C("#9CC6E8"), emissiveIntensity: 0 });
+      glowing.push([water, .25]);
+      const M = (geo, m = granite) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+      // Granitrand um die Pyramide; innen der Blick hinunter in die Halle (dunkel)
+      for (const [w, d, x, z, h] of [[2 * B + 1.7, 1.05, 0, -B - .275, .62], [2 * B + 1.7, 1.05, 0, B + .275, .62], [1.05, 2 * B, -B - .275, 0, .6], [1.05, 2 * B, B + .275, 0, .6]]) M(new THREE.BoxGeometry(w, h, d).translate(x, Y0 + .02 - h / 2 - (h < .61 ? .07 : 0), z));
+      M(new THREE.BoxGeometry(2 * B - .2, .5, 2 * B - .2).translate(0, Y0 - .4, 0), L("#A39C90"));   // Blick hinunter in die helle Halle
+      pyr(B, H, glass(18));
+      // Kanten (Stahlprofile) und Spitze
+      lvTag(g, 1, () => { for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const a = new THREE.Vector3(sx * B, Y0, sz * B), b2 = new THREE.Vector3(0, Y0 + H, 0), d = b2.clone().sub(a), l = d.length();
+        const e = M(new THREE.BoxGeometry(.28, l, .28), steel); e.position.copy(a.clone().add(b2).multiplyScalar(.5)); e.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); } });
+      // Eingang im Westen: Glastür-Kasten mit flachem Vordach vor der Glasfläche
+      const door = new THREE.MeshLambertMaterial({ color: "#2F3A44", emissive: C("#FFD89A"), emissiveIntensity: 0 }); glowing.push([door, .8]);
+      M(new THREE.BoxGeometry(2.2, 3, 7.4).translate(-B - 1.6, Y0 + 1.5, 0), door);
+      M(new THREE.BoxGeometry(3.4, .3, 8.6).translate(-B - 1.9, Y0 + 3.2, 0), steel);
+      // kleine Pyramiden (Lichtschächte)
+      const small = glass(5);
+      for (const [x, z] of [[0, 45], [46, 0], [0, -45]]) { pyr(3.9, 4.76, small, x, z); M(new THREE.BoxGeometry(8.8, .5, 8.8).translate(x, Y0 - .26, z)); }
+      // dreieckige Wasserbecken: je zwei neben jeder kleinen Pyramide (Steinrand, Wasser etwas tiefer)
+      const tri = (pts, y, h, m) => { const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))); return M(new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y, 0), m); };
+      for (const [ux, uz] of [[0, 1], [1, 0], [0, -1]]) for (const sd of [-1, 1]) {
+        const vx = -uz * sd, vz = ux * sd, P = (u, v) => [ux * u + vx * v, uz * u + vz * v], inset = (pt, c2, f) => [c2[0] + (pt[0] - c2[0]) * f, c2[1] + (pt[1] - c2[1]) * f];
+        const tp = [P(B + 4, 7), P(B + 4, B + 3), P(B + 23, 7)], cen = [(tp[0][0] + tp[1][0] + tp[2][0]) / 3, (tp[0][1] + tp[1][1] + tp[2][1]) / 3];
+        tri(tp, Y0 - .55, .95, granite); tri(tp.map(q => inset(q, cen, .9)), Y0 - .5, .75, water);
+      }
+      g.userData.top = H + 2; return g;
+    },
     notredame() {
       // Notre-Dame (gotisch): Westfassade mit drei Spitzbogen-Portalen samt Bogenläufen, Königsgalerie, Fensterrose mit Maßwerk, Großer Galerie und zwei Türmen (69 m)
       // mit hohen Schallöffnungen; Schiff mit Obergaden, Seitenschiffe mit Strebebögen und Fialen, Querhaus mit Rosen und Giebeln, Chor mit Strebebögen, Vierungsturm 96 m
@@ -2141,7 +2185,7 @@ async function openCity(cityUrl, root, api) {
   const PH_TYP = { sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
-    pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"] },
+    pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"] },
     PHASEN_OF = s => PH_TYP[s.mk.type] || ["Fundament", "Mauern", "Dach", "der Turm"], phaseOf = (s, p) => p < .15 ? 0 : p < .5 ? 1 : p < .85 || !s.hasT ? 2 : 3;
   function siteLevel(s, p) {
     const cA = s.cutAt(0, p), cT = s.cutAt(1, p), y = Math.max(cA, s.hasT ? cT : cA);
