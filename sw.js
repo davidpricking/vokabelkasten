@@ -1,6 +1,6 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v81";
+const VERSION = "v82";
 // Paris-Welt: große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // Nur erhöhen, wenn sich etwas unter welt/stadt.js, welt/paris* oder den three-Zusätzen ändert.
 const WELT = "welt-paris-w7";

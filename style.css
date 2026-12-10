@@ -741,3 +741,14 @@ select.kain{border:2px dotted var(--muted);border-radius:6px;font-size:1.05rem}
 .frkeys button{font:inherit;font-size:1.15rem;width:46px;height:44px;border:1px solid var(--line);border-bottom-width:3px;background:var(--card);color:var(--ink);border-radius:9px}
 .frlist{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px}
 .frlist .frlock{color:var(--muted)}
+
+/* Spezielle Vokabeln üben */
+.picklist{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.pickgrp{border:2px solid var(--line,#ddd);border-radius:14px;padding:6px 8px;background:var(--card,#fff)}
+.pickgrp.on{border-color:var(--marker)}.pickgrp.some{border-style:dashed;border-color:var(--marker)}
+.pickhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pickhead .partcheck{flex-direction:row;gap:8px;border:0;background:none;padding:4px 0}
+.pickwords{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin:6px 0 4px}
+.pickw,.pickmode{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;padding:7px 9px;border-radius:10px;border:2px solid var(--line,#ddd);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.pickw.on,.pickmode.on{border-color:var(--accent);background:var(--near-bg)}
+.pickmodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:8px}
