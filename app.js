@@ -1669,7 +1669,8 @@ function renderPos(openU) {
           <button class="link" data-pskip="${esc(u)}">${sk ? "Kommt doch dran" : "Lässt die Lehrerin aus"}</button></div>
         ${parts.length > 1 ? `<h3>Bis zu diesem Teil</h3><div class="chips">${parts.map(pt => `<button class="chip" data-ppart="${esc(pt)}" data-u="${esc(u)}">${esc(pt)}</button>`).join("")}</div>` : ""}
         <h3>Bis zu diesem Wort</h3>
-        <div class="poswords">${cs.map((c, i) => `${c.part && (!i || cs[i - 1].part !== c.part) ? `<span class="pwpart">${esc(c.part)}</span>` : ""}<button class="pw${i < n && !sk ? " on" : ""}" data-pw="${i}" data-u="${esc(u)}">${esc(c.en)}</button>`).join("")}</div>
+        <div class="poswords">${cs.map((c, i) => `${c.part && (!i || cs[i - 1].part !== c.part) ? `<span class="pwpart">${esc(c.part)}</span>` : ""}<button class="pw${i < n && !sk ? " on" : ""}" data-pw="${i}" data-u="${esc(u)}">${esc(c.en)}${fachMark(c)}</button>`).join("")}</div>
+        <p class="muted small pickkey"><span class="pdot"></span> noch nicht im Kasten · <span class="pfach" style="background:var(--t3)">3</span> im Kasten, Fach 3</p>
       </details>`; }).join("")}
     <button class="btn wide" id="done">Fertig</button>`));
   const after = (u, k) => { toast(`${posLabel()} ist frei${k > 0 ? `, ${k} neue Wörter` : ""}.`); keepScroll(() => renderPos(u)); };
@@ -3705,6 +3706,8 @@ function renderSprintUnit(u) {
 const PICK_MAX = 30;
 const PICK_MODES = [["mix", "Gemischt", "wie in der Tagesrunde"], ["choice", "Auswählen", "aus 4 Antworten"], ["tiles", "Ergänzen", "Buchstaben legen"],
   ["keyboard", "Selbst schreiben", "ganzes Wort tippen"], ["hear", "Hören", "anhören und schreiben"], ["ende", "Umgekehrt", "Fremdsprache → Deutsch"]];
+// Markierung pro Wort: roter Punkt = noch nicht im Kasten, sonst die Fachnummer in der Fachfarbe
+const fachMark = c => c.level ? `<span class="pfach" style="background:var(--t${Math.min(7, c.level)})" title="Fach ${c.level}">${c.level}</span>` : '<span class="pdot" title="Noch nicht im Kasten"></span>';
 function renderPick() {
   const units = [...new Set(cardsL().map(c => c.unit))].filter(u => unitPartList(u).length), sel = S.pickSel || {};
   app.replaceChildren(h(`
@@ -3730,7 +3733,7 @@ function renderPickUnit(u) {
       <div class="picklist">${groups.map((g, gi) => { const k = g.l.filter(c => on.has(c.id)).length, st = k === g.l.length ? "on" : k ? "some" : "";
         return `<div class="pickgrp ${st}"><div class="pickhead"><label class="partcheck${st === "on" ? " on" : ""}"><input type="checkbox" data-g="${gi}"${st === "on" ? " checked" : ""}><b>${g.p !== "alle" ? esc(g.p) : "Alle Wörter"}</b><span class="small muted">${k ? `${k} von ${g.l.length}` : g.l.length}</span></label>
           <button class="link small" data-open="${gi}" aria-expanded="${open.has(gi)}">${open.has(gi) ? "Wörter zu" : "Einzelne Wörter"}</button></div>
-          ${open.has(gi) ? `<div class="pickwords">${g.l.map(c => `<button class="pickw${on.has(c.id) ? " on" : ""}" data-w="${esc(c.id)}" aria-pressed="${on.has(c.id)}"><b>${esc(c.en)}</b><span class="small muted">${esc(c.de)}</span>${c.level ? `<span class="pfach" style="background:var(--t${Math.min(7, c.level)})" title="Fach ${c.level}">${c.level}</span>` : '<span class="pdot" title="Noch nicht im Kasten"></span>'}</button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
+          ${open.has(gi) ? `<div class="pickwords">${g.l.map(c => `<button class="pickw${on.has(c.id) ? " on" : ""}" data-w="${esc(c.id)}" aria-pressed="${on.has(c.id)}"><b>${esc(c.en)}</b><span class="small muted">${esc(c.de)}</span>${fachMark(c)}</button>`).join("")}</div>` : ""}</div>`; }).join("")}</div>
       ${open.size ? '<p class="muted small pickkey"><span class="pdot"></span> noch nicht im Kasten · <span class="pfach" style="background:var(--t3)">3</span> im Kasten, Fach 3</p>' : ""}
       <section class="panel"><b>Wie willst du üben?</b>
         <div class="pickmodes">${modes.map(m => `<button class="pickmode${m[0] === mode ? " on" : ""}" data-m="${m[0]}" aria-pressed="${m[0] === mode}"><b>${m[1]}</b><span class="small muted">${m[2]}</span></button>`).join("")}</div>
