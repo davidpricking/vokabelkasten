@@ -187,8 +187,8 @@ const CSS = `
 
 // Wie viele Häuser warten auf ihren Bau? (für die Kachel; ohne Daten nutzbar)
 export function pending(cards, state) {
-  const have = new Set((state.built || []).map(b => b.id));
-  return cards.filter(c => c.level >= SIT && !have.has(c.id)).length + Math.max(0, (state.built || []).length - (state.seen || 0));
+  const all = [state, ...Object.values(state.tv || {})], have = new Set(all.flatMap(s => (s.built || []).map(b => b.id)));
+  return cards.filter(c => c.level >= SIT && !have.has(c.id)).length + all.reduce((n, s) => n + Math.max(0, (s.built || []).length - (s.seen || 0)), 0);
 }
 
 export function makeWorld(cityUrl) {
@@ -196,6 +196,7 @@ export function makeWorld(cityUrl) {
 }
 
 async function openCity(cityUrl, root, api) {
+  const api0 = api;
   if (!document.getElementById("stadt-css")) { const st = document.createElement("style"); st.id = "stadt-css"; st.textContent = CSS; document.head.append(st); }
   const el = document.createElement("div"); el.className = "stw";
   el.innerHTML = `<div class="s-load">Die Stadt wird gebaut …</div>`;
@@ -203,7 +204,10 @@ async function openCity(cityUrl, root, api) {
   let city, data, teilFile;
   try {
     city = await (await fetch(cityUrl)).json();
-    teilFile = city.teile.find(t => api.teil && t.startsWith(api.teil)) || city.teile[0]; data = await (await fetch(new URL(teilFile, cityUrl))).json();   // api.teil wählt einen anderen Stadtteil
+    // Stadtteil: api.teil (Tests) wählt fest; sonst der zuletzt besuchte der freigespielten (state.auf), anfangs der erste
+    const R0 = api.state, fr = Math.min(city.teile.length, R0.frei || 1), TK = t => t.replace(/\.json$/, "");
+    teilFile = city.teile.find(t => api.teil && t.startsWith(api.teil)) || city.teile.slice(0, fr).find(t => TK(t) === (api._auf || R0.auf)) || city.teile[fr - 1] || city.teile[0];
+    data = await (await fetch(new URL(teilFile, cityUrl))).json();
   } catch (e) {
     el.querySelector(".s-load").textContent = "Die Welt konnte nicht geladen werden.";
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { el.remove(); api.onClose(); }; el.append(b);
@@ -275,7 +279,17 @@ async function openCity(cityUrl, root, api) {
   const MARKS = data.landmarks;
 
   // ---------- Spielstand: wie bei Camden { built: [{id,en,de,t,b}], seen, dist, dSeen, tier, wait } + mk (gezeigte Wahrzeichen) ----------
-  const W = api.state;
+  // Jeder Stadtteil hat seinen eigenen Spielstand: der erste liegt wie bisher direkt in api.state, die anderen in api.state.tv[name].
+  // Neue Wörter bauen nur im neuesten freigespielten Stadtteil; ist er ganz offen (alle Viertel), wird der nächste frei (David 10.12.2026: „Nächstes Viertel nach Fertigstellung“).
+  const ROOT = api.state, TKEY = f => f.replace(/\.json$/, ""), tIdx = city.teile.indexOf(teilFile), tKey = TKEY(teilFile);
+  ROOT.tv = ROOT.tv || {}; const stOf = i => i === 0 ? ROOT : ROOT.tv[TKEY(city.teile[i])];
+  const W = tIdx <= 0 ? ROOT : (ROOT.tv[tKey] = ROOT.tv[tKey] || {});
+  const frei = () => Math.min(city.teile.length, ROOT.frei || 1), bauHier = api.teil ? true : tIdx === frei() - 1;
+  if (!api.teil) ROOT.auf = tKey;
+  (ROOT.tn = ROOT.tn || {})[tKey] = data.name;
+  const elseIds = new Set(), elseDist = new Set(); city.teile.forEach((t, i) => { const s2 = i === tIdx ? null : stOf(i); if (s2) { (s2.built || []).forEach(b => elseIds.add(b.id)); (s2.dist || []).forEach(k => elseDist.add(k)); } });
+  api = { ...api, teile: () => city.teile.slice(0, frei()).map(t => ({ key: TKEY(t), name: ROOT.tn[TKEY(t)] || (city.teilnamen || {})[TKEY(t)] || TKEY(t) })),
+    switchTeil: k => openCity(cityUrl, root, { ...api0, teil: undefined, _auf: k }) };
   // Neuaufbau (David 04.12.2026): alte Spielstände einmal leeren, damit jeder die Stadt samt Baustellen neu entstehen sieht; der Lernstand bleibt, die Häuser kommen aus den sitzenden Wörtern zurück
   const NEUBAU = 1; if ((W.neubau || 0) < NEUBAU) { if (W.built?.length) { W.built = []; W.seen = 0; W.mk = []; W.tier = {}; } W.neubau = NEUBAU; }
   // Jahreszeit aus dem Datum (api.jahreszeit überschreibt, z. B. für Tests): Winter Schnee auf Dächern, Dezember Lichterketten, Frühling Blüten, Herbst buntes Laub
@@ -298,15 +312,21 @@ async function openCity(cityUrl, root, api) {
   W.built.forEach((w, k) => { if (w.b == null) { w.b = nextSlot(); if (w.b >= 0) place(w.b, k); } });
   if (W.built.some(w => w.b < 0)) { W.built = W.built.filter(w => w.b >= 0); owner.fill(-1); cnt.fill(0); W.built.forEach((w, k) => place(w.b, k)); }
   const units = api.units ? api.units() : [];
-  units.filter(u => u.done && !W.dist.includes(u.key)).forEach(u => { if (W.dist.length < DIST.length - 1) W.dist.push(u.key); });
+  if (bauHier) units.filter(u => u.done && !W.dist.includes(u.key) && !elseDist.has(u.key) && !(W.alt || []).includes(u.key)).forEach(u => { if (W.dist.length < DIST.length - 1) W.dist.push(u.key); });
   const have = new Set(W.built.map(b => b.id)), wait = [];
-  api.cards().filter(c => c.level >= SIT && !have.has(c.id)).forEach(c => {
+  if (bauHier) api.cards().filter(c => c.level >= SIT && !have.has(c.id) && !elseIds.has(c.id)).forEach(c => {
     let b = nextSlot();
     while (b < 0 && W.dist.length < DIST.length - 1) { W.dist.push("voll:" + W.dist.length); b = nextSlot(); }
     if (b < 0) { wait.push(c.id); return; }
     place(b, W.built.length); W.built.push({ id: c.id, en: c.en, de: c.de, t: Date.now(), b });
   });
   W.wait = wait;
+  // ganz offen → nächster Stadtteil frei; die wartenden Wörter bauen dort weiter
+  let neuTeil = null; W.nd = DIST.length;
+  if (bauHier && !api.teil && W.dist.length >= DIST.length - 1 && frei() < city.teile.length) { ROOT.frei = frei() + 1; neuTeil = TKEY(city.teile[ROOT.frei - 1]); ROOT.neu = ROOT.bau = neuTeil; (ROOT.tv[neuTeil] = ROOT.tv[neuTeil] || {}).alt = units.filter(u => u.done).map(u => u.key);   // schon geschaffte Units öffnen dort nichts mehr
+    ROOT.tn[neuTeil] = (city.teilnamen || {})[neuTeil] || neuTeil; (ROOT.to = ROOT.to || {})[neuTeil] = (city.teilorte || {})[neuTeil] || "in " + ROOT.tn[neuTeil]; }
+  else if (ROOT.neu && !api.teil && TKEY(city.teile[frei() - 1]) === ROOT.neu && tIdx !== frei() - 1) neuTeil = ROOT.neu;
+  if (tKey === ROOT.neu) delete ROOT.neu;
   const fresh = Math.max(0, W.built.length - W.seen), startBuilt = W.built.length - fresh;
   const levelOf = new Map(api.cards().map(c => [c.id, c.level]));
   const tierNow = w => tierOf(levelOf.get(w.id) ?? SIT);
@@ -2716,6 +2736,8 @@ async function openCity(cityUrl, root, api) {
     banner("🎁 Schatz gefunden!", "Ein Sticker-Päckchen wartet auf der Startseite", 2400);
   }
   function finishIntro() {
+    if (neuTeil) { const nm = (city.teilnamen || {})[neuTeil] || neuTeil; banner(`Neuer Stadtteil: ${nm}!`, `Deine nächsten Wörter bauen dort weiter`, 3200);
+      const h = $("#s-hint"); h.hidden = false; h.textContent = `🧭 ${nm} ist frei. Tipp hier, um hinzufahren!`; h.onclick = () => { h.hidden = true; close(true); api.switchTeil(neuTeil); }; return; }
     if (!treasure || treasure.found) return;
     const h = $("#s-hint"); h.hidden = false; h.textContent = "🎁 Heute ist ein Schatz versteckt. Folge dem Lichtstrahl!";
     h.onclick = () => { hideSheet(); flyTo(treasure.m.x, treasure.y, treasure.m.z, 220, 1.0, undefined, 1.6); };
