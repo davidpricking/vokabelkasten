@@ -750,5 +750,11 @@ select.kain{border:2px dotted var(--muted);border-radius:6px;font-size:1.05rem}
 .pickhead .partcheck{flex-direction:row;gap:8px;border:0;background:none;padding:4px 0}
 .pickwords{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin:6px 0 4px}
 .pickw,.pickmode{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;padding:7px 9px;border-radius:10px;border:2px solid var(--line,#ddd);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.pickw{position:relative;padding-right:26px}
+.pdot{position:absolute;right:7px;bottom:7px;width:10px;height:10px;border-radius:50%;background:#e03b3b}
+.pfach{position:absolute;right:5px;bottom:5px;min-width:18px;height:18px;border-radius:6px;display:grid;place-items:center;font:800 .72rem/1 var(--sans,inherit);color:#1b1b1b}
+.pickkey .pdot,.pickkey .pfach{position:static;display:inline-grid;vertical-align:middle;margin:0 2px}
 .pickw.on,.pickmode.on{border-color:var(--accent);background:var(--near-bg)}
 .pickmodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:8px}
+.pw .pdot,.pw .pfach{position:static;display:inline-grid;vertical-align:middle;margin-left:5px}
+.pw .pdot{display:inline-block}
