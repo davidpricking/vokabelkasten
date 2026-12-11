@@ -863,7 +863,8 @@ async function openCity(cityUrl, root, api) {
         pos[k * 3] = (x / (w - 1) - .5) * wm * (o.flip ? -1 : 1); pos[k * 3 + 1] = (1 - y / (h - 1)) * hm; pos[k * 3 + 2] = v * dm - (o.sink ?? .08); uv[k * 2] = x / (w - 1); uv[k * 2 + 1] = 1 - y / (h - 1); }
       for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) { const a = j * gw + i, b = a + 1, cc = a + gw, d = cc + 1; if (!o.full && hv[a] + hv[b] + hv[cc] + hv[d] < .004) continue; if (o.flip) idx.push(a, b, cc, b, d, cc); else idx.push(a, cc, b, b, cc, d); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(geo, hTex(H, w, h, { ns: o.ns || 40, ao: o.ao || 10, base: o.base || [234, 226, 208], hp: o.hp || 8, paint: o.paint, detail: Dt, detK: o.det, dark: o.dark })); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh); }).catch(() => {}); };
+      const mesh = new THREE.Mesh(geo, hTex(H, w, h, { ns: o.ns || 40, ao: o.ao || 10, base: o.base || [234, 226, 208], hp: o.hp || 8, paint: o.paint, detail: Dt, detK: o.det, dark: o.dark })); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
+      let p = holder; while (p && !p.userData.site) p = p.parent; if (p) p.userData.site.adopt(mesh); }).catch(() => {}); };
   // Statuen als kompaktes Netz (Silhouetten-Hülle aus freien Fotos, tools/statue-huelle.py): "VKM1", Punkte, Indizes, Kasten, Punkte als 16 bit
   const vkmCache = {}, loadVKM = file => vkmCache[file] ||= fetch(new URL("modelle/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => {
     const dv = new DataView(b), nv = dv.getUint32(4, true), ni = dv.getUint32(8, true), lo = [0, 1, 2].map(i => dv.getFloat32(12 + i * 4, true)), hi = [0, 1, 2].map(i => dv.getFloat32(24 + i * 4, true));
@@ -914,14 +915,8 @@ async function openCity(cityUrl, root, api) {
       // Giebel: Giebelfeld mit Relief (die Patrie in der Mitte verteilt Kränze, links Gelehrte und Künstler, rechts Soldaten), Schräggesimse, Dach
       const PH = 7.6, PW = 19.4, PY = EY + 4.7;
       M(gable(PW, PH, 15.6).rotateY(Math.PI / 2).translate(NX0 - 8.4 + .4, PY, 0));
-      { const w = 512, h = 200, cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d"); c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
-        const fig = (x, sc, v, arms) => { c.fillStyle = `rgb(${v},${v},${v})`; c.beginPath(); c.ellipse(x, h - 92 * sc, 9 * sc, 10 * sc, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(x - 14 * sc, h); c.lineTo(x - 11 * sc, h - 78 * sc); c.lineTo(x + 11 * sc, h - 78 * sc); c.lineTo(x + 15 * sc, h); c.fill();
-          if (arms) { c.lineWidth = 6 * sc; c.strokeStyle = c.fillStyle; c.beginPath(); c.moveTo(x - 10 * sc, h - 70 * sc); c.lineTo(x - 34 * sc, h - 95 * sc); c.moveTo(x + 10 * sc, h - 70 * sc); c.lineTo(x + 34 * sc, h - 95 * sc); c.stroke(); } };
-        fig(256, 1.9, 230, true); for (let k = 1; k <= 9; k++) { const sc = 1.65 - k * .13, v = 150 + (k % 3) * 25; fig(256 - k * 24, sc, v); fig(256 + k * 24, sc, v); }
-        const src = c.getImageData(0, 0, w, h).data, H = new Float32Array(w * h); for (let i = 0; i < w * h; i++) H[i] = src[i * 4] / 255;
-        const rm = hTex(H, w, h, { ns: 7, ao: 5, base: [226, 214, 190] }), sh = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-PW + 1.6, .2), new THREE.Vector2(PW - 1.6, .2), new THREE.Vector2(0, PH - 1)]));
-        const P = sh.attributes.position, UV = sh.attributes.uv; for (let i = 0; i < P.count; i++) UV.setXY(i, (P.getX(i) + PW) / (2 * PW), P.getY(i) / PH);
-        const t = new THREE.Mesh(sh.rotateY(-Math.PI / 2).translate(NX0 - 16.2 + .3, PY, 0), rm); t.userData.lv = 1; g.add(t); }
+      // Giebelfeld als Tiefenrelief aus dem Foto (Fronton Pantheon Paris 2016-12-03, CC BY-SA 4.0): Hochpass der Tiefe, außerhalb des Dreiecks Höhe 0 (dort kein Netz)
+      photoRelief(g)("pan-giebel.png", (PW - 1.6) * 2 / .93, 6.4 / .76, .85, m => { m.position.set(NX0 - 15.83, PY - .01, 0); m.rotation.y = -Math.PI / 2; }, { sink: 0, ns: 40, ao: 8, hp: 6, base: [232, 220, 196], step: lite ? 7 : 4, lv: 1 });
       const SL = Math.hypot(PW + 1, PH + .4), SA = Math.atan2(PH + .4, PW + 1);
       for (const s of [-1, 1]) { const r = M(new THREE.BoxGeometry(17, .9, SL).translate(0, .45, -s * SL / 2).rotateX(s * SA).translate(NX0 - 8.4, PY - .3, s * (PW + 1)), st2);
         M(new THREE.BoxGeometry(16.6, .35, SL - .6).translate(0, 1.07, -s * (SL - .6) / 2).rotateX(s * SA).translate(NX0 - 8.4, PY - .3, s * (PW + .7)), slate); }
@@ -2452,13 +2447,15 @@ async function openCity(cityUrl, root, api) {
     g.visible = false; o.add(g);
     // geschnittene Kopien der Bauwerk-Materialien (Schnittebene = aktuelle Bauhöhe); nachts leuchtende Materialien bleiben in der Liste
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6), clones = new Map();
-    o.traverse(c => { if (!c.isMesh || c.userData.siteOwn) return; const arr = [].concat(c.material).map(m => { if (!clones.has(m)) { const q = m.clone(); q.clippingPlanes = [plane]; q.clipShadows = true; q.userData.side0 = m.side; clones.set(m, q);
+    const clip = c => { const arr = [].concat(c.material).map(m => { if (!clones.has(m)) { const q = m.clone(); q.clippingPlanes = [plane]; q.clipShadows = true; q.userData.side0 = m.side; clones.set(m, q);
       q.onBeforeCompile = sh => { Object.assign(sh.uniforms, bauU); sh.vertexShader = "uniform mat4 uInv; varying vec3 vLP;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvLP = (uInv * modelMatrix * wq).xyz; }");
         sh.fragmentShader = "uniform float uCutA; uniform float uCutT; uniform sampler2D uZone; uniform vec4 uGrid; varying vec3 vLP;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nfloat bCut = texture2D(uZone, (vLP.xz - uGrid.xy) / uGrid.zw).r > .5 ? uCutT : uCutA; if (vLP.y > bCut) discard;")
           .replace("#include <color_fragment>", "#include <color_fragment>\n{ float f = smoothstep(bCut - 1.8, bCut - .3, vLP.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.0, .9, .72) + vec3(.03, .02, 0.0), f * .85); }"); };   // Bauphasen-Schnitt je Zone + frische Steine sandfarben
       q.customProgramCacheKey = () => "bau-frisch";
-      const gl = glowing.find(x => x[0] === m); if (gl) glowing.push([q, gl[1]]); } return clones.get(m); }); c.material = Array.isArray(c.material) ? arr : arr[0]; });
+      const gl = glowing.find(x => x[0] === m); if (gl) glowing.push([q, gl[1]]); } return clones.get(m); }); c.material = Array.isArray(c.material) ? arr : arr[0]; };
+    o.traverse(c => { if (c.isMesh && !c.userData.siteOwn) clip(c); });
     const s = { o, mk, g, plane, bauU, cutAt, hasT, Hn, phase: -1, flood, occ, ix0, ix1, iz0, iz1, clones: [...clones.values()], spots, poles, planks, rails, workers, crew, cranes, lo, hi, BH, CS, cx, cz, p: -1, force: null, finished: false, fall: 0, sparkT: 0 };
+    s.adopt = c => { clip(c); s.clones = [...clones.values()]; siteLevel(s, s.p); };          // später geladene Teile (Foto-Reliefs) mitschneiden
     o.userData.site = s; sites.push(s); s.p = W.mk.includes(mk.name) ? 1 : bauP(mk); s.pGoal = s.pRes = s.p; s.finished = s.p >= 1; siteLevel(s, s.p); return s;
   }
   const PH_TYP = { sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
