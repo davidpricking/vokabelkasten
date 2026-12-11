@@ -1008,18 +1008,36 @@ async function openCity(cityUrl, root, api) {
         c.font = "30px serif"; c.fillText("1610 – 1643", 256, 128); c.font = "20px serif"; ["CETTE STATUE", "ŒUVRE DE DUPATY ET CORTOT", "ÉLEVÉE LE 4 NOVEMBRE 1829"].forEach((t, k) => c.fillText(t, 256, 170 + k * 26)); });
       lvTag(g, 1, () => { for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshLambertMaterial({ map: insc })); p.position.set(0, 2.9, sd * 1.4); if (sd < 0) p.rotation.y = Math.PI; g.add(p); } });
       const h = new THREE.Group(); h.position.y = 4.85; g.add(h); h.userData.lv = 1;
-      const P = (geo, x, y, z, rz = 0, rx = 0) => { const o = new THREE.Mesh(geo, mar); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; o.userData.lv = 1; h.add(o); return o; };
-      const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 8);
-      P(cap(.56, 1.4), 0, 1.6, 0, Math.PI / 2); P(cap(.3, .8), 1.05, 2.15, 0, -.65); P(new THREE.BoxGeometry(.72, .3, .3), 1.55, 2.45, 0, -.95);   // Leib, Hals, Kopf
-      P(cap(.08, .25).scale(1, 1, .6), 1.38, 2.78, .08, -.2); P(cap(.08, .25).scale(1, 1, .6), 1.38, 2.78, -.08, -.2);                           // Ohren
-      P(cap(.13, .7), -1.2, 1.25, 0, .45);                                                                                                          // Schweif
-      for (const z of [-.25, .25]) { P(cap(.1, 1.05), -.62, .62, z, .08); }                                                                           // Hinterbeine
-      P(cap(.1, 1.05), .72, .62, .25); P(cap(.1, .5), .9, 1.05, -.25, 1.0); P(cap(.09, .5), 1.18, .78, -.25, -.25);                                    // Vorderbeine, rechts erhoben
-      P(new THREE.BoxGeometry(1.6, .3, .9).translate(0, 0, 0), -.4, .16, 0);                                                                         // Stütze unter dem Bauch (Marmor)
-      P(cap(.26, .55), -.05, 2.75, 0); P(new THREE.SphereGeometry(.19, 10, 8), 0, 3.38, 0); P(new THREE.SphereGeometry(.22, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), -.03, 3.42, 0);   // Reiter, Kopf, Perücke
-      for (const z of [-.3, .3]) { P(cap(.11, .45), .2, 2.3, z, 1.2); P(cap(.09, .45), .45, 1.85, z * 1.15, -.15); }                                  // Beine des Reiters
-      P(new THREE.BoxGeometry(.12, 1.1, .95), -.35, 2.45, 0, .25);                                                                                    // Mantel
-      P(cap(.08, .7), .45, 3.0, -.38, -1.2); P(cap(.08, .5), .1, 2.65, .35, .4);                                                                        // rechter Arm ausgestreckt, linker an den Zügeln
+      const mar2 = mar.clone(); mar2.side = THREE.DoubleSide; glowing.push([mar2, .35]);
+      const P = (geo, x, y, z, rz = 0, rx = 0, m = mar) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; o.userData.lv = 1; h.add(o); return o; };
+      const UP = new THREE.Vector3(0, 1, 0), seg = (a, b, r0, r1, m = mar) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), l = d.length();
+        const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, l, 10), m); o.position.copy(A).add(B).multiplyScalar(.5); o.quaternion.setFromUnitVectors(UP, d.normalize()); o.castShadow = true; o.userData.lv = 1; h.add(o);
+        const j = new THREE.Mesh(new THREE.SphereGeometry(r1 * 1.02, 8, 6), m); j.position.copy(B); j.userData.lv = 1; h.add(j); return o; };
+      const S = (r, sx, sy, sz, x, y, z) => P(new THREE.SphereGeometry(r, 14, 10).scale(sx, sy, sz), x, y, z);
+      // Pferd (Blick +x) im Schritt, rechtes Vorderbein erhoben, Kopf gesenkt: Rumpf, Brust, Kruppe, gebogener Hals mit Mähne, Kopf mit Ohren, Schweif, Satteldecke
+      S(1, 1.05, .56, .47, 0, 1.62, 0); S(.5, .85, 1, .95, .82, 1.72, 0); S(.52, 1, .95, 1, -.8, 1.74, 0);
+      seg([.95, 1.85, 0], [1.5, 2.62, 0], .42, .25); seg([1.5, 2.62, 0], [1.66, 2.72, 0], .25, .2);
+      P(new THREE.BoxGeometry(.1, 1.05, .1), 1.08, 2.45, 0, -.62); P(new THREE.BoxGeometry(.06, .5, .12), 1.36, 2.82, 0, -.8);
+      seg([1.66, 2.74, 0], [2.02, 2.12, 0], .19, .11); S(.12, 1.1, .9, .9, 2.04, 2.08, 0);
+      for (const z of [-.08, .08]) P(new THREE.ConeGeometry(.05, .2, 5), 1.62, 2.92, z, .3);
+      seg([-1.25, 1.95, 0], [-1.42, 1.5, 0], .12, .14); seg([-1.42, 1.5, 0], [-1.38, .85, 0], .14, .08);
+      P(new THREE.CylinderGeometry(.53, .53, 1, 16, 1, true, Math.PI / 2, Math.PI).scale(1, 1, 1).rotateZ(Math.PI / 2), -.05, 1.74, 0, 0, 0, mar2);
+      const leg = (pts, r) => { for (let k = 0; k < pts.length - 1; k++) seg(pts[k], pts[k + 1], r[k], r[k + 1]); const f = pts[pts.length - 1]; P(new THREE.CylinderGeometry(.09, .11, .13, 8), f[0], f[1] - .02, f[2]); };
+      leg([[.82, 1.4, .22], [.86, .72, .22], [.86, .2, .22], [.88, .08, .22]], [.17, .1, .075, .08]);                         // linkes Vorderbein steht
+      leg([[.85, 1.42, -.22], [1.32, 1.08, -.22], [1.26, .62, -.22], [1.32, .5, -.22]], [.17, .1, .075, .08]);                // rechtes Vorderbein erhoben
+      for (const [z, dx] of [[.24, .05], [-.24, -.1]]) leg([[-.82, 1.55, z], [-1 + dx, .82, z], [-.88 + dx, .2, z], [-.86 + dx, .08, z]], [.22, .11, .075, .08]);
+      P(new THREE.CylinderGeometry(.25, .3, 1.25, 10), -.1, .62, 0); P(new THREE.BoxGeometry(2.9, .3, 1.3), 0, .1, 0);       // Stütze und Plinthe
+      // Reiter im römischen Panzer mit Lorbeerkranz und Perücke, Mantel über die Kruppe, rechter Arm weist nach vorn, linke Hand an den Zügeln
+      S(.3, 1, 1.25, 1, -.05, 2.72, 0); P(new THREE.CylinderGeometry(.27, .42, .38, 12), -.05, 2.36, 0);
+      for (const z of [-1, 1]) { seg([-.05, 2.35, z * .22], [.38, 2.08, z * .5], .14, .11); seg([.38, 2.08, z * .5], [.22, 1.45, z * .52], .1, .075); S(.09, 1.6, .8, 1, .3, 1.42, z * .52); }
+      seg([-.05, 3.05, 0], [-.03, 3.27, 0], .11, .1); S(.19, 1, 1.1, 1, 0, 3.47, 0);
+      P(new THREE.SphereGeometry(.23, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .9, 1), -.03, 3.48, 0); P(new THREE.CapsuleGeometry(.17, .22, 3, 8).scale(1, 1, 1.5), -.12, 3.27, 0);
+      P(new THREE.TorusGeometry(.2, .035, 4, 14).rotateX(Math.PI / 2), -.01, 3.6, 0, .15);
+      seg([-.05, 3.1, .3], [.32, 3.14, .55], .1, .085); seg([.32, 3.14, .55], [.78, 3.2, .74], .085, .07); S(.08, 1.2, .7, .9, .84, 3.2, .76);
+      seg([-.05, 3.05, -.3], [.12, 2.66, -.4], .1, .085); seg([.12, 2.66, -.4], [.46, 2.6, -.22], .085, .07); S(.08, 1, .9, 1, .5, 2.6, -.2);
+      for (const z of [-.1, .1]) seg([.5, 2.6, -.2], [2.02, 2.1, z], .015, .015);
+      P(new THREE.CylinderGeometry(.42, .82, 1.5, 14, 1, true, Math.PI, Math.PI), -.32, 2.5, 0, -.3, 0, mar2);
+      P(new THREE.CylinderGeometry(.34, .36, .12, 12), -.05, 3.08, 0);
       g.userData.top = 9; return g;
     },
     carrousel() {
