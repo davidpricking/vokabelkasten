@@ -2489,6 +2489,7 @@ async function openCity(cityUrl, root, api) {
     if (!s.o.visible) return;
     const tgt = s.force ?? bauP(s.mk);
     if (s.finished && tgt < 1 && s.force != null) { s.finished = false; s.fall = 0; s.g.position.y = 0; s.g.scale.setScalar(1); s.p = s.pGoal = s.pRes = tgt; siteLevel(s, tgt); }   // Vorschau: Regler zurück
+    if (!s.finished && s.force != null && s.force >= 1 && s.p < 1) { s.cranes.forEach(c => { c.q.length = 0; c.load.visible = false; }); s.pGoal = s.pRes = 1; s.p = .9999; }   // Vorschau: Regler ganz rechts = sofort fertig, dann fallen Gerüst und Kräne weg
     if (!s.finished) {
       if (tgt < s.pGoal - 1e-4) { s.pGoal = s.pRes = tgt; s.cranes.forEach(c => { c.q.length = 0; c.load.visible = true; }); }
       for (const c of s.cranes) if (!c.q.length && tgt > s.pRes + 1e-4) { const step = Math.min(tgt - s.pRes, Math.max(1 / (s.mk.bau || 60), (tgt - s.pGoal) / 3)); s.pRes += step; deliver(s, c, step); }
