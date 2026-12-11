@@ -1023,35 +1023,68 @@ async function openCity(cityUrl, root, api) {
       g.userData.top = 9; return g;
     },
     carrousel() {
-      // Arc de Triomphe du Carrousel (1806–1808) nach Fotos (Wikimedia Commons): 23 m breit, 7,3 m tief; drei Bögen, acht Säulen aus rosa Marmor
-      // auf hohen Sockeln mit Soldatenfiguren über dem Gebälk, Reliefs über den Seitenbögen, Attika und oben die Quadriga mit vergoldeten Figuren
-      const g = new THREE.Group(), st = new THREE.MeshLambertMaterial({ color: "#E8DCC4", map: scTex().wall, emissive: C("#FFE2B0"), emissiveIntensity: 0 }), st2 = new THREE.MeshLambertMaterial({ color: "#F1E9DA", emissive: C("#FFE2B0"), emissiveIntensity: 0 });
-      const pink = L("#C98A82"), bronze = L("#5F6B5A"), gold = L("#C9A227"); st.userData.tri = 3.2; glowing.push([st, .55], [st2, .5]);
+      // Arc de Triomphe du Carrousel (Percier und Fontaine, 1806–1808) nach Fotos (Wikimedia Commons, u. a. Danyel SALVADOR CC BY-SA 4.0, PA00085992):
+      // 23 m breit, 7,3 m tief, Attika 18,4 m; Mittelbogen und zwei Seitenbögen, quer dazu je ein Bogen in den Schmalseiten; acht freistehende Säulen
+      // aus rosa Marmor mit Bronze-Kapitellen auf hohen Sockeln, darüber Soldatenfiguren; Reliefs über den Seitenbögen und an der Attika (Höhenbilder aus Fotos),
+      // Gebälk mit rotem Marmorband, Inschrift in der Mitte, oben die Quadriga (grüne Bronze) mit Wagenlenkerin und zwei vergoldeten Siegesgöttinnen
+      const g = new THREE.Group(), st = new THREE.MeshLambertMaterial({ color: "#EADFCB", map: scTex().wall, emissive: C("#FFE2B0"), emissiveIntensity: 0 }), st2 = new THREE.MeshLambertMaterial({ color: "#F1E9DA", emissive: C("#FFE2B0"), emissiveIntensity: 0 });
+      const vein = canvasTex(64, 256, c => { c.fillStyle = "#C98E86"; c.fillRect(0, 0, 64, 256); for (let k = 0; k < 9; k++) { c.strokeStyle = `rgba(${240 - k * 5},${222 - k * 4},${214 - k * 4},.55)`; c.lineWidth = 1 + (k % 3); c.beginPath(); let x = (k * 23) % 64; c.moveTo(x, 0); for (let y = 0; y <= 256; y += 16) { x += Math.sin(k * 7 + y * .05) * 5; c.lineTo(x, y); } c.stroke(); } });
+      const pink = new THREE.MeshLambertMaterial({ map: vein, emissive: C("#FFD8C0"), emissiveIntensity: 0 }), red = L("#9C4C40"), bronze = L("#3F4A42"), patina = L("#4F8A78"), gold = L("#D2A92E");
+      st.userData.tri = 3.2; glowing.push([st, .55], [st2, .5], [pink, .35]);
       const M = (geo, m = st) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-      const HW = 11.5, HD = 3.65, TOP = 11.2;
-      const sh = new THREE.Shape([new THREE.Vector2(-HW, -.6), new THREE.Vector2(HW, -.6), new THREE.Vector2(HW, TOP), new THREE.Vector2(-HW, TOP)]);
-      for (const [cx, w, sp] of [[0, 6.4, 5.4], [-7.9, 2.9, 3.6], [7.9, 2.9, 3.6]]) { const p = new THREE.Path(); p.moveTo(cx - w / 2, -.4); p.lineTo(cx + w / 2, -.4); p.lineTo(cx + w / 2, sp); p.absarc(cx, sp, w / 2, 0, Math.PI, false); p.lineTo(cx - w / 2, -.4); sh.holes.push(p); }
-      M(new THREE.ExtrudeGeometry(sh, { depth: 2 * HD, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -HD));
-      M(new THREE.BoxGeometry(2 * HW + .5, 1.6, 2 * HD + .5).translate(0, TOP + .8, 0), st2);                                    // Gebälk
-      M(new THREE.BoxGeometry(2 * HW - 1.5, 2.6, 2 * HD - .9).translate(0, TOP + 2.9, 0));                                          // Attika
-      M(new THREE.BoxGeometry(2 * HW - 1.1, .4, 2 * HD - .5).translate(0, TOP + 4.35, 0), st2);
-      for (const sd of [-1, 1]) for (const x of [-10.6, -4.0, 4.0, 10.6]) { const z = sd * (HD + .78);
-        M(new THREE.BoxGeometry(1.5, 2.4, 1.5).translate(x, 1.2, sd * (HD + .7)), st2); M(new THREE.CylinderGeometry(.5, .55, .3, 12).translate(x, 2.55, z), st2);
-        M(new THREE.CylinderGeometry(.4, .44, 7.55, 14).translate(x, 6.47, z), pink); M(new THREE.CylinderGeometry(.62, .42, .95, 12).translate(x, 10.72, z), st2);
-        M(new THREE.BoxGeometry(1.6, 1.8, 1.75).translate(x, TOP + .75, sd * (HD + .73)), st2);                                // Verkröpfung über der Säule
-        lvTag(g, 1, () => { M(new THREE.BoxGeometry(1.2, .3, 1.2).translate(x, TOP + 1.8, z), st2); M(new THREE.CapsuleGeometry(.3, 1, 3, 8).translate(x, TOP + 2.75, z), st2); M(new THREE.SphereGeometry(.2, 8, 6).translate(x, TOP + 3.55, z), st2); });
-      }
-      lvTag(g, 1, () => { for (const sd of [-1, 1]) { for (const x of [-7.9, 7.9]) M(new THREE.BoxGeometry(2.6, 1.7, .1).translate(x, 8.45, sd * (HD + .08)), st2);
-        for (const x of [-6.5, 0, 6.5]) M(new THREE.BoxGeometry(x ? 3.6 : 5, 1.5, .1).translate(x, TOP + 2.9, sd * (HD - .37)), st2); } });
-      // Quadriga auf dem Sockel, Wagen mit vergoldeter Figur, seitlich zwei vergoldete Siegesgöttinnen
-      M(new THREE.BoxGeometry(7, .9, 3.4).translate(0, TOP + 5.05, 0), st2);
-      const q = new THREE.Group(); q.position.y = TOP + 5.45; q.userData.lv = 1; g.add(q);
-      const Q = (geo, m, x, y, z, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.z = rz; o.castShadow = true; o.userData.lv = 1; q.add(o); };
-      for (const z of [-1.1, -.37, .37, 1.1]) { Q(new THREE.CapsuleGeometry(.32, .9, 3, 8), bronze, .2, 1.1, z, Math.PI / 2); Q(new THREE.CapsuleGeometry(.17, .55, 3, 6), bronze, .8, 1.55, z, -.6);
-        Q(new THREE.BoxGeometry(.45, .18, .18), bronze, 1.15, 1.85, z, -.5); for (const dx of [-.4, .5]) Q(new THREE.CylinderGeometry(.06, .06, .8, 5), bronze, dx, .4, z); }
-      Q(new THREE.BoxGeometry(1.2, .9, 1.6), gold, -1.3, .9, 0); Q(new THREE.CapsuleGeometry(.26, .9, 3, 8), gold, -1.4, 2.0, 0); Q(new THREE.SphereGeometry(.2, 8, 6), gold, -1.4, 2.75, 0);
-      for (const z of [-1.4, 1.4]) { Q(new THREE.CapsuleGeometry(.2, .8, 3, 6), gold, -2.6, .7, z); Q(new THREE.BoxGeometry(.1, .9, .5), gold, -2.75, 1.0, z, .3); }
-      g.userData.top = 20; return g;
+      const HW = 11.5, HD = 3.65, TOP = 12.5, EN = 14.9, AT = 18.4, ext = (pts, depth, along) => { const s = new THREE.Shape(); pts.forEach(([a, b], k) => k ? s.lineTo(a, b) : s.moveTo(a, b)); 
+        const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 18 }); return along === "x" ? geo.translate(0, 0, -depth / 2).rotateY(Math.PI / 2) : geo.translate(0, 0, -depth / 2); };
+      const arc = (cx, w, sp, n = 18) => { const r = w / 2, p = []; for (let k = 0; k <= n; k++) { const a = Math.PI - k / n * Math.PI; p.push([cx + Math.cos(a) * r, sp + Math.sin(a) * r]); } return p; };
+      // Mittelteil mit großem Bogen, Bogenzwickel über den Seitenbögen, Außenpfeiler mit dem Querbogen
+      M(ext([[-5.1, -.5], [-2.3, -.5], ...arc(0, 4.6, 7.55), [2.3, -.5], [5.1, -.5], [5.1, TOP], [-5.1, TOP]], 2 * HD));
+      for (const sd of [-1, 1]) { const a0 = sd * 5.1, a1 = sd * 7.9, lo = Math.min(a0, a1), hi = Math.max(a0, a1);
+        M(ext([...arc((lo + hi) / 2, 2.8, 4.45), [hi, TOP], [lo, TOP]], 2 * HD));
+        const o = M(ext([[-HD, -.5], [-1.4, -.5], ...arc(0, 2.8, 4.45).map(([z, y]) => [z, y]), [1.4, -.5], [HD, -.5], [HD, TOP], [-HD, TOP]], 3.6, "x")); o.position.x = sd * 9.7; }
+      // Kämpfergesims, Fries mit Rundscheiben auf Kapitellhöhe, Gebälk mit rotem Marmorband, Kranzgesims, Attika
+      for (const sd of [-1, 1]) M(new THREE.BoxGeometry(HW - 2.2, .35, 2 * HD + .3).translate(sd * (HW + 2.5) / 2, 7.7, 0), st2);
+      M(new THREE.BoxGeometry(2 * HW + .16, 1.15, 2 * HD + .16).translate(0, 11.45, 0), st2);
+      M(new THREE.BoxGeometry(2 * HW + .3, .6, 2 * HD + .3).translate(0, TOP + .3, 0), st2); M(new THREE.BoxGeometry(2 * HW + .2, .8, 2 * HD + .2).translate(0, TOP + 1, 0), red);
+      M(new THREE.BoxGeometry(2 * HW + .9, .95, 2 * HD + .9).translate(0, TOP + 1.88, 0), st2);
+      M(new THREE.BoxGeometry(2 * HW - .6, AT - EN - .2, 2 * HD - .6).translate(0, EN - .1 + (AT - EN - .2) / 2, 0)); M(new THREE.BoxGeometry(2 * HW - .3, .45, 2 * HD - .3).translate(0, AT - .1, 0), st2);
+      lvTag(g, 2, () => { for (const sd of [-1, 1]) for (let x = -10.5; x <= 10.6; x += 1.5) M(new THREE.TorusGeometry(.32, .07, 4, 12).translate(x, 11.45, sd * (HD + .1)), st2); });
+      const insc = canvasTex(1024, 320, c => { c.fillStyle = "#EEE6D6"; c.fillRect(0, 0, 1024, 320); c.fillStyle = "#6B6255"; c.textAlign = "center"; c.font = "bold 30px serif";
+        ["L'ARMÉE FRANÇAISE EMBARQUÉE À BOULOGNE MENAÇAIT L'ANGLETERRE.", "UNE TROISIÈME COALITION ÉCLATE SUR LE CONTINENT.", "LES FRANÇAIS VOLENT DE L'OCÉAN AU DANUBE.", "VIENNE EST PRISE. LA CAMPAGNE EST TERMINÉE EN TROIS MOIS."].forEach((t, k) => c.fillText(t, 512, 70 + k * 64, 980)); });
+      lvTag(g, 1, () => { for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2), new THREE.MeshLambertMaterial({ map: insc })); p.position.set(0, 16.5, sd * (HD - .24)); if (sd < 0) p.rotation.y = Math.PI; g.add(p); } });
+      // Reliefs (Höhenbilder aus dem Foto): über den Seitenbögen und an der Attika, mit Rahmen
+      const rel = photoRelief(g), relief = (file, w, h, x, y, sd, flip, zf = HD + .02) => { rel(file, w, h, .35, m => { m.position.set(x, y - h / 2, sd * zf); if (sd < 0) m.rotation.y = Math.PI; }, { flip, full: 1, sink: -.03, ns: 45, hp: 6, ao: 6, step: lite ? 8 : 4, lv: 1 });
+        for (const [dy, hh] of [[h / 2 + .1, .2], [-h / 2 - .1, .2]]) M(new THREE.BoxGeometry(w + .4, hh, .3).translate(x, y + dy, sd * (zf + .13)), st2); };
+      for (const sd of [-1, 1]) { relief("car-relief1.png", 4.2, 2.2, -sd * 7.0, 9.3, sd); relief("car-relief2.png", 4.2, 2.2, sd * 7.0, 9.3, sd); relief("car-attika.png", 5.2, 2.6, -sd * 7.2, 16.65, sd, 0, HD - .28); relief("car-attika.png", 5.2, 2.6, sd * 7.2, 16.65, sd, 1, HD - .28); }
+      // Säulen: hoher Sockel, Bronzebasis, Schaft aus rosa Marmor, korinthisches Bronzekapitell; Gebälk verkröpft, darauf je ein Soldat
+      for (const sd of [-1, 1]) for (const x of [-10.3, -4.3, 4.3, 10.3]) { const z = sd * (HD + 1.05);
+        M(new THREE.BoxGeometry(2.3, 3.3, 2.3).translate(x, 1.65, sd * (HD + .9)), st2); M(new THREE.BoxGeometry(2.5, .25, 2.5).translate(x, 3.42, sd * (HD + .9)), st2);
+        M(new THREE.CylinderGeometry(.75, .8, .45, 16).translate(x, 3.77, z), bronze); M(new THREE.CylinderGeometry(.54, .6, 7.45, 18).translate(x, 7.72, z), pink);
+        M(new THREE.CylinderGeometry(.85, .56, 1.1, 16).translate(x, 12.0, z), bronze);
+        lvTag(g, 2, () => { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; M(new THREE.BoxGeometry(.32, .5, .14).rotateX(-.35).translate(0, 0, .72).rotateY(a).translate(x, 11.75, z), bronze); } });
+        M(new THREE.BoxGeometry(2.1, EN - TOP + .4, 2.2).translate(x, (TOP + EN) / 2 - .1, sd * (HD + .95)), st2);
+        M(new THREE.BoxGeometry(1.4, .7, 1.4).translate(x, EN + .4, z), st2);
+        lvTag(g, 1, () => { const fy = EN + .75; M(new THREE.CapsuleGeometry(.34, 1.1, 3, 8).translate(x, fy + .9, z), st2); M(new THREE.SphereGeometry(.22, 10, 8).translate(x, fy + 1.95, z), st2);
+          M(new THREE.CylinderGeometry(.2, .2, .42, 10).translate(x, fy + 2.3, z), st2); M(new THREE.CylinderGeometry(.04, .04, 1.9, 5).translate(x + .42, fy + 1.1, z), st2); M(new THREE.ConeGeometry(.55, 1.2, 10).translate(x, fy + .35, z), st2); }); }
+      // Quadriga: Sockel, vier Pferde nebeneinander (Blick zum Louvre, lokal −z), Wagen mit Lenkerin, zwei vergoldete Siegesgöttinnen
+      M(new THREE.BoxGeometry(8.3, .6, 3.8).translate(0, AT + .4, 0), st2);
+      const q = new THREE.Group(); q.position.y = AT + .7; q.userData.lv = 1; g.add(q);
+      const Q = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; o.userData.lv = 1; q.add(o); return o; };
+      const cap = (r, l, s = 8) => new THREE.CapsuleGeometry(r, l, 3, s);
+      // Pferd (Blick −z): Rumpf mit Brust und Kruppe, gebogener Hals mit Mähne, schmaler Kopf mit Maul und Ohren, Beine aus Ober-/Unterschenkel und Huf; ein Vorderbein erhoben
+      const cyl = (r0, r1, l, s = 7) => new THREE.CylinderGeometry(r0, r1, l, s), leg = (x, z, up, lx = 0) => { if (up) { Q(cyl(.13, .1, .5), patina, x, 1.12, z - .18, -1.25); Q(cyl(.08, .065, .48), patina, x, .9, z - .3, .45); Q(cyl(.075, .09, .12), patina, x, .68, z - .2, .45); return; }
+        Q(cyl(.14, .1, .55), patina, x, 1.05, z, lx); Q(cyl(.075, .065, .62), patina, x, .5, z + lx * .4); Q(cyl(.075, .1, .12, 7), patina, x, .2, z + lx * .4); };
+      [-2.4, -.8, .8, 2.4].forEach((x, i) => { const z = -.3;
+        Q(cap(.4, 1.15, 10), patina, x, 1.55, z, Math.PI / 2); Q(new THREE.SphereGeometry(.44, 10, 8).scale(.95, 1.05, 1), patina, x, 1.62, z - .75); Q(new THREE.SphereGeometry(.45, 10, 8).scale(1, 1, 1.1), patina, x, 1.62, z + .78);
+        Q(cyl(.2, .34, .95, 9), patina, x, 2.2, z - 1.05, -.62); Q(new THREE.BoxGeometry(.07, .22, .95), patina, x, 2.38, z - .98, -.62 + Math.PI / 2 - .05);
+        Q(cyl(.17, .1, .7, 8).scale(.8, 1, 1), patina, x, 2.5, z - 1.62, .85); Q(new THREE.SphereGeometry(.16, 8, 6).scale(.85, 1, 1), patina, x, 2.72, z - 1.45);
+        for (const dx of [-.07, .07]) Q(new THREE.ConeGeometry(.05, .2, 4), patina, x + dx, 2.92, z - 1.4, -.2);
+        Q(cap(.09, .55, 6), patina, x, 1.45, z + 1.35, .55);
+        const r = i % 2 ? 1 : -1; leg(x - .2 * r, z - .7, 0, 0); leg(x + .2 * r, z - .7, 1); leg(x - .2, z + .75, 0, .12); leg(x + .2, z + .75, 0, -.1);
+        Q(new THREE.BoxGeometry(.7, .12, 1.9), patina, x, .06, z); });
+      Q(new THREE.BoxGeometry(2, 1, 1.4), patina, 0, 1.1, 1.3); Q(new THREE.CylinderGeometry(.75, .75, .14, 16), patina, -1.05, .8, 1.3, 0, 0, Math.PI / 2); Q(new THREE.CylinderGeometry(.75, .75, .14, 16), patina, 1.05, .8, 1.3, 0, 0, Math.PI / 2);
+      Q(cap(.3, 1.1), patina, 0, 2.5, 1.35); Q(new THREE.SphereGeometry(.22, 10, 8), patina, 0, 3.45, 1.35); Q(new THREE.ConeGeometry(.6, 1.6, 10), patina, 0, 1.95, 1.4);
+      for (const sx of [-1, 1]) { const x = sx * 3.75; Q(cap(.3, 1.2), gold, x, 1.25, .3); Q(new THREE.SphereGeometry(.22, 10, 8), gold, x, 2.25, .3); Q(new THREE.ConeGeometry(.62, 1.5, 10), gold, x, .75, .3);
+        Q(new THREE.BoxGeometry(.1, 1.4, .7), gold, x - sx * .35, 1.6, .55, 0, 0, sx * .35); Q(cap(.06, .6, 5), gold, x + sx * .32, 2.15, .1, 0, 0, -sx * .8); }
+      g.userData.top = 23; return g;
     },
     pompidou() {
       // Centre Pompidou (Piano und Rogers, 1977) nach Fotos (Wikimedia Commons): 166 × 60 m, 42 m hoch, sechs Ebenen; außen das weiße Stahlgerüst
