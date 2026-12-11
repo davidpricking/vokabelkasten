@@ -1087,33 +1087,61 @@ async function openCity(cityUrl, root, api) {
       g.userData.top = 23; return g;
     },
     pompidou() {
-      // Centre Pompidou (Piano und Rogers, 1977) nach Fotos (Wikimedia Commons): 166 × 60 m, 42 m hoch, sechs Ebenen; außen das weiße Stahlgerüst
-      // mit Kreuzverbänden, auf der Westseite (Piazza) die Rolltreppe im Glasrohr im Zickzack bis oben, auf der Ostseite bunte Rohre (Luft blau, Wasser grün, Strom gelb, Wege rot)
-      const g = new THREE.Group(), glass = new THREE.MeshLambertMaterial({ color: "#6E8593", emissive: C("#FFE3B0"), emissiveIntensity: 0 }), white = L("#ECEDEA"), steel = L("#D9DCDC");
-      const tube = new THREE.MeshLambertMaterial({ color: "#C9DCE4", transparent: true, opacity: .55, emissive: C("#FFD9A0"), emissiveIntensity: 0, depthWrite: false }); glowing.push([glass, .55], [tube, .7]);
+      // Centre Pompidou (Piano und Rogers, 1977) nach Fotos (Wikimedia Commons): 166 × 60 m, 42 m hoch, sechs Ebenen; vor der Glashaut die weißen Stahlstützen
+      // mit den gegossenen Gerberetten (Kragarme je Geschoss), außen Zugstangen und Kreuzverbände; auf der Westseite (Piazza) Laubengänge und die Rolltreppe im Glasrohr
+      // im Zickzack bis oben, auf der Ostseite bunte Rohre (Luft blau, Wasser grün, Strom gelb, Wege rot), auf Dach und Piazza weiße Lüftungstrompeten
+      const g = new THREE.Group(), gt = canvasTex(128, 128, c => { c.fillStyle = "#7D93A0"; c.fillRect(0, 0, 128, 128); c.fillStyle = "#93A9B5"; c.fillRect(0, 0, 128, 60); c.fillStyle = "#E4E8E8";
+        for (let x = 0; x < 128; x += 32) c.fillRect(x, 0, 4, 128); c.fillRect(0, 0, 128, 5); c.fillRect(0, 62, 128, 3); });
+      gt.wrapS = gt.wrapT = THREE.RepeatWrapping; gt.repeat.set(40, 6);
+      const glass = new THREE.MeshLambertMaterial({ map: gt, emissive: C("#FFE3B0"), emissiveIntensity: 0 }), white = L("#ECEDEA"), steel = L("#DADDDD"), red = L("#C8372D");
+      const tube = new THREE.MeshLambertMaterial({ color: "#C9DCE4", transparent: true, opacity: .5, emissive: C("#FFD9A0"), emissiveIntensity: 0, depthWrite: false }); glowing.push([glass, .55], [tube, .7]);
       const M = (geo, m = white) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-      const LX = 82, CZ = 23, FZ = 29.5, LV = 7, NL = 6;
-      M(new THREE.BoxGeometry(2 * LX - 2, NL * LV, 2 * CZ).translate(0, NL * LV / 2, 0), glass);
+      const LX = 82, CZ = 23, FZ = 29.5, LV = 7, NL = 6, H = NL * LV;
+      M(new THREE.BoxGeometry(2 * LX - 2, H, 2 * CZ).translate(0, H / 2, 0), glass);
       for (let k = 1; k <= NL; k++) M(new THREE.BoxGeometry(2 * LX - 1.2, .55, 2 * CZ + .8).translate(0, k * LV - .2, 0));          // Geschossdecken
       const bars = [[], [], []], up = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3(), B = new THREE.Vector3();
       const bar = (a, b2, t, lv) => { A.set(...a); B.set(...b2); const d = B.clone().sub(A), l = d.length(); bars[lv].push(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(t, l, t))); };
-      const NB = 13, BW = 2 * LX / NB;
+      const NB = 13, BW = 2 * LX / NB, CZ2 = CZ + 1.6;
       for (const sd of [-1, 1]) { const z = sd * FZ;
-        for (let i = 0; i <= NB; i++) { const x = -LX + i * BW; M(new THREE.CylinderGeometry(.5, .5, NL * LV + 1, 10).translate(x, (NL * LV + 1) / 2, z), steel);
-          for (let k = 1; k <= NL; k++) bar([x, k * LV, sd * (CZ + .45)], [x, k * LV + .3, z], .55, 1); }
-        for (let k = 1; k <= NL; k++) M(new THREE.BoxGeometry(2 * LX, .5, .5).translate(0, k * LV + .35, z), steel);
-        for (let i = 0; i < NB; i++) for (let k = 0; k < NL; k++) { const x0 = -LX + i * BW + .5, x1 = x0 + BW - 1, y0 = k * LV + .7, y1 = (k + 1) * LV - .1, zz = z + sd * .3;
+        for (let i = 0; i <= NB; i++) { const x = -LX + i * BW;
+          M(new THREE.CylinderGeometry(.5, .5, H + 1, 12).translate(x, (H + 1) / 2, sd * CZ2), steel);                                  // Stütze
+          M(new THREE.CylinderGeometry(.2, .2, H + .6, 6).translate(x, (H + .6) / 2, z), steel);                                          // Zugstange außen
+          for (let k = 1; k <= NL; k++) { const gl = FZ + .35 - CZ2;                                                                    // Gerberette: Kragarm, innen hoch, außen schlank
+            M(new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(gl, .2), new THREE.Vector2(gl, .65), new THREE.Vector2(0, 1.25)]), { depth: .45, bevelEnabled: false })
+              .translate(0, 0, -.225).rotateY(sd > 0 ? -Math.PI / 2 : Math.PI / 2).translate(x, k * LV - .1, sd * CZ2), steel);
+            lvTag(g, 2, () => M(new THREE.SphereGeometry(.42, 8, 6).translate(x, k * LV + .5, sd * CZ2), steel)); } }
+        for (let k = 1; k <= NL; k++) M(new THREE.BoxGeometry(2 * LX, .4, .4).translate(0, k * LV + .4, z + sd * .05), steel);
+        for (let i = 0; i < NB; i++) for (let k = 0; k < NL; k++) { const x0 = -LX + i * BW + .5, x1 = x0 + BW - 1, y0 = k * LV + .9, y1 = (k + 1) * LV + .1, zz = z + sd * .35;
           bar([x0, y0, zz], [x1, y1, zz], .12, 2); bar([x1, y0, zz], [x0, y1, zz], .12, 2); } }
-      // Rolltreppe im Glasrohr: schräg von links unten nach rechts oben, mit waagerechten Absätzen, oben die Galerie über die ganze Länge
-      const EZ = -FZ - 2.2, run = (x0, y0, x1, y1) => { const a = new THREE.Vector3(x0, y0, EZ), b2 = new THREE.Vector3(x1, y1, EZ), d = b2.clone().sub(a), l = d.length();
-        const o = M(new THREE.CylinderGeometry(1.5, 1.5, l, 12, 1, true), tube); o.position.copy(a.clone().add(b2).multiplyScalar(.5)); o.quaternion.setFromUnitVectors(up, d.normalize()); o.castShadow = false;
-        bar([x0, y0 - 1.5, EZ], [x1, y1 - 1.5, EZ], .3, 1); };
+      // Laubengänge auf der Westseite mit Geländer
+      for (let k = 1; k < NL; k++) { const y = k * LV - .1; M(new THREE.BoxGeometry(2 * LX - 1, .25, FZ - CZ - .7).translate(0, y, -(CZ + .3 + (FZ - CZ - .7) / 2)), steel);
+        lvTag(g, 1, () => M(new THREE.BoxGeometry(2 * LX - 1, .12, .12).translate(0, y + 1.15, -(FZ - .55)), white));
+        for (let x = -LX + 1; x < LX - .5; x += 2) bar([x, y + .1, -(FZ - .55)], [x, y + 1.15, -(FZ - .55)], .07, 2); }
+      // Rolltreppe im Glasrohr: schräg von links unten nach rechts oben, mit waagerechten Absätzen, oben die Galerie über die ganze Länge; rote Unterseite, weiße Ringe
+      const EZ = -FZ - 2.2, run = (x0, y0, x1, y1) => { const a = new THREE.Vector3(x0, y0, EZ), b2 = new THREE.Vector3(x1, y1, EZ), d = b2.clone().sub(a), l = d.length(), q = new THREE.Quaternion().setFromUnitVectors(up, d.clone().normalize());
+        const o = M(new THREE.CylinderGeometry(1.5, 1.5, l, 14, 1, true), tube); o.position.copy(a.clone().add(b2).multiplyScalar(.5)); o.quaternion.copy(q); o.castShadow = false;
+        const tw = y0 === y1 ? .8 : .9, tr = M(new THREE.BoxGeometry(tw, l, tw), red); tr.position.copy(a.clone().add(b2).multiplyScalar(.5)).y -= 1.55; tr.quaternion.copy(q);
+        lvTag(g, 2, () => { for (let t = 1; t < l; t += 2.2) { const r = M(new THREE.TorusGeometry(1.52, .07, 4, 14).rotateX(Math.PI / 2), white); r.position.copy(a.clone().lerp(b2, t / l)); r.quaternion.copy(q); } });
+        bar([x0, y0 - 1.5, EZ], [x0, Math.floor((y0 - 1) / LV) * LV + .4, -FZ], .2, 1); };
       for (let k = 0; k < 5; k++) { const x0 = -60 + k * 26, y0 = LV + k * LV + 1.6; run(x0, y0, x0 + 20, y0 + LV); if (k < 4) run(x0 + 20.5, y0 + LV, x0 + 25.5, y0 + LV); }
-      run(-LX + 2, NL * LV - 4.4, 70, NL * LV - 4.4);
-      // bunte Versorgungsrohre an der Ostseite und weiße Lüftungsrohre auf dem Dach
+      run(-LX + 2, H - 4.4, 70, H - 4.4);
+      // bunte Versorgungsrohre an der Ostseite: dicke blaue Luftschächte mit Bögen oben, grüne Wasser-, gelbe Strom-, rote Aufzugsrohre; dazu waagerechte Sammelrohre
       const PC = ["#2B6CB0", "#3C9A4B", "#E8C531", "#C8372D", "#2B6CB0", "#ECEDEA", "#3C9A4B", "#2B6CB0"].map(L);
-      for (let i = 0; i < 26; i++) { const x = -LX + 4 + i * 6.1, r = [.9, .55, .4, .7][i % 4]; M(new THREE.CylinderGeometry(r, r, NL * LV + 3 + (i % 3) * 2, 10).translate(x, (NL * LV + 3 + (i % 3) * 2) / 2, FZ + 2 + (i % 2) * 1.6), PC[i % PC.length]); }
-      lvTag(g, 1, () => { for (let i = 0; i < 6; i++) M(new THREE.CylinderGeometry(1.6, 1.6, 4, 12).translate(-60 + i * 24, NL * LV + 2.2, 8 - (i % 2) * 14)); });
+      for (let i = 0; i < 26; i++) { const x = -LX + 4 + i * 6.1, r = [1.1, .55, .4, .7][i % 4], h = H + 3 + (i % 3) * 2, z = FZ + 2.2 + (i % 2) * 1.8, m = PC[i % PC.length];
+        M(new THREE.CylinderGeometry(r, r, h, 12).translate(x, h / 2, z), m);
+        if (r > 1) lvTag(g, 1, () => { M(new THREE.TorusGeometry(2 * r, r, 8, 10, Math.PI / 2).rotateY(Math.PI / 2).translate(x, h, z + 2 * r), m); M(new THREE.CylinderGeometry(r * 1.05, r * 1.05, .4, 12).rotateX(Math.PI / 2).translate(x, h + 2 * r, z + 2 * r + .1), white); }); }
+      for (const [y, r, m, dz] of [[H - 3, .6, PC[1], 1.6], [H - 6.5, .45, PC[2], 2.6], [LV * 2 + 2, .7, PC[0], 1.4]]) M(new THREE.CylinderGeometry(r, r, 2 * LX - 2, 10).rotateZ(Math.PI / 2).translate(0, y, FZ + dz), m);
+      // Dach: Lüftungstürme; Piazza: weiße Lüftungstrompeten
+      lvTag(g, 1, () => { for (let i = 0; i < 6; i++) M(new THREE.CylinderGeometry(1.6, 1.6, 4, 14).translate(-60 + i * 24, H + 2.2, 8 - (i % 2) * 14));
+        for (let x = -LX + 1; x < LX; x += 2) bar([x, H + .1, CZ + .2], [x, H + 1.2, CZ + .2], .07, 2), bar([x, H + .1, -CZ - .2], [x, H + 1.2, -CZ - .2], .07, 2); });
+      const trumpet = (x, z, h, r, ry) => { M(new THREE.CylinderGeometry(r, r * 1.1, h, 16).translate(x, h / 2, z));
+        const b = M(new THREE.TorusGeometry(r * 1.5, r, 10, 10, Math.PI / 2).rotateY(-Math.PI / 2).translate(0, h, -r * 1.5)); b.rotation.y = ry; b.position.set(x, 0, z);
+        const o = M(new THREE.CylinderGeometry(r * 1.3, r * 1.12, .9, 16, 1, true).rotateX(Math.PI / 2).translate(0, h + r * 1.5, -r * 1.5 - .4)); o.rotation.y = ry; o.position.set(x, 0, z);
+        const d = M(new THREE.CircleGeometry(r * 1.12, 16).rotateY(Math.PI).translate(0, h + r * 1.5, -r * 1.5 - .3), L("#2A2E33")); d.rotation.y = ry; d.position.set(x, 0, z); };
+      trumpet(-30, -44, 6, 1.1, 0); trumpet(-24, -45, 5, .9, .6); trumpet(48, -43, 6.5, 1.2, -.4);
+      for (const [x, z, ry] of [[-50, 12, 2], [30, -10, -1], [64, 14, 3]]) { const o = new THREE.Group(); g.add(o); o.position.set(x, H, z); o.rotation.y = ry; o.userData.lv = 1;
+        const m1 = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3, 14).translate(0, 1.5, 0), white), m2 = new THREE.Mesh(new THREE.TorusGeometry(1.5, 1, 10, 10, Math.PI / 2).rotateY(-Math.PI / 2).translate(0, 3, -1.5), white);
+        const m3 = new THREE.Mesh(new THREE.CircleGeometry(.98, 14).rotateY(Math.PI).translate(0, 4.5, -1.52), L("#2A2E33")); [m1, m2, m3].forEach(m => { m.castShadow = true; m.userData.lv = 1; o.add(m); }); }
       for (let lv = 0; lv <= 2; lv++) if (bars[lv].length) { const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), steel, bars[lv].length); bars[lv].forEach((m, k) => I.setMatrixAt(k, m)); I.userData.lv = lv; I.castShadow = lv < 2; g.add(I); }
       g.userData.top = 46; return g;
     },
