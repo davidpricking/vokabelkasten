@@ -1181,11 +1181,11 @@ async function openCity(cityUrl, root, api) {
         if (w > 1.6) lvTag(g, 2, () => { M(at(new THREE.BoxGeometry(.16, h - hw, .16).translate(0, (h - hw) / 2, 0), .14), st2);
           M(at(new THREE.TorusGeometry(hw * .42, .07, 4, 12).translate(0, h - hw * .62, 0), .14), st2);
           for (const s of [-1, 1]) M(at(new THREE.TorusGeometry(hw * .5, .06, 4, 8, Math.PI).translate(s * hw * .5, h - hw - .1, 0), .14), st2); }); };
-      const NH = 33, X0 = -40, X1 = 47, TX = 4;
+      const NH = 33, X0 = -40, X1 = 47, TX = 4, QH = 17.9;
       // Baukörper: Kapellen und Seitenschiffe, Mittelschiff, Querhaus, Chorhaupt, Chorumgang, Dächer
-      M(new THREE.BoxGeometry(X1 - X0 - .3, 18, 44).translate((X0 + X1 - .3) / 2, 9, 0));
+      for (const [a, b] of [[X0, TX - 7.5], [TX + 7.5, X1 - .3]]) M(new THREE.BoxGeometry(b - a, 18, 44).translate((a + b) / 2, 9, 0));   // Seitenschiffe/Kapellen (am Querhaus offen für das Portalrelief)
       M(new THREE.BoxGeometry(X1 - X0 + 9, NH, 17).translate((X0 + X1) / 2 - 4.5, NH / 2, 0));
-      M(new THREE.BoxGeometry(15, NH - .1, 47).translate(TX, (NH - .1) / 2, 0));
+      M(new THREE.BoxGeometry(15, QH, 43.5).translate(TX, QH / 2, 0)); M(new THREE.BoxGeometry(15, NH - .1 - QH, 47).translate(TX, QH + (NH - .1 - QH) / 2, 0));
       M(new THREE.CylinderGeometry(8.5, 8.5, NH - .2, 20, 1, false, Math.PI, Math.PI).translate(X0 - 9, (NH - .2) / 2, 0));
       M(new THREE.CylinderGeometry(21, 21, 17.9, 24, 1, false, Math.PI, Math.PI).translate(X0, 8.95, 0));
       M(new THREE.CylinderGeometry(21.6, 22.4, 1.6, 24, 1, false, Math.PI, Math.PI).translate(X0, 18.6, 0), slate);
@@ -1220,15 +1220,10 @@ async function openCity(cityUrl, root, api) {
           M(new THREE.CylinderGeometry(1.1, 1.1, .3, 16).rotateX(Math.PI / 2).translate(TX, NH + 4.6, f(.35)), glass); M(new THREE.TorusGeometry(1.25, .22, 5, 16).translate(TX, NH + 4.6, f(.5)), st2); });
         for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); bar([TX + c * 1.4, 23 + s * 1.4, f(.15)], [TX + c * 4.2, 23 + s * 4.2, f(.15)], .2, 1);
           const a2 = (k + .5) / 12 * Math.PI * 2; lvTag(g, 2, () => M(new THREE.TorusGeometry(.55, .08, 4, 10).translate(TX + Math.cos(a2) * 3.3, 23 + Math.sin(a2) * 3.3, f(.16)), st2)); }
-        M(new THREE.BoxGeometry(15.4, .5, .9).translate(TX, 18.3, f(.2)), st2); M(new THREE.BoxGeometry(15.4, .5, .9).translate(TX, 14.6, f(.2)), st2);
-        for (let k = -3; k <= 3; k++) W(TX + k * 1.9, 15, z, ry, 1.1, 3, 1, dk);
-        M(new THREE.BoxGeometry(15.4, .6, 1.1).translate(TX, NH - .1, f(.3)), st2);
-        // Portal: tief, mit Gewände-Säulen, drei Bogenläufen, Wimperg darüber
-        lvTag(g, 1, () => { M(new THREE.ShapeGeometry(shp(archPts(2.2, 9))).rotateY(ry).translate(TX, 0, f(.04)), dk);
-          for (const [k, r] of [[0, 2.6], [1, 3.1], [2, 3.6]]) { const d = .25 + k * .3; M(new THREE.TorusGeometry(r, .22, 5, 14, Math.PI).translate(TX, 6.8, f(d)), st2);
-            for (const s of [-1, 1]) M(new THREE.CylinderGeometry(.2, .22, 6.8, 8).translate(TX + s * r, 3.4, f(d)), st2); }
-          M(new THREE.ExtrudeGeometry(shp([[-4.2, 0], [4.2, 0], [0, 3.4]]), { depth: .5, bevelEnabled: false }).rotateY(ry).translate(TX, 10.6, f(.35)), st);
-          for (const s of [-1, 1]) pinnacle(TX + s * 4.5, 9.6, f(.6), 5, .4, 2); });
+        M(new THREE.BoxGeometry(15.4, .6, 1.1).translate(TX, NH - .1, f(.3)), st2); M(new THREE.BoxGeometry(15.4, .5, .9).translate(TX, QH + .2, f(.2)), st2);
+        // unterer Teil der Querhausfassade (Portal mit Statuen, Fensterreihe, Gesims) als Tiefenrelief aus dem Foto (Paris (75001) Église Saint-Eustache – Façade sud, CC BY 2.0)
+        photoRelief(g)("eu-quer.png", 11, QH, 2.2, m => { m.position.set(TX, 0, f(-1.68)); m.rotation.y = ry; }, { full: 1, sink: 0, ns: 40, ao: 8, hp: 8, step: lite ? 6 : 3, lv: 1 });
+        for (const s of [-1, 1]) M(new THREE.BoxGeometry(1.7, QH - .1, 1.85).translate(TX + s * 6.35, (QH - .1) / 2, f(-.92)));
         for (const dx of [-8.5, 8.5]) { const tx = TX + dx, tz = z - sd * .6;
           M(new THREE.CylinderGeometry(1.6, 1.7, NH + 3, 8).translate(tx, (NH + 3) / 2, tz));
           for (const y of [12, 22, NH - .2]) M(new THREE.CylinderGeometry(1.85, 1.85, .5, 8).translate(tx, y, tz), st2);
