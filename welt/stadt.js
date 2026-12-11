@@ -865,6 +865,24 @@ async function openCity(cityUrl, root, api) {
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, hTex(H, w, h, { ns: o.ns || 40, ao: o.ao || 10, base: o.base || [234, 226, 208], hp: o.hp || 8, paint: o.paint, detail: Dt, detK: o.det, dark: o.dark })); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
       let p = holder; while (p && !p.userData.site) p = p.parent; if (p) p.userData.site.adopt(mesh); }).catch(() => {}); };
+  // Vollplastik aus einem Foto (tools/foto-statue): Bild doppelt breit, links Vorderseite, rechts Rückseite; R/G = z (16 bit, −1…1 m), B = Abstand zum Umriss
+  // (128 = Rand, 40 je Zelle). Beide Seiten treffen sich am Umriss, Randpunkte rücken auf die genaue Kante; Textur = Fotoschattierung, von der Seite projiziert.
+  const photoStatue = g => (file, tex, step, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
+    fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
+      const IW = bm.width, W = IW / 2, H = bm.height, cv = document.createElement("canvas"); cv.width = IW; cv.height = H; const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(bm, 0, 0); if (bm.close) bm.close();
+      const px = c.getImageData(0, 0, IW, H).data, st = o.st || 1, at = (i, j, k) => 4 * (j * IW + i + k * W), cl = (v, n) => Math.min(n - 1, Math.max(0, v));
+      const z = (i, j, k) => { const q = at(i, j, k); return (px[q] * 256 + px[q + 1]) / 65535 * 2 - 1; }, sd = (i, j) => (px[at(cl(i, W), cl(j, H), 0) + 2] - 128) / 40, ins = (i, j) => i < W && j < H && px[at(i, j, 0) + 2] >= 128;
+      const pos = [], uv = [], idx = [], vid = new Map(), vert = (i, j, k) => { const key = (k * H + j) * W + i; let v = vid.get(key); if (v !== undefined) return v;
+        let x = i, y = j; const s = sd(i, j); if (s < 0) { const gx = sd(i + 1, j) - sd(i - 1, j), gy = sd(i, j + 1) - sd(i, j - 1), gl = Math.hypot(gx, gy) || 1, mv = Math.min(-s, st); x += gx / gl * mv; y += gy / gl * mv; }
+        v = pos.length / 3; vid.set(key, v); pos.push(x * step, (H - 1 - y) * step, z(i, j, k)); uv.push(x / (W - 1), 1 - y / (H - 1)); return v; };
+      for (let j = 0; j < H - 1; j += st) for (let i = 0; i < W - 1; i += st) { const i1 = Math.min(i + st, W - 1), j1 = Math.min(j + st, H - 1), q = [[i, j], [i1, j], [i1, j1], [i, j1]], n = q.map(([a, b]) => ins(a, b));
+        if (!n.some(Boolean)) continue; const tris = n[0] && n[2] || !(n[1] && n[3]) ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]];
+        for (const t of tris) { if (!t.some(k => n[k])) continue; for (const k of [0, 1]) { const v = t.map(e => vert(q[e][0], q[e][1], k)); idx.push(...(k ? [v[0], v[2], v[1]] : v)); } } }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+      const mat = new THREE.MeshLambertMaterial({ color: o.color || "#F6F2E8", emissive: C("#FFE9C4"), emissiveIntensity: 0 }); glowing.push([mat, .35]);
+      new THREE.TextureLoader().load(new URL("reliefs/" + tex, cityUrl).href, t => { if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat.map = t; mat.needsUpdate = true; });
+      const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
+      let p = holder; while (p && !p.userData.site) p = p.parent; if (p) p.userData.site.adopt(mesh); }).catch(() => {}); };
   // Statuen als kompaktes Netz (Silhouetten-Hülle aus freien Fotos, tools/statue-huelle.py): "VKM1", Punkte, Indizes, Kasten, Punkte als 16 bit
   const vkmCache = {}, loadVKM = file => vkmCache[file] ||= fetch(new URL("modelle/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => {
     const dv = new DataView(b), nv = dv.getUint32(4, true), ni = dv.getUint32(8, true), lo = [0, 1, 2].map(i => dv.getFloat32(12 + i * 4, true)), hi = [0, 1, 2].map(i => dv.getFloat32(24 + i * 4, true));
@@ -992,7 +1010,7 @@ async function openCity(cityUrl, root, api) {
     },
     vosges() {
       // Reiterstandbild Ludwig XIII. im Square Louis XIII (Dupaty und Cortot, weißer Marmor, 1829), nach Fotos (Wikimedia Commons):
-      // hoher Sockel mit Inschrift auf zwei Stufen, Pferd im Schritt mit erhobenem rechtem Vorderbein, Reiter mit Mantel und ausgestrecktem rechtem Arm.
+      // hoher Sockel mit Inschrift auf zwei Stufen, Pferd im Schritt mit erhobenem linkem Vorderbein auf einem Baumstumpf, Reiter mit Mantel und ausgestrecktem rechtem Arm.
       // Die 36 Ziegelhäuser ringsum kommen aus den Daten ("ziegel"), Gitter, Brunnen und Linden aus OSM.
       const g = new THREE.Group(), mar = new THREE.MeshLambertMaterial({ color: "#E7E3DA", emissive: C("#FFE9C4"), emissiveIntensity: 0 }), st = new THREE.MeshLambertMaterial({ color: "#D8D1C3", emissive: C("#FFE9C4"), emissiveIntensity: 0 });
       glowing.push([mar, .35], [st, .3]);
@@ -1002,37 +1020,10 @@ async function openCity(cityUrl, root, api) {
       const insc = canvasTex(512, 256, c => { c.fillStyle = "#D8D1C3"; c.fillRect(0, 0, 512, 256); c.fillStyle = "#6E675C"; c.textAlign = "center"; c.font = "bold 54px serif"; c.fillText("LOUIS XIII", 256, 80);
         c.font = "30px serif"; c.fillText("1610 – 1643", 256, 128); c.font = "20px serif"; ["CETTE STATUE", "ŒUVRE DE DUPATY ET CORTOT", "ÉLEVÉE LE 4 NOVEMBRE 1829"].forEach((t, k) => c.fillText(t, 256, 170 + k * 26)); });
       lvTag(g, 1, () => { for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshLambertMaterial({ map: insc })); p.position.set(0, 2.9, sd * 1.4); if (sd < 0) p.rotation.y = Math.PI; g.add(p); } });
+      // Ross und Reiter als Vollplastik aus dem Seitenfoto (Umriss + Fototiefe, Breiten nach Front- und Schrägfotos), auf der Marmorplinthe
       const h = new THREE.Group(); h.position.y = 4.85; g.add(h); h.userData.lv = 1;
-      const mar2 = mar.clone(); mar2.side = THREE.DoubleSide; glowing.push([mar2, .35]);
-      const P = (geo, x, y, z, rz = 0, rx = 0, m = mar) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); o.castShadow = true; o.userData.lv = 1; h.add(o); return o; };
-      const UP = new THREE.Vector3(0, 1, 0), seg = (a, b, r0, r1, m = mar) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), l = d.length();
-        const o = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, l, 10), m); o.position.copy(A).add(B).multiplyScalar(.5); o.quaternion.setFromUnitVectors(UP, d.normalize()); o.castShadow = true; o.userData.lv = 1; h.add(o);
-        const j = new THREE.Mesh(new THREE.SphereGeometry(r1 * 1.02, 8, 6), m); j.position.copy(B); j.userData.lv = 1; h.add(j); return o; };
-      const S = (r, sx, sy, sz, x, y, z) => P(new THREE.SphereGeometry(r, 14, 10).scale(sx, sy, sz), x, y, z);
-      // Pferd (Blick +x) im Schritt, rechtes Vorderbein erhoben, Kopf gesenkt: Rumpf, Brust, Kruppe, gebogener Hals mit Mähne, Kopf mit Ohren, Schweif, Satteldecke
-      S(1, 1.05, .56, .47, 0, 1.62, 0); S(.5, .85, 1, .95, .82, 1.72, 0); S(.52, 1, .95, 1, -.8, 1.74, 0);
-      seg([.95, 1.85, 0], [1.5, 2.62, 0], .42, .25); seg([1.5, 2.62, 0], [1.66, 2.72, 0], .25, .2);
-      P(new THREE.BoxGeometry(.1, 1.05, .1), 1.08, 2.45, 0, -.62); P(new THREE.BoxGeometry(.06, .5, .12), 1.36, 2.82, 0, -.8);
-      seg([1.66, 2.74, 0], [2.02, 2.12, 0], .19, .11); S(.12, 1.1, .9, .9, 2.04, 2.08, 0);
-      for (const z of [-.08, .08]) P(new THREE.ConeGeometry(.05, .2, 5), 1.62, 2.92, z, .3);
-      seg([-1.25, 1.95, 0], [-1.42, 1.5, 0], .12, .14); seg([-1.42, 1.5, 0], [-1.38, .85, 0], .14, .08);
-      P(new THREE.CylinderGeometry(.53, .53, 1, 16, 1, true, Math.PI / 2, Math.PI).scale(1, 1, 1).rotateZ(Math.PI / 2), -.05, 1.74, 0, 0, 0, mar2);
-      const leg = (pts, r) => { for (let k = 0; k < pts.length - 1; k++) seg(pts[k], pts[k + 1], r[k], r[k + 1]); const f = pts[pts.length - 1]; P(new THREE.CylinderGeometry(.09, .11, .13, 8), f[0], f[1] - .02, f[2]); };
-      leg([[.82, 1.4, .22], [.86, .72, .22], [.86, .2, .22], [.88, .08, .22]], [.17, .1, .075, .08]);                         // linkes Vorderbein steht
-      leg([[.85, 1.42, -.22], [1.32, 1.08, -.22], [1.26, .62, -.22], [1.32, .5, -.22]], [.17, .1, .075, .08]);                // rechtes Vorderbein erhoben
-      for (const [z, dx] of [[.24, .05], [-.24, -.1]]) leg([[-.82, 1.55, z], [-1 + dx, .82, z], [-.88 + dx, .2, z], [-.86 + dx, .08, z]], [.22, .11, .075, .08]);
-      P(new THREE.CylinderGeometry(.25, .3, 1.25, 10), -.1, .62, 0); P(new THREE.BoxGeometry(2.9, .3, 1.3), 0, .1, 0);       // Stütze und Plinthe
-      // Reiter im römischen Panzer mit Lorbeerkranz und Perücke, Mantel über die Kruppe, rechter Arm weist nach vorn, linke Hand an den Zügeln
-      S(.3, 1, 1.25, 1, -.05, 2.72, 0); P(new THREE.CylinderGeometry(.27, .42, .38, 12), -.05, 2.36, 0);
-      for (const z of [-1, 1]) { seg([-.05, 2.35, z * .22], [.38, 2.08, z * .5], .14, .11); seg([.38, 2.08, z * .5], [.22, 1.45, z * .52], .1, .075); S(.09, 1.6, .8, 1, .3, 1.42, z * .52); }
-      seg([-.05, 3.05, 0], [-.03, 3.27, 0], .11, .1); S(.19, 1, 1.1, 1, 0, 3.47, 0);
-      P(new THREE.SphereGeometry(.23, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .9, 1), -.03, 3.48, 0); P(new THREE.CapsuleGeometry(.17, .22, 3, 8).scale(1, 1, 1.5), -.12, 3.27, 0);
-      P(new THREE.TorusGeometry(.2, .035, 4, 14).rotateX(Math.PI / 2), -.01, 3.6, 0, .15);
-      seg([-.05, 3.1, .3], [.32, 3.14, .55], .1, .085); seg([.32, 3.14, .55], [.78, 3.2, .74], .085, .07); S(.08, 1.2, .7, .9, .84, 3.2, .76);
-      seg([-.05, 3.05, -.3], [.12, 2.66, -.4], .1, .085); seg([.12, 2.66, -.4], [.46, 2.6, -.22], .085, .07); S(.08, 1, .9, 1, .5, 2.6, -.2);
-      for (const z of [-.1, .1]) seg([.5, 2.6, -.2], [2.02, 2.1, z], .015, .015);
-      P(new THREE.CylinderGeometry(.42, .82, 1.5, 14, 1, true, Math.PI, Math.PI), -.32, 2.5, 0, -.3, 0, mar2);
-      P(new THREE.CylinderGeometry(.34, .36, .12, 12), -.05, 3.08, 0);
+      const pl = new THREE.Mesh(new THREE.BoxGeometry(4.3, .3, 1.6).translate(0, .1, 0), mar); pl.castShadow = pl.receiveShadow = true; pl.userData.lv = 1; h.add(pl);
+      photoStatue(h)("louis13.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); }, { st: lite ? 2 : 1, lv: 1 });
       g.userData.top = 9; return g;
     },
     carrousel() {
