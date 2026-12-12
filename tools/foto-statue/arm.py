@@ -54,4 +54,5 @@ print(len(m.faces),'->',len(m2.faces), m2.is_watertight)
 lo2=m2.vertices.min(0); sc=(m2.vertices.max(0)-lo2).max()/65535
 q=np.round((m2.vertices-lo2)/sc).astype('<u2'); I=m2.faces.astype('<u2' if len(q)<65536 else '<u4')
 hdr=np.array([len(q),len(I),4 if I.dtype.itemsize==4 else 2],'<u4').tobytes()+np.r_[lo2,sc].astype('<f4').tobytes()
-open('louis13-arm.bin','wb').write(hdr+q.tobytes()+I.tobytes())
+b=np.frombuffer(hdr+q.tobytes()+I.tobytes(),np.uint8); Wp=1024; a=np.zeros(Wp*((len(b)+Wp-1)//Wp),np.uint8); a[:len(b)]=b
+from PIL import Image; Image.fromarray(a.reshape(-1,Wp),'L').save('louis13-arm.png',optimize=True)   # Bytes verlustfrei im Grauwert-PNG
