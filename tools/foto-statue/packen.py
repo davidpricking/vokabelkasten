@@ -21,14 +21,24 @@ cap[box(2.45,3.2,2.65,3.2)]=.075               # Arm
 cap[Y>3.35]=.15                                # Kopf Reiter
 cap=sm(cap,.06)
 ts=cap*np.tanh(t/cap)
-# Reiterbein steht seitlich ab
-leg=box(2.05,3.0,1.25,2.3)&(X-2.05>(2.3-Y)*.25)
-ts=ts+.11*sm(leg,.05)*(ts>0)
+# Reiterbeine hängen seitlich am Pferd (Frontfoto: Füße etwa ±0,62 m), Oberschenkel ±0,45
+from PIL import ImageDraw
+pl=[(2.0,2.32),(2.62,2.28),(2.74,2.1),(2.8,1.5),(2.99,1.28),(2.9,1.19),(2.45,1.28),(2.4,1.5),(2.43,2.04),(2.0,1.96)]
+li=Image.new("L",(W,H),0); ImageDraw.Draw(li).polygon([(g["x0"]+px/mpp,g["y1"]-py/mpp) for px,py in pl],fill=1)
+leg=np.asarray(li)>0
+sleg=.45+.17*np.clip((2.1-Y)/.8,0,1)
+# Fuß unterhalb des Bauchs gehört nur zur Bein-Ebene (eigenes Netz je Seite)
+cut=leg&(Y<1.47)
+mm=m&~cut; msm=nd.gaussian_filter(mm.astype(float),1.5)>.5
+sd=nd.distance_transform_edt(msm)-nd.distance_transform_edt(~msm)
 # Beine seitlich versetzt: vorn erhoben + hinten vorn = nah (-z), sonst fern (+z)
 near=((Y<1.25)&(X>2.72+np.clip(1.15-Y,0,.75)*.17)&(X<3.8)) | ((Y<1.25)&(X>.75)&(X<1.5))
 far=((Y<1.25)&~near&((X<.75)|((X>2.2)&(X<2.95))))
 fade=np.clip((1.4-Y)/.4,0,1)
 c=-OFF*sm(near,.03)*fade+OFF*sm(far,.03)*fade
+# Arm weist nach vorn und nach rechts (+z), Kopf des Pferdes nach rechts gewandt (Frontfotos)
+arm=box(2.3,3.3,2.7,3.2); c=c+sm(arm,.03)*(.06+.36*np.clip((X-2.35)/.75,0,1))
+hd=box(2.85,5,1.4,2.75)&~box(0,2.75,0,5); c=c+sm(hd,.06)*.22*np.clip((X-2.95)/.6,0,1)
 # Feinform aus Fototiefe (nur innen tiefpassen)
 w=m.astype(float); lp=nd.gaussian_filter(d*w,16)/np.maximum(nd.gaussian_filter(w,16),1e-3)
 hp=nd.gaussian_filter(d-lp,1.0)*m
@@ -47,3 +57,23 @@ for k,z in enumerate([C-S,C+S]):
   e=enc(z); img[:,k*gw:(k+1)*gw,0]=e>>8; img[:,k*gw:(k+1)*gw,1]=e&255; img[:,k*gw:(k+1)*gw,2]=B
 Image.fromarray(img).save(P.get("out","louis13.png"),optimize=True)
 print(gw,gh,"smax %.2f"%S.max(),"hp std %.3f"%(DK*hp[m]).std())
+
+# Bein-Ebene: Kreisquerschnitt aus Poisson auf der Beinmaske, seitlich versetzt (nah = -z; die rechte Seite ist dieselbe Ebene gespiegelt)
+from scipy.sparse import diags, csr_matrix
+from scipy.sparse.linalg import spsolve
+lm=nd.gaussian_filter(leg.astype(float),1.5)>.5
+idx=-np.ones(lm.shape,int); n=lm.sum(); idx[lm]=np.arange(n); yy,xx=np.where(lm); R=[];Cc=[]
+for dy,dx in [(1,0),(-1,0),(0,1),(0,-1)]:
+  ny,nx=yy+dy,xx+dx; nb=idx[np.clip(ny,0,H-1),np.clip(nx,0,W-1)]; ok=nb>=0; R+=list(idx[yy[ok],xx[ok]]); Cc+=list(nb[ok])
+Am=csr_matrix((np.ones(len(R)),(R,Cc)),shape=(n,n))-4*diags(np.ones(n)); hl=np.zeros(lm.shape); hl[lm]=spsolve(Am.tocsc(),-4*np.ones(n))
+tl=np.minimum(np.sqrt(np.maximum(hl,0))*mpp,.13)
+tl=np.maximum(tl+DK*hp*np.clip(tl/.04,0,1),0)*lm
+sdl=nd.distance_transform_edt(lm)-nd.distance_transform_edt(~lm)
+cl=-(.3+.24*np.clip((2.25-Y)/.55,0,1))
+Sl=smp(tl); Cl=smp(cl); SDl=smp(sdl)/cs
+Bl=np.clip(np.round(128+SDl*40),0,255).astype(np.uint8)
+img=np.zeros((gh,2*gw,3),np.uint8)
+for k,z in enumerate([Cl-Sl,Cl+Sl]):
+  e=enc(z); img[:,k*gw:(k+1)*gw,0]=e>>8; img[:,k*gw:(k+1)*gw,1]=e&255; img[:,k*gw:(k+1)*gw,2]=Bl
+Image.fromarray(img).save(P.get("bein","louis13-bein.png"),optimize=True)
+print("bein smax %.2f"%Sl.max())
