@@ -29,6 +29,7 @@
   },
   "quellen": [
     "Louvre-Pyramide nach Foto: Benh LIEU SONG, CC BY-SA 3.0 (Louvre_Museum_Wikimedia_Commons).",
+    "Reiterstandbild Ludwig XIII., Arc de Triomphe du Carrousel, Saint-Eustache und Centre Pompidou nach Fotos von Wikimedia Commons (CC BY, CC BY-SA, CC0); Urheber in tools/staedte/fotos-louvre-marais-quellen.tsv.",
     "Höhen: IGN LiDAR HD (Licence Ouverte 2.0).",
     "Arc de Triomphe, Reliefs als 3D-Tiefe aus freien Fotos (Wikimedia Commons) mit Depth Anything V2 Small (Apache 2.0):",
     "„Le Départ“, „Le Triomphe“, „La Résistance“: Fotos Alvesgaspar, CC BY-SA 3.0 (Paris_July_2011-15a/16a/17a).",
@@ -39,6 +40,8 @@
     "Jemappes-Relief (Süden): Foto Siren-Com, CC BY-SA 3.0 (Bataille_de_Jemmape_Arc_de_Triomphe_coté_Est).",
     "Seine im Stadtring: Uferflächen © OpenStreetMap-Mitwirkende (ODbL).",
     "Notre-Dame, Portale und Königsgalerie als 3D-Tiefe: Foto Benh LIEU SONG, CC BY-SA 3.0 (Notre_Dame_Paris_front_facade_lower).",
+    "Panthéon, Giebelrelief als 3D-Tiefe: Foto Chabe01, CC BY-SA 4.0 (Fronton_Panthéon_Paris_2016-12-03).",
+    "Saint-Eustache, Querhausportal als 3D-Tiefe: Foto Xin Sy, CC BY 2.0 (Paris_(75001)_Église_Saint-Eustache_-_Façade_sud); weitere Vorlagen: Wilfredor (CC0), Luiza Fediuc (CC BY-SA 3.0).",
     "Die abgeleiteten Höhenbilder (welt/paris/reliefs) stehen unter CC BY-SA.",
     "Quartier Latin: Gebäudehöhen aus IGN LiDAR HD (Licence Ouverte 2.0), Häuser und Straßen © OpenStreetMap-Mitwirkende (ODbL)."
   ],
