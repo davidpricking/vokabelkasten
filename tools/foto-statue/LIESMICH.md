@@ -11,5 +11,9 @@ geladen mit `photoStatue` in `welt/stadt.js`.
 4. `python3 -I kopf.py` – setzt den Kopf aus einem zweiten, astfreien Foto (Nr. 43) per Affinabbildung ein (a_kopf.png).
 5. `python3 -I textur.py .025` – Fotoschattierung ohne Zweige, Kopf geglättet, genau auf das Gitter zugeschnitten.
 
+6. `python3 -I arm.py` – rechter Arm mit Zeigehand (Zeigefinger gestreckt, Daumen hoch, drei Finger eingerollt) und linke Hand als echtes 3D-Netz:
+   glatte Vereinigung von Kapseln, Marching Cubes → `louis13-arm.bin` (uint16-Punkte, geladen mit `shapeMesh`). Schulter, Ellbogen, Handgelenk und Fingerspitze
+   sind aus vier Fotos trianguliert (Kamerastandorte per Umriss-Abgleich mit dem Seitenmodell, Fotos 0, 18, 41, 6); packen.py nimmt den Arm aus dem Seitenumriss.
+
 Die Bereichsgrenzen in packen.py gelten für dieses Foto (Meter ab Schweifende/Hufboden) und müssen für eine andere Statue neu gesetzt werden.
 Fotos und Lizenzen: tools/staedte/fotos-louvre-marais-quellen.tsv (fotos3/…).

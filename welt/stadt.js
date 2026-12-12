@@ -867,6 +867,16 @@ async function openCity(cityUrl, root, api) {
       let p = holder; while (p && !p.userData.site) p = p.parent; if (p) p.userData.site.adopt(mesh); }).catch(() => {}); };
   // Vollplastik aus einem Foto (tools/foto-statue): Bild doppelt breit, links Vorderseite, rechts Rückseite; R/G = z (16 bit, −1…1 m), B = Abstand zum Umriss
   // (128 = Rand, 40 je Zelle). Beide Seiten treffen sich am Umriss, Randpunkte rücken auf die genaue Kante; Textur = Fotoschattierung, von der Seite projiziert.
+  // Frei geformtes Netz (z. B. Arm mit Hand einer Statue, tools/foto-statue/arm.py): Kopf n, m, Indexbreite, Ursprung xyz + Maßstab, dann uint16-Punkte und Dreiecke
+  const shapeMesh = g => (file, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
+    fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(buf => {
+      const [n, m, ib] = new Uint32Array(buf, 0, 3), f = new Float32Array(buf, 12, 4), q = new Uint16Array(buf, 28, n * 3), pos = new Float32Array(n * 3);
+      for (let i = 0; i < n * 3; i++) pos[i] = f[i % 3] + q[i] * f[3];
+      const idx = ib === 4 ? new Uint32Array(buf.slice(28 + n * 6, 28 + n * 6 + m * 12)) : new Uint16Array(buf.slice(28 + n * 6, 28 + n * 6 + m * 6));
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
+      const mat = new THREE.MeshLambertMaterial({ color: o.color || "#D3CFC6", emissive: C("#FFE9C4"), emissiveIntensity: 0 }); glowing.push([mat, .35]);
+      const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
+      let p = holder; while (p && !p.userData.site) p = p.parent; if (p) { const st2 = p.userData.site; if (o.ab != null) { (st2.late ||= []).push([mesh, o.ab]); siteLevel(st2, st2.p); } else st2.adopt(mesh); } }).catch(() => {}); };
   const photoStatue = g => (file, tex, step, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
     fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
       const IW = bm.width, W = IW / 2, H = bm.height, cv = document.createElement("canvas"); cv.width = IW; cv.height = H; const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(bm, 0, 0); if (bm.close) bm.close();
@@ -1026,6 +1036,7 @@ async function openCity(cityUrl, root, api) {
       const h = new THREE.Group(); h.position.y = 4.85; g.add(h); h.userData.lv = 1;
       const pl = new THREE.Mesh(new THREE.BoxGeometry(4.3, .3, 1.6).translate(0, .1, 0), mar); pl.castShadow = pl.receiveShadow = true; pl.userData.lv = 1; h.add(pl);
       photoStatue(h)("louis13.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); }, { st: lite ? 2 : 1, lv: 1, ab: .85 });
+      shapeMesh(h)("louis13-arm.bin", m => { m.position.set(-2.12, .23, 0); }, { lv: 1, ab: .85 });   // rechter Arm mit Zeigehand und linke Hand, echt 3D (Lage aus vier Fotos trianguliert)
       for (const sz of [1, -1]) photoStatue(h)("louis13-bein.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); m.scale.z = sz; }, { st: lite ? 2 : 1, lv: 1, ab: .85 });   // Reiterbeine links und rechts am Pferd
       g.userData.top = 9; return g;
     },
