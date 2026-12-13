@@ -870,9 +870,10 @@ async function openCity(cityUrl, root, api) {
   // Frei geformtes Netz (z. B. Arm mit Hand einer Statue, tools/foto-statue/arm.py) als Bytes in einem Grauwert-PNG: Kopf n, m, Indexbreite, Ursprung xyz + Maßstab, dann uint16-Punkte und Dreiecke
   // Mehrere Fassungen einer Figur je Blickrichtung: o.view "vorn" zeigt das Foto auf echten Tiefen, wenn man aus dem Bereich o.von–o.bis (Grad, Blickrichtung um die Figur) schaut, sonst das Seitenmodell (o.view "seite"); harter Wechsel, kein Rauschen
   const viewSwap = [], _vs = new THREE.Vector3(), D2R = Math.PI / 180;
-  const stepViewSwap = () => { const best = new Map(); for (const e of viewSwap) { const hd = e[0].parent; if (!hd) continue; if (!best.has(hd.parent)) { _vs.copy(camera.position); hd.worldToLocal(_vs); best.set(hd.parent, { az: Math.atan2(_vs.x, -_vs.z), el: Math.atan2(_vs.y - 2.1, Math.hypot(_vs.x, _vs.z)), e: null }); }
-      const b = best.get(hd.parent); if (e[1] && b.az >= e[2] && b.az < e[3] && b.el < .33) b.e = e; }   // Fotos sind von unten aufgenommen: von oben (> 19°) das Seitenmodell
-    for (const e of viewSwap) { const hd = e[0].parent; if (!hd) continue; const b = best.get(hd.parent), on = e[1] ? e === b.e : !b.e; if (e[0].userData.vsOn !== on) { e[0].userData.vsOn = on; e[0].material.visible = on; } } };
+  const stepViewSwap = () => { const act = new Map(); for (const e of viewSwap) { const hd = e[0].parent; if (!hd) continue; if (!act.has(hd.parent)) { _vs.copy(camera.position); hd.worldToLocal(_vs); act.set(hd.parent, { az: Math.atan2(_vs.x, -_vs.z), el: Math.atan2(_vs.y - 2.1, Math.hypot(_vs.x, _vs.z)), e: null }); }
+      const b = act.get(hd.parent); if (e[1] && b.az >= e[2] && b.az < e[3] && b.el < .33) b.e = e; }   // Fotos sind von unten aufgenommen: von oben (> 19°) das Seitenmodell
+    for (const e of viewSwap) { const hd = e[0].parent; if (!hd) continue; const a = act.get(hd.parent).e, on = e[1] ? e === a : !a || (e[4] !== "alle" && !e[4].includes(a[1])); if (e[0].userData.vsOn !== on) { e[0].userData.vsOn = on; e[0].material.visible = on; } } };
+  const vsAdd = (mesh, o) => { if (o.view) viewSwap.push([mesh, o.view === "seite" ? null : o.view, (o.von ?? 0) * D2R, (o.bis ?? 0) * D2R, o.ohne || "alle"]); };
   const shapeMesh = g => (file, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
     fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
       const cv = document.createElement("canvas"); cv.width = bm.width; cv.height = bm.height; const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(bm, 0, 0); if (bm.close) bm.close();
@@ -885,7 +886,7 @@ async function openCity(cityUrl, root, api) {
       const mat = new THREE.MeshLambertMaterial({ color: o.color || (o.tex ? "#F6F2E8" : "#D3CFC6"), emissive: C(o.selbst ? "#FFFFFF" : "#FFE9C4"), emissiveIntensity: 0 }); if (!o.selbst) glowing.push([mat, .35]);   // selbst: Foto trägt sein Licht schon, leuchtet etwas aus sich
       const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
       if (o.tex) new THREE.TextureLoader().load(new URL("reliefs/" + o.tex, cityUrl).href, t => { if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat.map = t; if (o.selbst) { mat.emissiveMap = t; mat.emissiveIntensity = o.selbst; } mat.needsUpdate = true; });
-      if (o.view) { viewSwap.push([mesh, o.view === "vorn", (o.von ?? 0) * D2R, (o.bis ?? 0) * D2R]); }
+      vsAdd(mesh, o);
       let p = holder; while (p && !p.userData.site) p = p.parent; if (p) { const st2 = p.userData.site; if (o.ab != null) { (st2.late ||= []).push([mesh, o.ab]); siteLevel(st2, st2.p); } else st2.adopt(mesh); } }).catch(() => {}); };
   const photoStatue = g => (file, tex, step, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
     fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
@@ -901,7 +902,7 @@ async function openCity(cityUrl, root, api) {
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
       const mat = new THREE.MeshLambertMaterial({ color: o.color || "#F6F2E8", emissive: C("#FFE9C4"), emissiveIntensity: 0 }); glowing.push([mat, .35]);
       const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
-      if (o.view) { viewSwap.push([mesh, o.view === "vorn", (o.von ?? 0) * D2R, (o.bis ?? 0) * D2R]); }
+      vsAdd(mesh, o);
       new THREE.TextureLoader().load(new URL("reliefs/" + tex, cityUrl).href, t => { if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; for (const m of new Set([mat, mesh.material])) { m.map = t; m.needsUpdate = true; } });
       // auf einer Baustelle: mitschneiden, oder mit o.ab erst ab diesem Baufortschritt als Ganzes aufsetzen (Standbild kommt zuletzt auf den Sockel)
       let p = holder; while (p && !p.userData.site) p = p.parent; if (p) { const st2 = p.userData.site; if (o.ab != null) { (st2.late ||= []).push([mesh, o.ab]); siteLevel(st2, st2.p); } else st2.adopt(mesh); } }).catch(() => {}); };
@@ -1047,11 +1048,12 @@ async function openCity(cityUrl, root, api) {
       const h = new THREE.Group(); h.position.y = 4.85; g.add(h); h.userData.lv = 1;
       const pl = new THREE.Mesh(new THREE.BoxGeometry(4.3, .3, 1.6).translate(0, .1, 0), mar); pl.castShadow = pl.receiveShadow = true; pl.userData.lv = 1; h.add(pl);
       photoStatue(h)("louis13.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); }, { st: lite ? 2 : 1, lv: 1, ab: .85, view: "seite" });
-      shapeMesh(h)("louis13-vorn.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-vorn-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "vorn", von: 73, bis: 98 });
-      shapeMesh(h)("louis13-vorn6.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-vorn6-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "vorn", von: 44, bis: 73 });   // ebenso schräg von vorn links (Foto 6)   // Pferd und Reiterbeine von vorn: Frontfoto (Foto 32) auf den echten Tiefen des Modells (tools/foto-statue/vorn3d.py), nur bei Blick von vorn
-      photoStatue(h)("louis13-kopf.png", "louis13-kopf-tex.jpg", .01, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.45, 3.578, -0.046); }, { lv: 1, ab: .85 });   // Kopf mit Gesicht aus dem Frontfoto (kopf3d.py), Blickrichtung aus dem Kamerastandort von Foto 6
-      photoStatue(h)("louis13-rumpf.png", "louis13-rumpf-tex.jpg", .015, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.851, 2.919, -0.289); }, { lv: 1, ab: .85 });   // Oberkörper mit Mantelfalten und linker Hand aus dem Frontfoto
-      shapeMesh(h)("louis13-arm.png", m => { m.position.set(-2.12, .23, 0); }, { lv: 1, ab: .85 });   // rechter Arm mit Zeigehand und linke Hand, echt 3D (Lage aus vier Fotos trianguliert)
+      shapeMesh(h)("louis13-vorn.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-vorn-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "v32", von: 73, bis: 98 });   // Pferd und Reiterbeine von vorn: Frontfoto (Foto 32) auf den echten Tiefen des Modells (tools/foto-statue/vorn3d.py), je Blickrichtung ein Foto
+      shapeMesh(h)("louis13-vorn6.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-vorn6-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "v6", von: 44, bis: 73 });   // ebenso schräg von vorn links (Foto 6)
+      shapeMesh(h)("louis13-hinten.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-hinten-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "hinten", von: -75, bis: -20 });   // von hinten (Commons „… 2023-05-06 - 1“)
+      photoStatue(h)("louis13-kopf.png", "louis13-kopf-tex.jpg", .01, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.45, 3.578, -0.046); }, { lv: 1, ab: .85, view: "seite", ohne: ["hinten"] });   // Kopf mit Gesicht aus dem Frontfoto (kopf3d.py), Blickrichtung aus dem Kamerastandort von Foto 6
+      photoStatue(h)("louis13-rumpf.png", "louis13-rumpf-tex.jpg", .015, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.851, 2.919, -0.289); }, { lv: 1, ab: .85, view: "seite", ohne: ["hinten"] });   // Oberkörper mit Mantelfalten und linker Hand aus dem Frontfoto
+      shapeMesh(h)("louis13-arm.png", m => { m.position.set(-2.12, .23, 0); }, { lv: 1, ab: .85, view: "seite", ohne: ["hinten"] });   // rechter Arm mit Zeigehand und linke Hand, echt 3D (Lage aus vier Fotos trianguliert)
       for (const sz of [1, -1]) photoStatue(h)("louis13-bein.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); m.scale.z = sz; }, { st: lite ? 2 : 1, lv: 1, ab: .85, view: "seite" });   // Reiterbeine links und rechts am Pferd
       g.userData.top = 9; return g;
     },

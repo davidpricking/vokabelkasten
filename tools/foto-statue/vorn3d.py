@@ -35,8 +35,13 @@ ST_=[   # Kopf und Oberkörper (kopf3d.py, Lage wie in stadt.js)
     ("louis13-kopf.png",.01,[-0.1788,-0.5043,-0.0959,0.8394],[-0.45,3.578,-0.046]),("louis13-rumpf.png",.015,[-0.1788,-0.5043,-0.0959,0.8394],[-0.851,2.919,-0.289])]
 ex=np.zeros(mk.shape,bool)
 for png,step,qq_,pp in ST_:
-    P=stueck(png,step,qq_,pp); Q=P-E; zc=Q@fw; U=u0+f*(Q@r)/zc-x0; Vv=v0-f*(Q@u)/zc-y0; ok=(U>=0)&(U<mk.shape[1])&(Vv>=0)&(Vv<mk.shape[0]); ex[Vv[ok].astype(int),U[ok].astype(int)]=True
-ex=nd.binary_erosion(nd.binary_fill_holes(nd.binary_closing(ex,iterations=6)),iterations=4); mk&=~ex
+    P=stueck(png,step,qq_,pp)
+    ii_=np.round((P-[xs[0],ys[0],zs[0]])/S).astype(int); okk=np.all((ii_>=0)&(ii_<occ.shape),axis=1); occ[tuple(ii_[okk].T)]=True   # Reiter gehört auch zum Treffer-Modell
+    Q=P-E; zc=Q@fw; U=u0+f*(Q@r)/zc-x0; Vv=v0-f*(Q@u)/zc-y0; ok=(U>=0)&(U<mk.shape[1])&(Vv>=0)&(Vv<mk.shape[0]); ex[Vv[ok].astype(int),U[ok].astype(int)]=True
+ex=nd.binary_erosion(nd.binary_fill_holes(nd.binary_closing(ex,iterations=6)),iterations=4)
+import os
+if not os.environ.get('NOEX'): mk&=~ex       # NOEX=1: Reiter aus diesem Foto (Kopf/Oberkörper-Stücke werden dann ausgeblendet)
+if os.environ.get('CUT'): mk[int(float(os.environ['CUT'])*mk.shape[0]):]=False   # Sockel unten weg
 if len(sys.argv)>9: exx,eyy=map(float,sys.argv[9].split(',')); mk[:int(eyy*mk.shape[0]), int(exx*mk.shape[1]):]&=False   # oben rechts nichts (Arm kommt eigens)
 gu=np.arange(0,x1-x0,G); gv=np.arange(0,y1-y0,G); GU,GV=np.meshgrid(gu,gv); h,w=GU.shape
 sdm=nd.distance_transform_edt(mk)-nd.distance_transform_edt(~mk); sdg=nd.map_coordinates(sdm,[GV,GU],order=1)
