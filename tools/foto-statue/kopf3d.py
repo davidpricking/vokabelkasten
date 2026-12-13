@@ -24,6 +24,7 @@ m=nd.binary_fill_holes(nd.binary_closing(m,structure=disk))
 # unten (Mantel/Schultern) abschneiden: nur Kopf + Haar + Hals
 cut=int(float(sys.argv[8])*H) if len(sys.argv)>8 else H
 m[cut:]=False
+if len(sys.argv)>15: ex0,ey0=float(sys.argv[14]),float(sys.argv[15]); m[int(ey0*H):,int(ex0*W):]=False   # z. B. Pferdehals neben dem Rumpf
 # Zweige vor der Statue aus der Textur entfernen
 Lc=nd.grey_closing(lum,size=(13,13)); Lo=nd.grey_opening(lum,size=(13,13))
 dk=((Lc-lum)>48)|((lum-Lo)>55); dk=dk&~nd.binary_opening(dk,iterations=5)

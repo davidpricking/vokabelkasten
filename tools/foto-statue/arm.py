@@ -29,12 +29,7 @@ for j,o in enumerate((.0,.04,.076)):
 # Daumen nach oben
 th0=W+f*.04-s*.05; th1=th0+nrm(f*.6+up*.8-s*.2)*.075; th2=th1+nrm(f*.4+up*1-s*.1)*.055
 cap(th0,th1,.03,.025); cap(th1,th2,.025,.019)
-# linke Hand vor dem Bauch (hält den Mantel), Unterarm ragt aus dem Mantel
-LE=V(2.24,2.74,-.33); LW=V(2.40,2.75,-.14)
-cap(LE,LW,.06,.048)
-lf=nrm(LW-LE)
-for o in (-.03,0,.03): cap(LW+lf*.01+V(0,o,0), LW+lf*.08+V(0,o*.8,0)+V(0,0,.02), .03)
-cap(LW+lf*.02+V(0,.045,0), LW+lf*.075+V(0,.06,.03), .02)   # Daumen
+# linke Hand: kommt mit dem Oberkörper aus dem Frontfoto (kopf3d.py, louis13-rumpf.png)
 pts=np.array([p for c in caps for p in (c[0],c[1])]); lo=pts.min(0)-.12; hi=pts.max(0)+.12
 h=.0075; g=[np.arange(lo[i],hi[i],h) for i in range(3)]
 X,Y,Z=np.meshgrid(*g,indexing='ij'); P=np.stack([X,Y,Z],-1)

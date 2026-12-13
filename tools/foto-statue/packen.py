@@ -33,6 +33,8 @@ cut=leg&(Y<1.47)
 armcut=box(2.37,3.3,2.80,3.14)|box(2.45,3.3,2.66,3.14)
 # Kopf kommt als eigene Vollplastik aus dem Frontfoto (kopf3d.py -> louis13-kopf.png)
 armcut|=box(1.7,2.5,3.36,4.5)
+# Oberkörper mit Mantel und linker Hand ebenso (louis13-rumpf.png)
+armcut|=box(1.72,2.45,2.62,3.4)
 mm=m&~cut&~armcut; msm=nd.gaussian_filter(mm.astype(float),1.5)>.5
 sd=nd.distance_transform_edt(msm)-nd.distance_transform_edt(~msm)
 # Beine seitlich versetzt: vorn erhoben + hinten vorn = nah (-z), sonst fern (+z)
