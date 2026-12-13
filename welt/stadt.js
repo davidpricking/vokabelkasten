@@ -868,16 +868,24 @@ async function openCity(cityUrl, root, api) {
   // Vollplastik aus einem Foto (tools/foto-statue): Bild doppelt breit, links Vorderseite, rechts Rückseite; R/G = z (16 bit, −1…1 m), B = Abstand zum Umriss
   // (128 = Rand, 40 je Zelle). Beide Seiten treffen sich am Umriss, Randpunkte rücken auf die genaue Kante; Textur = Fotoschattierung, von der Seite projiziert.
   // Frei geformtes Netz (z. B. Arm mit Hand einer Statue, tools/foto-statue/arm.py) als Bytes in einem Grauwert-PNG: Kopf n, m, Indexbreite, Ursprung xyz + Maßstab, dann uint16-Punkte und Dreiecke
+  // Mehrere Fassungen einer Figur je Blickrichtung: o.view "vorn" zeigt das Foto auf echten Tiefen, wenn man aus dem Bereich o.von–o.bis (Grad, Blickrichtung um die Figur) schaut, sonst das Seitenmodell (o.view "seite"); harter Wechsel, kein Rauschen
+  const viewSwap = [], _vs = new THREE.Vector3(), D2R = Math.PI / 180;
+  const stepViewSwap = () => { const best = new Map(); for (const e of viewSwap) { const hd = e[0].parent; if (!hd) continue; if (!best.has(hd.parent)) { _vs.copy(camera.position); hd.worldToLocal(_vs); best.set(hd.parent, { az: Math.atan2(_vs.x, -_vs.z), el: Math.atan2(_vs.y - 2.1, Math.hypot(_vs.x, _vs.z)), e: null }); }
+      const b = best.get(hd.parent); if (e[1] && b.az >= e[2] && b.az < e[3] && b.el < .33) b.e = e; }   // Fotos sind von unten aufgenommen: von oben (> 19°) das Seitenmodell
+    for (const e of viewSwap) { const hd = e[0].parent; if (!hd) continue; const b = best.get(hd.parent), on = e[1] ? e === b.e : !b.e; if (e[0].userData.vsOn !== on) { e[0].userData.vsOn = on; e[0].material.visible = on; } } };
   const shapeMesh = g => (file, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
     fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
       const cv = document.createElement("canvas"); cv.width = bm.width; cv.height = bm.height; const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(bm, 0, 0); if (bm.close) bm.close();
       const px = c.getImageData(0, 0, cv.width, cv.height).data, u8 = new Uint8Array(px.length / 4); for (let i = 0; i < u8.length; i++) u8[i] = px[i * 4]; const buf = u8.buffer;   // Bytes stecken verlustfrei im Grauwert-PNG
       const [n, m, ib] = new Uint32Array(buf, 0, 3), f = new Float32Array(buf, 12, 4), q = new Uint16Array(buf, 28, n * 3), pos = new Float32Array(n * 3);
       for (let i = 0; i < n * 3; i++) pos[i] = f[i % 3] + q[i] * f[3];
-      const idx = ib === 4 ? new Uint32Array(buf.slice(28 + n * 6, 28 + n * 6 + m * 12)) : new Uint16Array(buf.slice(28 + n * 6, 28 + n * 6 + m * 6));
+      const ibb = ib & 15, ie = 28 + n * 6 + m * 3 * ibb, idx = ibb === 4 ? new Uint32Array(buf.slice(28 + n * 6, ie)) : new Uint16Array(buf.slice(28 + n * 6, ie));
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
-      const mat = new THREE.MeshLambertMaterial({ color: o.color || "#D3CFC6", emissive: C("#FFE9C4"), emissiveIntensity: 0 }); glowing.push([mat, .35]);
+      if (ib & 32) { const uq = new Uint16Array(buf.slice(ie, ie + n * 4)), uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) uv[i] = uq[i] / 65535; geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); }   // Bildkoordinaten (Foto)
+      const mat = new THREE.MeshLambertMaterial({ color: o.color || (o.tex ? "#F6F2E8" : "#D3CFC6"), emissive: C(o.selbst ? "#FFFFFF" : "#FFE9C4"), emissiveIntensity: 0 }); if (!o.selbst) glowing.push([mat, .35]);   // selbst: Foto trägt sein Licht schon, leuchtet etwas aus sich
       const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
+      if (o.tex) new THREE.TextureLoader().load(new URL("reliefs/" + o.tex, cityUrl).href, t => { if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat.map = t; if (o.selbst) { mat.emissiveMap = t; mat.emissiveIntensity = o.selbst; } mat.needsUpdate = true; });
+      if (o.view) { viewSwap.push([mesh, o.view === "vorn", (o.von ?? 0) * D2R, (o.bis ?? 0) * D2R]); }
       let p = holder; while (p && !p.userData.site) p = p.parent; if (p) { const st2 = p.userData.site; if (o.ab != null) { (st2.late ||= []).push([mesh, o.ab]); siteLevel(st2, st2.p); } else st2.adopt(mesh); } }).catch(() => {}); };
   const photoStatue = g => (file, tex, step, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
     fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
@@ -893,6 +901,7 @@ async function openCity(cityUrl, root, api) {
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
       const mat = new THREE.MeshLambertMaterial({ color: o.color || "#F6F2E8", emissive: C("#FFE9C4"), emissiveIntensity: 0 }); glowing.push([mat, .35]);
       const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
+      if (o.view) { viewSwap.push([mesh, o.view === "vorn", (o.von ?? 0) * D2R, (o.bis ?? 0) * D2R]); }
       new THREE.TextureLoader().load(new URL("reliefs/" + tex, cityUrl).href, t => { if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; for (const m of new Set([mat, mesh.material])) { m.map = t; m.needsUpdate = true; } });
       // auf einer Baustelle: mitschneiden, oder mit o.ab erst ab diesem Baufortschritt als Ganzes aufsetzen (Standbild kommt zuletzt auf den Sockel)
       let p = holder; while (p && !p.userData.site) p = p.parent; if (p) { const st2 = p.userData.site; if (o.ab != null) { (st2.late ||= []).push([mesh, o.ab]); siteLevel(st2, st2.p); } else st2.adopt(mesh); } }).catch(() => {}); };
@@ -1037,11 +1046,13 @@ async function openCity(cityUrl, root, api) {
       // Gesicht aus einem zweiten Foto), auf der Marmorplinthe
       const h = new THREE.Group(); h.position.y = 4.85; g.add(h); h.userData.lv = 1;
       const pl = new THREE.Mesh(new THREE.BoxGeometry(4.3, .3, 1.6).translate(0, .1, 0), mar); pl.castShadow = pl.receiveShadow = true; pl.userData.lv = 1; h.add(pl);
-      photoStatue(h)("louis13.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); }, { st: lite ? 2 : 1, lv: 1, ab: .85 });
+      photoStatue(h)("louis13.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); }, { st: lite ? 2 : 1, lv: 1, ab: .85, view: "seite" });
+      shapeMesh(h)("louis13-vorn.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-vorn-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "vorn", von: 73, bis: 98 });
+      shapeMesh(h)("louis13-vorn6.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-vorn6-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "vorn", von: 44, bis: 73 });   // ebenso schräg von vorn links (Foto 6)   // Pferd und Reiterbeine von vorn: Frontfoto (Foto 32) auf den echten Tiefen des Modells (tools/foto-statue/vorn3d.py), nur bei Blick von vorn
       photoStatue(h)("louis13-kopf.png", "louis13-kopf-tex.jpg", .01, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.45, 3.578, -0.046); }, { lv: 1, ab: .85 });   // Kopf mit Gesicht aus dem Frontfoto (kopf3d.py), Blickrichtung aus dem Kamerastandort von Foto 6
       photoStatue(h)("louis13-rumpf.png", "louis13-rumpf-tex.jpg", .015, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.851, 2.919, -0.289); }, { lv: 1, ab: .85 });   // Oberkörper mit Mantelfalten und linker Hand aus dem Frontfoto
       shapeMesh(h)("louis13-arm.png", m => { m.position.set(-2.12, .23, 0); }, { lv: 1, ab: .85 });   // rechter Arm mit Zeigehand und linke Hand, echt 3D (Lage aus vier Fotos trianguliert)
-      for (const sz of [1, -1]) photoStatue(h)("louis13-bein.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); m.scale.z = sz; }, { st: lite ? 2 : 1, lv: 1, ab: .85 });   // Reiterbeine links und rechts am Pferd
+      for (const sz of [1, -1]) photoStatue(h)("louis13-bein.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); m.scale.z = sz; }, { st: lite ? 2 : 1, lv: 1, ab: .85, view: "seite" });   // Reiterbeine links und rechts am Pferd
       g.userData.top = 9; return g;
     },
     carrousel() {
@@ -3287,6 +3298,7 @@ async function openCity(cityUrl, root, api) {
       if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
       if (u.cabins) { const ph = clamp((Math.sin(T * .18) * 1.25 + 1) / 2, 0, 1); u.cabins.forEach((c, k) => { const path = u.paths[k], d = path.len * (6 + (path.len - 12) * ease(k ? ph : 1 - ph)) / path.len, p = at(path, d);
         c.position.set(p.x - u.base[0], hAt(p.x, p.z) + u.bed + .3 - u.base[1], p.z - u.base[2]); c.rotation.y = p.a; }); } });
+    stepViewSwap();
     // Menschen
     people.forEach(p => {
       if (p.stand) { placePerson(p, p.x, p.z, Math.sin(T * .3 + p.k) * .5, 0, 0); return; }

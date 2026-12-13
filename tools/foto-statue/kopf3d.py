@@ -21,10 +21,16 @@ m=(d>TH)|(pm>.5)&(d>TH*.8)
 r=max(3,int(.012*W)); yy,xx=np.ogrid[-r:r+1,-r:r+1]; disk=xx*xx+yy*yy<=r*r
 m=nd.binary_opening(m,structure=disk); lab,n=nd.label(m); m=lab==(np.argmax(nd.sum(m,lab,range(1,n+1)))+1)
 m=nd.binary_fill_holes(nd.binary_closing(m,structure=disk))
+import os
+if os.environ.get('MASKE'):   # fertige Maske (npy, ungespiegelt, Ausschnitt MASKE_BOX x0,y0 im Foto) statt der eigenen
+    mk=np.load(os.environ['MASKE']); bx,by=map(int,os.environ['MASKE_BOX'].split(',')); m=mk[box[1]-by:box[3]-by,box[0]-bx:box[2]-bx][:,::-1].copy()
 # unten (Mantel/Schultern) abschneiden: nur Kopf + Haar + Hals
 cut=int(float(sys.argv[8])*H) if len(sys.argv)>8 else H
 m[cut:]=False
-if len(sys.argv)>15: ex0,ey0=float(sys.argv[14]),float(sys.argv[15]); m[int(ey0*H):,int(ex0*W):]=False   # z. B. Pferdehals neben dem Rumpf
+if len(sys.argv)>15:
+    ex0,ey0=float(sys.argv[14]),float(sys.argv[15])
+    if len(sys.argv)>16 and sys.argv[16]=='ol': m[:int(ey0*H),:int(ex0*W)]=False   # oben links weg (Reiter neben dem Pferd)
+    else: m[int(ey0*H):,int(ex0*W):]=False   # z. B. Pferdehals neben dem Rumpf
 # Zweige vor der Statue aus der Textur entfernen
 Lc=nd.grey_closing(lum,size=(13,13)); Lo=nd.grey_opening(lum,size=(13,13))
 dk=((Lc-lum)>48)|((lum-Lo)>55); dk=dk&~nd.binary_opening(dk,iterations=5)
