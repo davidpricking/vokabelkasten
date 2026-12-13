@@ -31,6 +31,8 @@ sleg=.45+.17*np.clip((2.1-Y)/.8,0,1)
 cut=leg&(Y<1.47)
 # rechter Arm mit Hand kommt als eigenes 3D-Netz (arm.py -> louis13-arm.bin), hier aus dem Umriss nehmen
 armcut=box(2.37,3.3,2.80,3.14)|box(2.45,3.3,2.66,3.14)
+# Kopf kommt als eigene Vollplastik aus dem Frontfoto (kopf3d.py -> louis13-kopf.png)
+armcut|=box(1.7,2.5,3.36,4.5)
 mm=m&~cut&~armcut; msm=nd.gaussian_filter(mm.astype(float),1.5)>.5
 sd=nd.distance_transform_edt(msm)-nd.distance_transform_edt(~msm)
 # Beine seitlich versetzt: vorn erhoben + hinten vorn = nah (-z), sonst fern (+z)

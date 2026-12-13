@@ -1038,6 +1038,7 @@ async function openCity(cityUrl, root, api) {
       const h = new THREE.Group(); h.position.y = 4.85; g.add(h); h.userData.lv = 1;
       const pl = new THREE.Mesh(new THREE.BoxGeometry(4.3, .3, 1.6).translate(0, .1, 0), mar); pl.castShadow = pl.receiveShadow = true; pl.userData.lv = 1; h.add(pl);
       photoStatue(h)("louis13.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); }, { st: lite ? 2 : 1, lv: 1, ab: .85 });
+      photoStatue(h)("louis13-kopf.png", "louis13-kopf-tex.jpg", .01, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.45, 3.578, -0.046); }, { lv: 1, ab: .85 });   // Kopf mit Gesicht aus dem Frontfoto (kopf3d.py), Blickrichtung aus dem Kamerastandort von Foto 6
       shapeMesh(h)("louis13-arm.png", m => { m.position.set(-2.12, .23, 0); }, { lv: 1, ab: .85 });   // rechter Arm mit Zeigehand und linke Hand, echt 3D (Lage aus vier Fotos trianguliert)
       for (const sz of [1, -1]) photoStatue(h)("louis13-bein.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); m.scale.z = sz; }, { st: lite ? 2 : 1, lv: 1, ab: .85 });   // Reiterbeine links und rechts am Pferd
       g.userData.top = 9; return g;
