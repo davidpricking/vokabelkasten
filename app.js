@@ -2179,11 +2179,14 @@ function sound(k) {
 // ---------- Vokabeln hinzufügen ----------
 let rows = [], photo = null, importName = "";
 function parseList(text) {
-  const out = []; let name = "";
+  const out = []; let name = "", part = "";
   for (let line of String(text).split(/\r?\n/)) {
     line = line.trim();
     if (!line || line.startsWith("```")) continue;
-    if (line.startsWith("#")) { if (!name) name = line.replace(/^#+\s*/, "").trim(); continue; }
+    // „## Teil 2“ (zwei oder mehr #) = Abschnitt im Buch, alle folgenden Wörter gehören dazu; „# Unit 2“ = Name der Unit
+    const sub = /^#{2,}\s*(?:(?:Teil|Part|Partie|Abschnitt)\s+)?(.+)$/i.exec(line);
+    if (sub) { part = sub[1].trim().slice(0, 12); continue; }
+    if (/^#\s/.test(line) || /^#[^\p{L}\d]/u.test(line) || line === "#") { if (!name) name = line.replace(/^#+\s*/, "").trim(); continue; }
     line = line.replace(/^(?:[-*•]|\d+[.)])\s+/, "");
     let parts = line.split(/\s*;\s*/);
     if (parts.length < 2) parts = line.split(/\s*(?:\t|\s=\s|\s[–—-]\s|\|)\s*/);
@@ -2196,6 +2199,7 @@ function parseList(text) {
     const r = { en: parts[0].trim(), de: rest[0], ex: rest.slice(1).filter(Boolean).join("; ") };
     if (tags.length) r.tags = tags.slice(0, 5);
     if (wa.length) r.wa = waClean(wa.join(" ")) || undefined;
+    if (part) r.part = part;
     if (r.de) out.push(r);
   }
   return { name, rows: out };
@@ -2293,9 +2297,10 @@ function renderImport(prefill) {
     const unit = $("#unitName").value.trim() || "Neue Unit";
     const good = rows.filter(r => r.en.trim() && r.de.trim());
     if (!good.length) { toast("Die Liste ist leer"); return; }
-    const added = addCards(unit, good);
+    const added = addCards(unit, good), parted = good.some(r => r.part);
+    if (parted) bookOrder(unit, good);   // mit Abschnitten: Reihenfolge wie in der Liste, damit „Wie weit seid ihr?“ stimmt
     save(); rows = []; photo = null; importName = "";
-    toast(added ? `${added} Vokabeln übernommen` : "Diese Vokabeln sind schon in der Unit"); renderHome();
+    toast(added ? `${added} Vokabeln übernommen` : parted ? "Schon in der Unit. Abschnitte sind jetzt ergänzt." : "Diese Vokabeln sind schon in der Unit"); renderHome();
   };
   if (rows.length) renderReview();
 }
