@@ -1087,7 +1087,7 @@ function renderPreview(card) {
   if (canHear()) say(card.en);
   playMnemo($("#icard"));
   const nx = $("#next"); nx.focus({ preventScroll: true }); nx.onclick = renderCard;
-  // Kenn ich schon: sofort ohne Hilfe abfragen. Richtig = weit nach hinten (wie beim Schnell-Sortieren), sonst normal lernen.
+  // Kenn ich schon: sofort ohne Hilfe abfragen. Richtig = Fach 2 (Davids Wunsch, nicht weiter: einmal richtig beweist noch nichts), sonst normal lernen.
   $("#known").onclick = () => { R.known[card.id] = 1; R.queue.splice(R.queue.indexOf(card.id), 1); R.queue.unshift(card.id); renderCard(); };
 }
 // ---------- Schreibwort: zweimal „Fast“ beim selben Wort ----------
@@ -1430,7 +1430,7 @@ function answered(card, result, sol, dir, typed) {
   if (firstTime && !R.practice) { delete card.chk; taskDone(); }
   if (firstTime) { R.first[card.id] = result; if (result !== "bad") R.good++; if (!R.practice) grade(card, result); else if (R.unit === PICK && card.level === 0) { if (result !== "bad") grade(card, "good"); }   // Spezielles Üben: neue Wörter kommen in Fach 1, weiter geht es nur in der Tagesrunde
       else if (card.level > 0) { if (result === "bad") grade(card, "bad"); else if (result === "good") rest(card); } }
-  if (firstTime && !R.practice && R.known && R.known[card.id] && from === 0 && result === "good") { card.level = 5; card.st = 30; card.df = 5; card.ivl = 30; card.due = spreadDue(7, 56); }
+  if (firstTime && !R.practice && R.known && R.known[card.id] && from === 0 && result === "good") { card.level = 2; card.st = 4; card.df = 5; card.ivl = 3; card.due = spreadDue(2, 4); }
   // Verwechslung: Die Antwort ist ein anderes Wort aus dem Kasten. Beide werden als Paar gemerkt und gleich zusammen abgefragt.
   const side = dir === "en-de" ? "de" : "en";
   const mix = result === "bad" && typed && dir !== "verb" ? cardsL().find(c => c.id !== card.id && c[side] && check(typed, c[side]) === "good") : null;
