@@ -1080,15 +1080,14 @@ function renderPreview(card) {
       ${m ? mnemonicHtml(m, tileTarget(card.en)) : ""}
       <p class="muted small" style="text-align:center">Gleich legst du es selbst.</p>
       <button class="btn wide" id="next">Hab ich mir angeschaut</button>
-      <button class="btn ghost wide" id="known" style="margin-top:8px">Kenn ich schon, frag mich gleich</button>
     </div>`));
   bindQuit();
   if ($("#hear")) $("#hear").onclick = () => say(card.en);
   if (canHear()) say(card.en);
   playMnemo($("#icard"));
   const nx = $("#next"); nx.focus({ preventScroll: true }); nx.onclick = renderCard;
-  // Kenn ich schon: sofort ohne Hilfe abfragen. Richtig = Fach 2 (Davids Wunsch, nicht weiter: einmal richtig beweist noch nichts), sonst normal lernen.
-  $("#known").onclick = () => { R.known[card.id] = 1; R.queue.splice(R.queue.indexOf(card.id), 1); R.queue.unshift(card.id); renderCard(); };
+  // „Kenn ich schon“ ist raus (Davids Wunsch 2026-12-14): Bekanntes kommt über die Kachel „Sortieren“ in den Kasten.
+  if ($("#known")) $("#known").onclick = () => { R.known[card.id] = 1; R.queue.splice(R.queue.indexOf(card.id), 1); R.queue.unshift(card.id); renderCard(); };
 }
 // ---------- Schreibwort: zweimal „Fast“ beim selben Wort ----------
 // Die Stelle kommt aus dem echten Fehler (frend → „ie“). Dann: 1. Stelle aus 3 wählen, 2. Stelle selbst tippen, 3. morgen ganzes Wort ohne Hilfe.
