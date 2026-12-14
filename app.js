@@ -1691,9 +1691,19 @@ let P = null;
 const PLACE_FAST = 4000, PLACE_SAMPLE = 20;
 function placeable(u) { return cardsL().filter(c => c.unit === u && c.level === 0 && !c.pl && !isPaused(c)); }
 function canPlace(u) { return placeable(u).length >= 5; }
+// Kachel „Sortieren“ (Davids Wunsch): die wichtigsten alten Wörter, die noch nicht im Kasten sind,
+// nur aus Units, die mindestens OLD_GAP Units vor der aktuellen liegen („Wie weit seid ihr?“). Pro Durchgang OLD_N Wörter.
+const OLD_GAP = 3, OLD_N = 20;
+function oldPlaceable() {
+  const p = L().pos; if (!p || L().kind === "verbs") return [];
+  const us = unitList(), i = us.indexOf(p.u); if (i < OLD_GAP) return [];
+  const ok = new Set(us.slice(0, i - OLD_GAP + 1));
+  return cardsL().filter(c => ok.has(c.unit) && c.level === 0 && !c.pl && !isPaused(c) && c.en && c.de).sort((a, b) => (b.imp ?? 50) - (a.imp ?? 50));
+}
 function startPlace(u) {
-  const ids = shuffle(placeable(u).map(c => c.id));
-  P = { unit: u, queue: ids, total: ids.length, known: 0, unsure: 0, unknown: 0, sample: ids.length > PLACE_SAMPLE + 10 ? PLACE_SAMPLE : 0,
+  const old = u === null, ids = old ? shuffle(oldPlaceable().slice(0, OLD_N).map(c => c.id)) : shuffle(placeable(u).map(c => c.id));
+  if (!ids.length) return toast("Gerade gibt es keine alten Wörter zum Sortieren.");
+  P = { old, unit: old ? "Alte Wörter" : u, queue: ids, total: ids.length, known: 0, unsure: 0, unknown: 0, sample: !old && ids.length > PLACE_SAMPLE + 10 ? PLACE_SAMPLE : 0,
         sk: 0, bulk: "", last: Date.now(), newBadges: [] };
   renderPlace();
 }
@@ -1759,19 +1769,19 @@ function renderPlace() {
 }
 function renderPlaceDone() {
   P.finished = true; checkBadges(); save();
-  const nextU = [...new Set(cardsL().map(c => c.unit))].find(u => u !== P.unit && canPlace(u));
+  const nextU = P.old ? (oldPlaceable().length ? null : "") : [...new Set(cardsL().map(c => c.unit))].find(u => u !== P.unit && canPlace(u));
   app.replaceChildren(h(`<div class="done">
-    <p class="eyebrow">„${esc(P.unit)}“ sortiert</p>
+    <p class="eyebrow">${P.old ? "Alte Wörter sortiert" : `„${esc(P.unit)}“ sortiert`}</p>
     <div class="score">${P.known + P.unsure}</div>
     <p>${P.known + P.unsure === 1 ? "Wort kennst" : "Wörter kennst"} du schon.${P.bulk === "known" ? " Die Stichprobe saß fast komplett, darum gilt die ganze Unit als gekonnt." : P.bulk ? " Die Stichprobe war noch wackelig, darum lernst du den Rest der Unit nach und nach neu." : ""}</p>
     <p class="muted small">${P.known} sitzen und kommen verteilt über die nächsten Wochen zur Kontrolle, ${P.unsure} unsicher kommen in den nächsten Tagen.</p>
     ${P.unknown ? `<p class="muted">${P.unknown} ${P.unknown === 1 ? "Wort lernst" : "Wörter lernst"} du neu, nach und nach, wenn Platz ist.</p>` : ""}
     ${kastenHtml(levelCounts())}
     ${P.newBadges.length ? `<div class="newbadges">${P.newBadges.map(b => `<div class="badge got"><span>${b.icon}</span><b>${esc(b.name)}</b></div>`).join("")}</div>` : ""}
-    <div class="row" style="justify-content:center">${nextU ? `<button class="btn" id="nextU">Nächste Unit sortieren</button>` : ""}<button class="btn ${nextU ? "ghost" : ""}" id="home">Fertig</button></div>
+    <div class="row" style="justify-content:center">${nextU || nextU === null ? `<button class="btn" id="nextU">${nextU === null ? "Weitere alte Wörter" : "Nächste Unit sortieren"}</button>` : ""}<button class="btn ${nextU || nextU === null ? "ghost" : ""}" id="home">Fertig</button></div>
   </div>`));
   if (P.known + P.unsure) confetti();
-  if (nextU) $("#nextU").onclick = () => startPlace(nextU);
+  if ($("#nextU")) $("#nextU").onclick = () => startPlace(nextU);
   $("#home").onclick = () => { P = null; renderHome(); };
   window.scrollTo(0, 0);
 }
@@ -2000,6 +2010,7 @@ function playSection() {
       ${tile("tAlbum", "📒", "Sticker-Album", albumOpenCount().join(" von "), S.albumNew ? "Neue Seite!" : "")}
       ${duel ? tile("tSprint", "⏱️", "Auf Zeit üben", recs ? `${recs} ${recs === 1 ? "Rekord" : "Rekorde"}` : "Jag deinen Rekord", "") : ""}
       ${duel ? tile("tDuel", "⚔️", "Duell", tally.length ? tally.slice(0, 2).map(([nm, w]) => `${esc(nm)} ${w}`).join(" : ") : "Zu zweit an einem Handy", "") : ""}
+      ${(() => { const n = oldPlaceable().length; return n ? tile("tPlace", "🗂️", "Sortieren", `${n} alte ${n === 1 ? "Wort" : "Wörter"} prüfen`, "") : ""; })()}
       ${has ? tile("tPick", "🎯", "Spezielle Vokabeln üben", "Du wählst Wörter und Übung", "") : ""}
       ${tile("tBadges", "🏅", "Abzeichen", `${earned} von ${BADGES.length}`, "")}
     </div>
@@ -2012,6 +2023,7 @@ function bindPlay() {
   $("#tBadges").onclick = () => renderBadges();
   if ($("#tSprint")) $("#tSprint").onclick = renderSprint;
   if ($("#tPick")) $("#tPick").onclick = renderPick;
+  if ($("#tPlace")) $("#tPlace").onclick = () => startPlace(null);
   if ($("#tDuel")) $("#tDuel").onclick = renderDuelSetup;
 }
 function renderWelt() {
