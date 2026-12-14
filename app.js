@@ -1699,6 +1699,14 @@ function oldPlaceable() {
   const ok = new Set(us.slice(0, i - OLD_GAP + 1));
   return cardsL().filter(c => ok.has(c.unit) && c.level === 0 && !c.pl && !isPaused(c) && c.en && c.de).sort((a, b) => (b.imp ?? 50) - (a.imp ?? 50));
 }
+// Kachel „Sortieren“ ist immer da; wenn es nichts zu sortieren gibt, sagt sie warum.
+function placeInfo() {
+  const n = oldPlaceable().length; if (n) return [`${n} alte ${n === 1 ? "Wort" : "Wörter"} prüfen`, ""];
+  const p = L().pos, i = p ? unitList().indexOf(p.u) : -1;
+  if (!p) return ["Erst „Wie weit seid ihr?“ einstellen", "Stell zuerst bei „Wie weit seid ihr?“ ein, wo ihr im Buch seid. Sortiert werden Wörter aus Units, die mindestens 3 Units zurückliegen."];
+  if (i < OLD_GAP) return ["Noch keine alten Units", `Sortiert werden nur Units, die mindestens 3 Units vor „${p.u}“ liegen. Die gibt es noch nicht.`];
+  return ["Alles sortiert", "Alle alten Wörter sind schon sortiert oder im Kasten."];
+}
 function startPlace(u) {
   const old = u === null, ids = old ? shuffle(oldPlaceable().slice(0, OLD_N).map(c => c.id)) : shuffle(placeable(u).map(c => c.id));
   if (!ids.length) return toast("Gerade gibt es keine alten Wörter zum Sortieren.");
@@ -2009,7 +2017,7 @@ function playSection() {
       ${tile("tAlbum", "📒", "Sticker-Album", albumOpenCount().join(" von "), S.albumNew ? "Neue Seite!" : "")}
       ${duel ? tile("tSprint", "⏱️", "Auf Zeit üben", recs ? `${recs} ${recs === 1 ? "Rekord" : "Rekorde"}` : "Jag deinen Rekord", "") : ""}
       ${duel ? tile("tDuel", "⚔️", "Duell", tally.length ? tally.slice(0, 2).map(([nm, w]) => `${esc(nm)} ${w}`).join(" : ") : "Zu zweit an einem Handy", "") : ""}
-      ${(() => { const n = oldPlaceable().length; return n ? tile("tPlace", "🗂️", "Sortieren", `${n} alte ${n === 1 ? "Wort" : "Wörter"} prüfen`, "") : ""; })()}
+      ${L().kind === "verbs" ? "" : tile("tPlace", "🗂️", "Sortieren", placeInfo()[0], "")}
       ${has ? tile("tPick", "🎯", "Spezielle Vokabeln üben", "Du wählst Wörter und Übung", "") : ""}
       ${tile("tBadges", "🏅", "Abzeichen", `${earned} von ${BADGES.length}`, "")}
     </div>
@@ -2022,7 +2030,7 @@ function bindPlay() {
   $("#tBadges").onclick = () => renderBadges();
   if ($("#tSprint")) $("#tSprint").onclick = renderSprint;
   if ($("#tPick")) $("#tPick").onclick = renderPick;
-  if ($("#tPlace")) $("#tPlace").onclick = () => startPlace(null);
+  if ($("#tPlace")) $("#tPlace").onclick = () => { const [, why] = placeInfo(); why ? toast(why) : startPlace(null); };
   if ($("#tDuel")) $("#tDuel").onclick = renderDuelSetup;
 }
 function renderWelt() {
