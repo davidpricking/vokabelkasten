@@ -697,7 +697,7 @@ function renderHomeView() {
   const due = dueToday().length, nl = Math.min(newAllowed(), newCards().length), gd = gDue().length;
   const units = [...new Set(every.map(c => c.unit))];
   const lv = levelOf(S.xp), todo = due + nl + gd;
-  const placeU = units.find(u => !paused.includes(u) && !off.includes(u) && canPlace(u));
+  // Sortieren gibt es nur unter „Meine Wörter“ (Davids Wunsch), nicht mehr als Hinweis auf der Startseite
   const nlUnits = [...new Set(newCards().slice(0, nl).map(c => c.unit + (c.part ? " " + c.part : "")))];
   const parts = [due && `${due} ${due === 1 ? "Wiederholung" : "Wiederholungen"}`, nl && `${nl} neue ${nl === 1 ? "Wort" : "Wörter"}${nlUnits.length && nlUnits.length <= 2 ? ` aus ${esc(nlUnits.join(" und "))}` : ""}`, gd && `${gd} Grammatik`].filter(Boolean);
   app.replaceChildren(h(`
@@ -726,10 +726,6 @@ function renderHomeView() {
     ${backupCard()}
     ${posCard()}
     ${catchupCard()}
-    ${placeU && lang.kind !== "verbs" ? `<section class="panel place">
-      <h3>Kannst du schon Wörter aus „${esc(placeU)}“?</h3>
-      <p class="muted small">Beim Sortieren tippst du nur die richtige Bedeutung an. Was du schon kannst, fliegt gleich nach hinten. So lernst du nur, was wirklich neu ist.</p>
-      <button class="btn ghost" data-place="${esc(placeU)}">Sortieren starten</button></section>` : ""}
     ${all.length ? `<section>
       <div class="spread"><h2>Dein Kasten</h2><span class="muted small">${all.length} Wörter</span></div>
       ${kastenHtml(levelCounts())}
