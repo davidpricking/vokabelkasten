@@ -12,7 +12,7 @@ const VERB_DUE = 15, VERB_NEW = 5, VERB_NEW_MAX = 10;  // Verben: Zusatz-Kasten 
 const DUE_SHOW = 30;                                   // höchstens so viele Wiederholungen pro Tag, der Rest wartet unsichtbar
 const NEW_GATE = 20;                                   // neue Wörter nur, solange weniger Wiederholungen offen sind
 const DAY_BUDGET = 15 * 60;                            // nach 15 Minuten Übungszeit kommen heute keine neuen Wörter mehr
-const ROUND_SIZE = 10;
+const ROUND_SIZE = 10, ROUND_NEW = 5;
 // Jede Sprache ist ein eigener Kasten mit eigenem Speicher (Wörter, Fortschritt, Album, Welt). Gemeinsam ist nur der Lern-Code.
 const KEY = "vokabelkasten.v1";            // alter gemeinsamer Stand aller Sprachen: wird nur noch gelesen und bleibt als Sicherung liegen
 const HUB_KEY = "vokabelkasten.sprachen";  // Liste der Sprachen auf diesem Gerät, für die Startkacheln
@@ -283,7 +283,7 @@ function verbDayRoll(l) {
 }
 function dueToday() { return dueCards().slice(0, dueLeft()); }
 // Neue Wörter nur, wenn kein Stau da ist und die 15 Minuten noch nicht um sind
-function newAllowed() { const l = L(), extra = l.kind === "verbs" && l.extraDay === today(); return dueCards().length < NEW_GATE && (extra || dayLog().sec < DAY_BUDGET) ? newLeft() : 0; }
+function newAllowed() { const l = L(), extra = l.kind === "verbs" && l.extraDay === today(); return (dueCards().length < NEW_GATE || curNewCount() > 0) && (extra || dayLog().sec < DAY_BUDGET) ? newLeft() : 0; }
 function newLeft() { const l = L(); if (l.newDay !== today()) { l.newDay = today(); l.newCount = 0; if (l.kind === "verbs") verbDayRoll(l); }
   return Math.max(0, (l.kind === "verbs" ? verbNewLimit(l) + (l.extra || 0) : S.newPerDay) - l.newCount); }
 function levelCounts() { const n = Array(8).fill(0); cardsL().forEach(c => { if (c.level || !isPaused(c)) n[c.level]++; }); return n; }
@@ -948,9 +948,11 @@ function startRound(unit) {
   } else if (unit) {
     pick = shuffle(cardsL().filter(c => c.unit === unit && (c.level || !isPaused(c)))).slice(0, 20);   // nur, was in der Schule schon dran war
   } else {
-    pick = dueToday().slice(0, ROUND_SIZE);
-    if (pick.length < ROUND_SIZE) pick = pick.concat(newCards().slice(0, Math.min(newAllowed(), ROUND_SIZE - pick.length)));
-    pick = shuffle(pick);
+    // Davids Wunsch: die neuesten Wörter (aktuelle Unit, jüngster Teil zuerst) kommen als Allererstes, höchstens ROUND_NEW pro Runde,
+    // dazu die alten nach „Altes nachholen“; den Rest der Runde füllen fällige Wiederholungen.
+    const fresh = newCards().slice(0, Math.min(newAllowed(), ROUND_NEW));
+    pick = fresh.concat(shuffle(dueToday().slice(0, ROUND_SIZE - fresh.length)));
+    if (pick.length < ROUND_SIZE) pick = pick.concat(newCards().filter(c => !fresh.includes(c)).slice(0, Math.min(newAllowed() - fresh.length, ROUND_SIZE - pick.length)));
     // Verwechslungspaare kommen direkt hintereinander (höchstens 3 Partner extra)
     const have = new Set(pick); let extra = 0;
     pick = pick.flatMap(c => { const m = c.cf && S.cards.find(x => x.id === c.cf);
@@ -1590,10 +1592,17 @@ function isPaused(c) {
 const CATCHUP = 3;
 function catchup() { return L().catchup ?? CATCHUP; }
 function oldNew() { const u = L().pos && L().pos.u; return u ? cardsL().filter(c => c.level === 0 && c.unit !== u && !isPaused(c)) : []; }
+// Neue Wörter der Unit, in der die Klasse gerade ist (für „neueste zuerst“)
+function curNewCount() { const u = L().pos && L().pos.u; return u ? cardsL().filter(c => c.unit === u && c.level === 0 && !isPaused(c)).length : 0; }
+// Neueste zuerst: der jüngste Teil der Unit vorn, innerhalb eines Teils Buchreihenfolge
+function newestFirst(cs) {
+  const rank = new Map(); cs.forEach(c => { const p = c.part || ""; if (!rank.has(p)) rank.set(p, rank.size); });
+  return cs.map((c, i) => [c, i]).sort((x, y) => rank.get(y[0].part || "") - rank.get(x[0].part || "") || x[1] - y[1]).map(x => x[0]);
+}
 function newCards(all) {
   const cs = cardsL().filter(c => c.level === 0 && !isPaused(c)), u = L().pos && L().pos.u;
   if (!u) return cs;
-  const cur = cs.filter(c => c.unit === u), old = cs.filter(c => c.unit !== u).sort((a, b) => (b.imp ?? 50) - (a.imp ?? 50));
+  const cur = newestFirst(cs.filter(c => c.unit === u)), old = cs.filter(c => c.unit !== u).sort((a, b) => (b.imp ?? 50) - (a.imp ?? 50));
   if (all) return cur.concat(old);
   const n = newLeft(), quota = catchup() ? Math.max(0, catchup() - (perLang("oldBy")[S.cur] || 0)) : 0;
   const q = Math.min(old.length, catchup() ? Math.max(quota, n - cur.length) : 0);
