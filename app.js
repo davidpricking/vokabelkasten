@@ -193,7 +193,7 @@ function L() { return S.langs.find(l => l.id === S.cur) || S.langs[0]; }
 function cardsAll() { return S.cards.filter(c => c.lang === S.cur); }
 // Karten im Kasten: ausgeschaltete Units fehlen überall (Fächer, Wiederholungen, neue Wörter),
 // in Units auf „nur fett“ (L().fat) fehlen die nicht fett gedruckten Wörter. Ihre Fächer bleiben gespeichert.
-function hidden(c, off, fat) { return off.includes(c.unit) || (c.nf && fat.includes(c.unit)); }
+function hidden(c, off, fat) { return off.includes(c.unit) || (c.nf && !c.inc && fat.includes(c.unit)); }   // c.inc: nicht fettes Wort einzeln dazugenommen
 function cardsL() { const l = L(), off = l.off || [], fat = l.fat || []; return off.length || fat.length ? cardsAll().filter(c => !hidden(c, off, fat)) : cardsAll(); }
 function lname0() { if (L().kind !== "verbs") return L().name; const hm = S.langs.find(l => l.id === verbHome()); return hm ? hm.name : "Englisch"; }   // Anzeigename der Sprache beim Abfragen
 function isEn() { return /^en/.test(L().code); }
@@ -858,7 +858,7 @@ function renderUnits() {
       <div class="spread"><h2>Units</h2><button class="btn small" id="add">+ Vokabeln</button></div>
       <div class="units">${units.length ? (() => {
         const unitHtml = u => { const ce = every.filter(c => c.unit === u), nfN = ce.filter(c => c.nf).length, isF = nfN > 0 && fat.includes(u);
-        const cs = isF ? ce.filter(c => !c.nf) : ce; const sit = cs.filter(c => c.level >= 3).length;
+        const cs = isF ? ce.filter(c => !c.nf || c.inc) : ce; const sit = cs.filter(c => c.level >= 3).length;
         const pct = Math.round(sit / cs.length * 100), isO = off.includes(u), isP = !isO && paused.includes(u), learned = cs.filter(c => c.level > 0).length;
         return `<details class="unit${isP || isO ? " paused" : ""}" data-unit="${esc(u)}"${homeOpen.units.has(u) ? " open" : ""}>
           <summary class="spread"><div><h3 style="overflow-wrap:anywhere">${esc(u)}</h3>
@@ -867,7 +867,9 @@ function renderUnits() {
           ${isP || isO ? "" : `<div class="bar"><i style="width:${pct}%"></i></div>`}
           ${nfN && !isO ? `<div class="chips" role="group" aria-label="Welche Wörter aus ${esc(u)}?">
             <button class="chip" data-fat="${esc(u)}" aria-pressed="${isF}">Nur fett gedruckte (${ce.length - nfN})</button>
-            <button class="chip" data-allw="${esc(u)}" aria-pressed="${!isF}">Alle (${ce.length})</button></div>` : ""}
+            <button class="chip" data-allw="${esc(u)}" aria-pressed="${!isF}">Alle (${ce.length})</button></div>
+          ${isF ? `<details class="incw"${homeOpen.inc === u ? " open" : ""} data-incu="${esc(u)}"><summary class="small">Einzelne nicht fett gedruckte Wörter dazunehmen${ce.some(c => c.nf && c.inc) ? ` (${ce.filter(c => c.nf && c.inc).length} dabei)` : ""}</summary>
+            <div class="poswords">${ce.filter(c => c.nf).map(c => `<button class="pw${c.inc ? " on" : ""}" data-inc="${esc(c.id)}" aria-pressed="${!!c.inc}">${esc(c.en)}</button>`).join("")}</div></details>` : ""}` : ""}
           <div class="row">
             ${isO ? `<button class="btn small" data-on="${esc(u)}">Einschalten</button>`
               : isP ? `<button class="btn small" data-unpause="${esc(u)}">Freischalten</button>`
@@ -905,6 +907,7 @@ function renderUnits() {
   $$("[data-share]").forEach(b => b.onclick = () => renderShare(b.dataset.share));
   $$("[data-off]").forEach(b => b.onclick = () => { lang.off = [...off, b.dataset.off]; save(); toast("Ausgeschaltet. Die Fächer der Wörter bleiben gespeichert."); keepScroll(renderUnits); });
   $$("[data-fat]").forEach(b => b.onclick = () => { if (!fat.includes(b.dataset.fat)) lang.fat = [...fat, b.dataset.fat]; save(); toast("Nur noch die fett gedruckten Wörter. Die anderen behalten ihr Fach."); keepScroll(renderUnits); });
+  $$("[data-inc]").forEach(b => b.onclick = () => { const c = S.cards.find(x => x.id === b.dataset.inc); if (!c) return; c.inc ? delete c.inc : c.inc = 1; homeOpen.inc = c.unit; ordCache = null; save(); keepScroll(renderUnits); });
   $$("[data-allw]").forEach(b => b.onclick = () => { lang.fat = fat.filter(u => u !== b.dataset.allw); save(); toast("Alle Wörter sind dabei."); keepScroll(renderUnits); });
   $$("[data-on]").forEach(b => b.onclick = () => { lang.off = off.filter(u => u !== b.dataset.on); save(); toast("Eingeschaltet. Alle Wörter sind wieder in ihren Fächern."); keepScroll(renderUnits); });
   $$("[data-unpause]").forEach(b => b.onclick = () => { lang.paused = paused.filter(u => u !== b.dataset.unpause); if (lang.upto) delete lang.upto[b.dataset.unpause]; save(); toast("Freigeschaltet. Die neuen Wörter kommen ab jetzt dran."); keepScroll(renderUnits); });
