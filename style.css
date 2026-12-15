@@ -758,3 +758,4 @@ select.kain{border:2px dotted var(--muted);border-radius:6px;font-size:1.05rem}
 .pickmodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px;margin-top:8px}
 .pw .pdot,.pw .pfach{position:static;display:inline-grid;vertical-align:middle;margin-left:5px}
 .pw .pdot{display:inline-block}
+.incw{margin:6px 0}
