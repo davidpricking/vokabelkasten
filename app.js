@@ -283,7 +283,7 @@ function verbDayRoll(l) {
 }
 function dueToday() { return dueCards().slice(0, dueLeft()); }
 // Neue Wörter nur, wenn kein Stau da ist und die 15 Minuten noch nicht um sind
-function newAllowed() { const l = L(), extra = l.kind === "verbs" && l.extraDay === today(); return (dueCards().length < NEW_GATE || curNewCount() > 0) && (extra || dayLog().sec < DAY_BUDGET) ? newLeft() : 0; }
+function newAllowed() { const l = L(), extra = l.kind === "verbs" && l.extraDay === today(); return (dueCards().length < NEW_GATE || curNewCount() > 0) && (extra || dayLog().sec < DAY_BUDGET) ? newLeft() + oldQuota() : 0; }
 function newLeft() { const l = L(); if (l.newDay !== today()) { l.newDay = today(); l.newCount = 0; if (l.kind === "verbs") verbDayRoll(l); }
   return Math.max(0, (l.kind === "verbs" ? verbNewLimit(l) + (l.extra || 0) : S.newPerDay) - l.newCount); }
 function levelCounts() { const n = Array(8).fill(0); cardsL().forEach(c => { if (c.level || !isPaused(c)) n[c.level]++; }); return n; }
@@ -334,7 +334,9 @@ function grade(card, result) {
   else if (result === "bad") card.level = Math.max(1, card.level - 2);
   else card.level = Math.max(1, card.level);
   card.due = today() + iv * DAY;
-  if (wasNew) { newLeft(); L().newCount++; dayLog().learned++;
+  // Alte Wörter (frühere Units) zählen bis zur Menge von „Altes nachholen“ zusätzlich, nicht gegen das Tageslimit der aktuellen Unit
+  const pu0 = L().pos && L().pos.u, isOld = wasNew && L().kind !== "verbs" && pu0 && card.unit !== pu0, freeOld = isOld && oldQuota() > 0;
+  if (wasNew) { newLeft(); if (!freeOld) L().newCount++; dayLog().learned++;
     if (L().kind === "verbs") { const v = L().vstat || (L().vstat = { ok: 0, n: 0 }); v.n++; if (result === "good") v.ok++; } const pu = L().pos && L().pos.u; if (pu && card.unit !== pu) { const ob = perLang("oldBy"); ob[S.cur] = (ob[S.cur] || 0) + 1; } } else { const dl = dayLog(), rb = perLang("revBy"); dl.rev = (dl.rev || 0) + 1; rb[S.cur] = (rb[S.cur] || 0) + 1; }
 }
 // Freies Üben, richtig: Wort bleibt im Fach, seine Wartezeit beginnt von vorn
@@ -1594,6 +1596,7 @@ function isPaused(c) {
 // Ist die aktuelle Unit schon ganz gelernt, füllen alte Wörter den Rest des Tages auf. all = alle freien neuen Wörter.
 const CATCHUP = 3;
 function catchup() { return L().catchup ?? CATCHUP; }
+function oldQuota() { return L().kind !== "verbs" && L().pos && catchup() ? Math.max(0, catchup() - (perLang("oldBy")[S.cur] || 0)) : 0; }
 function oldNew() { const u = L().pos && L().pos.u; return u ? cardsL().filter(c => c.level === 0 && c.unit !== u && !isPaused(c)) : []; }
 // Neue Wörter der Unit, in der die Klasse gerade ist (für „neueste zuerst“)
 function curNewCount() { const u = L().pos && L().pos.u; return u ? cardsL().filter(c => c.unit === u && c.level === 0 && !isPaused(c)).length : 0; }
@@ -1607,9 +1610,9 @@ function newCards(all) {
   if (!u) return cs;
   const cur = newestFirst(cs.filter(c => c.unit === u)), old = cs.filter(c => c.unit !== u).sort((a, b) => (b.imp ?? 50) - (a.imp ?? 50));
   if (all) return cur.concat(old);
-  const n = newLeft(), quota = catchup() ? Math.max(0, catchup() - (perLang("oldBy")[S.cur] || 0)) : 0;
-  const q = Math.min(old.length, catchup() ? Math.max(quota, n - cur.length) : 0);
-  return cur.slice(0, Math.max(0, n - q)).concat(old.slice(0, q));
+  // Aktuelle Unit zuerst (Tageslimit), die alten von „Altes nachholen“ kommen zusätzlich; ist die aktuelle Unit fertig, füllen alte den Rest auf
+  const n = newLeft(), take = Math.min(cur.length, n), q = Math.min(old.length, oldQuota() + (catchup() ? n - take : 0));
+  return cur.slice(0, take).concat(old.slice(0, q));
 }
 function catchupCard() {
   if (L().kind === "verbs" || !L().pos) return "";
@@ -1617,7 +1620,7 @@ function catchupCard() {
   const k = catchup();
   return `<section class="panel catchup"><div class="spread"><div><span class="eyebrow">Altes nachholen</span><br><b>Noch ${old} ${old === 1 ? "Wort" : "Wörter"} aus früheren Units</b></div></div>
     <div class="chips" role="group" aria-label="Alte Wörter pro Tag">${[[0, "Aus"], [3, "3 pro Tag"], [5, "5 pro Tag"], [10, "10 pro Tag"]].map(([n, t]) => `<button class="chip" data-catch="${n}" aria-pressed="${k === n}">${t}</button>`).join("")}</div>
-    <p class="muted small">Die aktuellen Wörter kommen zuerst. Von den alten kommen die wichtigsten zuerst: häufig im echten Englisch, fett im Buch, kommen im Buch öfter vor.</p></section>`;
+    <p class="muted small">Die aktuellen Wörter kommen zuerst. Die alten kommen jeden Tag zusätzlich dazu, die wichtigsten zuerst: häufig im echten Englisch, fett im Buch, kommen im Buch öfter vor.</p></section>`;
 }
 function setPos(u, n) {
   const l = L(), us = unitList(), i = us.indexOf(u), len = unitCards(u).length, before = newCards(true).length;
