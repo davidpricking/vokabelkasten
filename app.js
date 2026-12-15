@@ -727,7 +727,7 @@ function renderHomeView() {
     ${posCard()}
     ${catchupCard()}
     ${all.length ? `<section>
-      <div class="spread"><h2>Dein Kasten</h2><span class="muted small">${all.length} Wörter</span></div>
+      <div class="spread"><h2>Dein Kasten</h2><span class="muted small">${(() => { const k = levelCounts().reduce((x, y) => x + y, 0), wait = all.length - k; return `${k} Wörter${wait > 0 ? ` · ${wait} noch nicht dran` : ""}`; })()}</span></div>
       ${kastenHtml(levelCounts())}
       <p class="muted small">Richtig: mindestens ein Fach weiter. Falsch: zwei Fächer zurück.</p>
     </section>` : ""}
