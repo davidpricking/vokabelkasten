@@ -168,6 +168,9 @@ const CSS = `
 .stw .s-lbl{position:absolute;left:0;top:0;font-weight:800;font-size:13px;line-height:1;background:var(--s-ink,#1C3F94);color:#fff;border:1.5px solid #fff;border-radius:7px;padding:5px 8px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);will-change:transform}
 .stw .s-lbl.lock{background:rgba(255,255,255,.88);color:#5A6070}
 .stw .s-lbl.fern{background:rgba(255,255,255,.9);color:var(--s-ink,#1C3F94);font-size:12px;font-weight:700}
+.stw .s-lbl.wort{background:#FFF8E7;color:var(--s-ink,#1C3F94);border:2px solid var(--s-ink,#1C3F94);border-radius:4px;font-size:14px;font-family:Georgia,serif;font-weight:700;padding:4px 8px}
+.stw .s-lbl.wort.grau{background:#E4E4E4;color:#666;border-color:#999}
+.stw .s-lbl.frage{background:#FFF3C4;color:#2A2A2A;border:2px solid #E0A000;border-radius:14px;font-size:15px;padding:6px 10px}
 .stw .s-lbl.word{background:#fff;color:var(--s-ink,#1C3F94);border-color:var(--s-ink,#1C3F94);font-size:16px}
 .stw .s-lbl.bubble{background:#fff;color:#2A2A2A;border:2px solid #F2B233;border-radius:14px;font-size:15px;padding:6px 10px}
 .stw .s-lbl.bubble::after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-6px;border:6px solid transparent;border-top-color:#F2B233;border-bottom:0}
@@ -735,14 +738,15 @@ async function openCity(cityUrl, root, api) {
     const baseY = (x, z) => hAt(clamp(x, -EXTW, EXTW), clamp(z, -EXTW, EXTW)) - 2.2;
     // Häuser des eigenen Viertels reichen über den Radius hinaus: dieselben OSM-Häuser aus den Kacheln dort weglassen (sonst doppelte Wände, Flackern)
     const inPoly = (x, z, q) => { let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) { const [ax, az] = q[k], [bx, bz] = q[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
-    const CLR = (data.landmarks || []).filter(m => m.clear && m.x != null);   // Wahrzeichen am Rand: dasselbe Haus aus den Kacheln ebenfalls weglassen
+    const CLR = (data.landmarks || []).filter(m => m.clear && m.x != null);
+    const WEG = [];   // Wahrzeichen der Nachbarviertel (weg(f)): dasselbe OSM-Haus aus den Kacheln weglassen   // Wahrzeichen am Rand: dasselbe Haus aus den Kacheln ebenfalls weglassen
     const OWN = new Map(), oKey = (x, z) => Math.floor(x / 25) * 4096 + Math.floor(z / 25);
     data.b.forEach(row => { const q = decode(row, 5), cx = q.reduce((a, p) => a + p[0], 0) / q.length, cz = q.reduce((a, p) => a + p[1], 0) / q.length; if (Math.hypot(cx, cz) < KR - 80) return;
       const k = oKey(cx, cz); if (!OWN.has(k)) OWN.set(k, []); OWN.get(k).push({ q, cx, cz }); });
     const ownHit = (pts, cx, cz) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of OWN.get(oKey(cx + a * 25, cz + b * 25)) || []) if (inPoly(cx, cz, o.q) || inPoly(o.cx, o.cz, pts) || Math.hypot(o.cx - cx, o.cz - cz) < 4 || pts.filter(p => inPoly(p[0], p[1], o.q)).length * 2 >= pts.length || o.q.filter(p => inPoly(p[0], p[1], pts)).length * 2 >= o.q.length) return true; return false; };
     function decodeTile(t, raw) { const H = [], ox = t.ax, oz = t.bz;
       for (const f of raw.h) { const rings = []; let x = 0, z = 0, k = 1; while (k < f.length) { const n = f[k++], r = []; for (let q = 0; q < n; q++, k += 2) { x += f[k]; z += f[k + 1]; r.push([ox + x / 4 * t.sx, oz + z / 4]); } rings.push(r); }
-        const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz)) || CLR.some(m => Math.hypot(m.x - cx, m.z - cz) < m.clear)) continue;
+        const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz)) || CLR.some(m => Math.hypot(m.x - cx, m.z - cz) < m.clear) || WEG.some(f => f(cx, cz))) continue;
         let hh = (f[0] % 1000) / 2; for (const q of FERN) if (Math.hypot(q.x - cx, q.z - cz) < (q.art === "pyramide" ? 8 : q.rw || 25)) { if (q.art === "pyramide" || q.art === "weg") hh = -1; else if (q.haus) hh = q.haus; } if (hh < 0) continue;
         H.push({ h: hh, rc: Math.floor(f[0] / 1000), pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
       t.H = H; }
@@ -793,7 +797,9 @@ async function openCity(cityUrl, root, api) {
           if (t.to) { t.lv[t.to].visible = true; setFade(t.lv[t.to], t.f, 0); } if (t.from) { if (t.to) setFade(t.lv[t.from], 0, 1); else { t.lv[t.from].visible = false; t.from = null; } } }
         for (const l of ["near", "mid", "far"]) { const o = t.lv[l]; if (!o || l === t.to || l === t.from) continue; o.visible = false; if (t.d > (l === "near" ? NEAR * 1.5 : l === "mid" ? MID * 1.3 : FAR * 1.3)) { drop(o); delete t.lv[l]; } }
         if (!want && t.H && t.d > FAR * 1.6) { t.H = null; t.st = 0; } } }
-    return { step, tiles, night: v => { NI = v * .9; } };
+    // weg(f): Häuser, für die f(x, z) wahr ist, fallen weg; schon gebaute Kacheln in der Nähe werden neu gelesen
+    const weg = (f, x, z, r) => { WEG.push(f); for (const t of tiles) if (t.H && Math.hypot(t.cx - x, t.cz - z) < r + 400) { for (const l in t.lv) drop(t.lv[l]); t.lv = {}; t.to = t.from = null; t.f = 1; t.H = null; t.st = 0; } };
+    return { step, tiles, weg, night: v => { NI = v * .9; } };
   })();
   let eiffel = null;
   const hzNear = city.horizont && Math.hypot((city.horizont.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, (city.horizont.lat - LAT) * 110540) < data.radius;   // im eigenen Viertel steht das Wahrzeichen selbst
@@ -805,7 +811,7 @@ async function openCity(cityUrl, root, api) {
     g.position.set(dx / l * D, 0, dz / l * D); g.scale.setScalar(1.3); scene.add(g);
     const sp = []; for (let k = 0; k < 220; k++) { const y = hash(k) * 195, w = y < 60 ? lerp(34, 9, y / 60) : y < 140 ? lerp(9, 4, (y - 60) / 80) : lerp(4, .6, (y - 140) / 55); sp.push(g.position.x + (hash(k * 3) * 2 - 1) * w * .9, y * 1.3, g.position.z + (hash(k * 5) * 2 - 1) * w * .9); }
     const spark = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: "#FFFFFF", size: 3, sizeAttenuation: false, transparent: true, opacity: 0, fog: false }));
-    scene.add(spark); eiffel = { iron, spark, x: g.position.x, z: g.position.z, top: 195 * 1.3 + 6 };
+    scene.add(spark); eiffel = { iron, spark, g, x: g.position.x, z: g.position.z, top: 195 * 1.3 + 6 };
   }
   // Ganz Paris: berühmte Bauten ringsum als erkennbare Umrisse (city.fern: Kuppeln, Louvre-Pyramide); im eigenen Viertel steht das echte Wahrzeichen.
   // Weiter als der Nebel reicht bleiben sie sichtbar, dafür blasser (Farbe Richtung Dunst).
@@ -819,7 +825,7 @@ async function openCity(cityUrl, root, api) {
       g.add(new THREE.Mesh(new THREE.CylinderGeometry(f.r + 2, f.r + 3, f.dt, 20).translate(0, f.dt / 2, 0), st));
       const cap = new THREE.Mesh(new THREE.SphereGeometry(f.r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), dm); cap.scale.y = f.sy; cap.position.y = f.dt; g.add(cap);
       const lt = f.dt + f.r * f.sy; if (f.top > lt) g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, f.top - lt + .5, 8).translate(0, (lt + f.top) / 2 - .5, 0), f.farbe === "#D9B03C" ? dm : st)); }
-    g.position.set(dx, y0, dz); g.traverse(m => { m.updateMatrix(); m.matrixAutoUpdate = false; }); scene.add(g); fernPos.push({ f, x: dx, y: y0 + (f.top || f.h + 2) + 6, z: dz }); });
+    g.position.set(dx, y0, dz); g.traverse(m => { m.updateMatrix(); m.matrixAutoUpdate = false; }); scene.add(g); fernPos.push({ f, g, x: dx, y: y0 + (f.top || f.h + 2) + 6, z: dz }); });
 
   // ---------- Wahrzeichen (selbst gebaut, Ort aus den Daten) ----------
   const L = c => new THREE.MeshLambertMaterial({ color: c });
@@ -1223,8 +1229,8 @@ async function openCity(cityUrl, root, api) {
           lvTag(g, 1, () => { const P0 = new THREE.Vector3(...a), P2 = new THREE.Vector3(...b), P1 = P0.clone().lerp(P2, .5); P1.y += l; const crv = new THREE.QuadraticBezierCurve3(P0, P1, P2);
             M(new THREE.TubeGeometry(crv, 8, .42, 4, false)); lvTag(g, 2, () => M(new THREE.TubeGeometry(crv, 8, .2, 4, false).translate(0, .6, 0), st2)); }); }
       // Chorumgang und Chor: Fenster je Facette, Strebepfeiler mit Strebebögen zum Chorhaupt
-      for (let k = 0; k < 24; k++) { const a = Math.PI + (k + .5) / 24 * Math.PI, r = 21; if (k % 2) W(X0 + Math.sin(a) * r, 4, Math.cos(a) * r, a, 2, 8, 1, glass, .12); }
-      for (let k = 0; k < 20; k++) { const a = Math.PI + (k + .5) / 20 * Math.PI, r = 8.5; if (k % 2 === 0) W(X0 - 9 + Math.sin(a) * r, 21.5, Math.cos(a) * r, a, 1.1, 8.5, 1, glass, .12); }
+      for (let k = 0; k < 24; k++) { const a = Math.PI + (k + .5) / 24 * Math.PI, r = 21; if (k % 2) W(X0 + Math.sin(a) * r, 4, Math.cos(a) * r, a, 2, 8, 1, glass, .35); }
+      for (let k = 0; k < 20; k++) { const a = Math.PI + (k + .5) / 20 * Math.PI, r = 8.5; if (k % 2 === 0) W(X0 - 9 + Math.sin(a) * r, 21.5, Math.cos(a) * r, a, 1.1, 8.5, 1, glass, .35); }
       for (let k = 1; k < 6; k++) { const a = Math.PI + k / 6 * Math.PI, s = Math.sin(a), c = Math.cos(a), px = X0 + s * 22, pz = c * 22;
         M(new THREE.BoxGeometry(1.8, 22, 2.6).rotateY(a).translate(px, 11, pz)); pinnacle(px, 22, pz, 6, .8);
         lvTag(g, 1, () => { const crv = new THREE.QuadraticBezierCurve3(new THREE.Vector3(px, 24.5, pz), new THREE.Vector3(X0 - 4.5 + s * 15, 31, c * 15), new THREE.Vector3(X0 - 9 + s * 8.6, 30, c * 8.6)); M(new THREE.TubeGeometry(crv, 10, .42, 4, false)); }); }
@@ -2747,8 +2753,13 @@ async function openCity(cityUrl, root, api) {
   let fwT = 2;
   // Leute auf der Straße sagen kurze französische Sätze mit gelernten Wörtern (antippen = vorlesen)
   const NOUN = /^(le |la |les |l'|l’|un |une |des )/i;
-  const SATZ_N = ["Regarde, {w} !", "J'adore {w} !", "Où est {w} ?", "Tu vois {w} ?", "Voilà {w} !", "Il me faut {w}."], SATZ_X = ["« {w} » – je connais ce mot !", "Tu sais dire « {w} » ?", "« {w} », c'est facile !"],
-    SATZ_0 = ["Bonjour !", "Il fait beau aujourd'hui.", "On va au café ?", "Paris est magnifique !", "Bonne journée !", "À bientôt !"];
+  // [französisch, deutsch, Akkusativ?]: gesagt wird nur, was der Spieler schon kann (eigene Wörter) plus feste Wendungen; antippen zeigt erst den Satz, auf Wunsch die Bedeutung
+  const SATZ_N = [["Regarde, {w} !", "Schau, {d}!"], ["J'adore {w} !", "Ich liebe {d}!", 1], ["Où est {w} ?", "Wo ist {d}?"], ["Tu vois {w} ?", "Siehst du {d}?", 1], ["Voilà {w} !", "Da ist {d}!"], ["Il me faut {w}.", "Ich brauche {d}.", 1]],
+    SATZ_X = [["« {w} » – je connais ce mot !", "„{w}“ – das Wort kenne ich!"], ["Tu sais dire « {w} » ?", "Kannst du „{w}“ sagen?"], ["« {w} », c'est facile !", "„{w}“, das ist leicht!"]],
+    SATZ_0 = [["Bonjour !", "Guten Tag!"], ["Il fait beau aujourd'hui.", "Heute ist schönes Wetter."], ["On va au café ?", "Gehen wir ins Café?"], ["Paris est magnifique !", "Paris ist wunderschön!"], ["Bonne journée !", "Einen schönen Tag!"], ["À bientôt !", "Bis bald!"]];
+  const deAkk = (d, akk) => akk ? d.replace(/^der /, "den ").replace(/^ein /, "einen ") : d;
+  const satzSheet = (fr, de) => { sheet(`<div class="s-h">Jemand sagt:</div><div class="s-en" style="font-size:24px">${esc(fr)}</div><div class="s-de" id="s-sde" hidden>${esc(de)}</div><div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-ssay">🔊 Noch mal</button>` : ""}<button class="s-btn" id="s-sde-b">Was heißt das?</button></div>`);
+    api.say?.(fr); if ($("#s-ssay")) $("#s-ssay").onclick = () => api.say(fr); $("#s-sde-b").onclick = () => { $("#s-sde").hidden = false; $("#s-sde-b").hidden = true; }; };
   let talkT = 4;
   // Winter: Schneeflocken rund um die Kamera (nur nah)
   let flakes = null;
@@ -2802,8 +2813,11 @@ async function openCity(cityUrl, root, api) {
     const vis = people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 260); if (!vis.length) return;
     const p = vis[Math.floor(Math.random() * vis.length)]; _v.set(p.px, hAt(p.px, p.pz) + 2.3, p.pz).project(camera); if (Math.abs(_v.x) > .9 || Math.abs(_v.y) > .9 || _v.z > 1) return;
     const ws = W.built.slice(0, built), w = ws.length && Math.random() < .75 ? ws[Math.floor(Math.random() * ws.length)] : null;
-    const L = w ? (NOUN.test(w.en) ? SATZ_N : SATZ_X) : SATZ_0, txt = L[Math.floor(Math.random() * L.length)].replace("{w}", w ? w.en : "");
-    label("💬 " + txt, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "bubble", 4, () => api.say?.(txt)); }
+    // Frage an den Spieler (David 17.12.2026: „Antworten statt antippen“): ab 4 eigenen Wörtern etwa jedes dritte Mal
+    if (ws.length >= 4 && Math.random() < .35) { const q = ws[Math.floor(Math.random() * ws.length)], fr2de = Math.random() < .35, txt = fr2de ? `« ${q.en} », c'est quoi ?` : `Comment dit-on « ${q.de} » ?`;
+      label("❓ " + txt, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "frage", 8, () => askSheet(q, fr2de)); return; }
+    const L = w ? (NOUN.test(w.en) ? SATZ_N : SATZ_X) : SATZ_0, S2 = L[Math.floor(Math.random() * L.length)], txt = S2[0].replace("{w}", w ? w.en : ""), de = S2[1].replace("{d}", w ? deAkk(w.de, S2[2]) : "").replace("{w}", w ? w.en : "");
+    label("💬 " + txt, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "bubble", 4, () => satzSheet(txt, de)); }
   function stepBonus(dt) { balloons.forEach((g, k) => { const u = g.userData; u.a += dt * u.sp; g.position.set(home.x + Math.cos(u.a) * u.r, u.y + Math.sin(T * .4 + k) * 4, home.z + Math.sin(u.a) * u.r); u.eM.emissiveIntensity = NIGHT * (.35 + .25 * Math.max(0, Math.sin(T * 3 + k * 2))); });
     if (BONUS >= 3 && NIGHT > .5 && !inRoom && (fwT -= dt) < 0) { fwT = 2.5 + Math.random() * 3; const a = Math.random() * 6.28, r = Math.random() * 260; burst(home.x + Math.cos(a) * r, 120 + Math.random() * 60, home.z + Math.sin(a) * r, 90, "fire"); } }
 
@@ -2841,6 +2855,7 @@ async function openCity(cityUrl, root, api) {
     <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · Höhen © IGN" : ""}${city.modelle || city.quellen ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
     <div class="s-bottom" id="s-bottom">
       <button class="s-btn s-hint" id="s-hint" hidden></button>
+      <button class="s-btn s-hint" id="s-fix" hidden></button>
       <div class="s-task" id="s-task" hidden></div>
       <div class="s-goal" id="s-goal"></div>
       <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button></div>
@@ -2876,10 +2891,69 @@ async function openCity(cityUrl, root, api) {
   const fernSheet = (f, p) => { if (checkTask(null, { fern: f })) return; const fly = city.kacheln && p && Math.hypot(p.x, p.z) < FLYMAX;
     sheet(`<div class="s-en" style="font-size:24px">${esc(f.fr || f.name)}</div><div class="s-de">${esc(f.de || "")}</div><div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-fsay">🔊 Anhören</button>` : ""}${fly ? `<button class="s-btn s-act" id="s-ffly">✈️ Hinfliegen</button>` : ""}</div>`);
     api.sound?.("tap"); if ($("#s-fsay")) $("#s-fsay").onclick = () => api.say(f.fr || f.name); api.say?.(f.fr || f.name);
-    if ($("#s-ffly")) $("#s-ffly").onclick = () => { hideSheet(); cam.frei = true; flyTo(p.x, p.y * .45, p.z, clamp(p.y * 3, 180, 420), 1.1, undefined, 3.2); }; };
+    if ($("#s-ffly")) $("#s-ffly").onclick = () => { hideSheet(); cam.frei = true; flyTo(p.x, p.y * .45, p.z, clamp(p.y * 3, 180, 420), 1.1, undefined, 3.2).then(() => arrive(f)); }; };
+  // Ankunft (David 17.12.2026): ein kurzer Satz zum Bauwerk, gesprochen und als Banner (deutsch klein darunter)
+  const arrive = f => { const nm = (f.fr || f.name).replace(/^(Le|La|Les|L')\b/, m => m.toLowerCase()), fr = `Voilà ${nm} !`, de = (f.de || "").split(/(?<=\.)\s/)[0];
+    api.say?.(fr); api.sound?.("up"); banner(fr, de, 3200); };
   const fernAll = fernPos.slice(); if (eiffel && city.horizont) fernAll.push({ f: city.horizont, x: eiffel.x, y: eiffel.top, z: eiffel.z });
-  fernPos.forEach(p => label(p.f.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(p.f, p)));
-  if (eiffel && city.horizont) { const p = { x: eiffel.x, y: eiffel.top, z: eiffel.z }; label(city.horizont.fr || city.horizont.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(city.horizont, p)); }
+  fernPos.forEach(p => p.lb = label(p.f.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(p.f, p)));
+  if (eiffel && city.horizont) { const p = { x: eiffel.x, y: eiffel.top, z: eiffel.z }; eiffel.lb = label(city.horizont.fr || city.horizont.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(city.horizont, p)); }
+
+  // ---------- Nachbarviertel (David 17.12.2026): freigespielte angrenzende Stadtteile zeigen ihre echten Wahrzeichen am echten Ort ----------
+  // Erst die Sparfassung, ab etwa 400 m die volle; Häuser und Straßen ringsum kommen wie bisher aus den Kacheln. Gesperrte Nachbarn zeigen nichts davon (Nebel/Kacheln).
+  // Ein Wahrzeichen erscheint, wenn es dort schon steht (W.mk des Nachbarn) oder der Nachbar ganz offen ist. Sparmodus: nur der nächste Nachbar.
+  const nbMarks = [], NB_FULL = small ? 320 : 400;
+  const nbBuild = (mk, full) => { const was = lite; lite = was || !full; let o; try { o = BUILD[mk.type](mk); } finally { lite = was; }
+    if (!window.__noMerge) mergeStatic(o); return o; };
+  const nbPlace = (o, mk) => { o.rotation.y = mk.rot || 0; const ba = o.userData.baseAt, bp = ba ? new THREE.Vector3(ba[0], 0, ba[1]).applyAxisAngle(UPV, o.rotation.y) : null;
+    const px = mk.x + (bp ? bp.x : 0), pz = mk.z + (bp ? bp.z : 0); o.position.set(mk.x, hAt(clamp(px, -EXTW, EXTW), clamp(pz, -EXTW, EXTW)), mk.z);
+    o.userData.mk = mk; o.userData.grow = 1; o.userData.lvNow = -1; scene.add(o); };
+  if (city.kacheln && city.teilmitte) (async () => {
+    const TM = city.teilmitte, kx = Math.cos(LAT * Math.PI / 180) * 111320, NBSKIP = /^(label|funicular|wall)$/;
+    const list = city.teile.slice(0, frei()).map((f, i) => ({ f, i, m: TM[TKEY(f)] })).filter(t => t.i !== tIdx && t.m)
+      .map(t => { const dx = (t.m[1] - LON) * kx, dz = -(t.m[0] - LAT) * 110540; return { ...t, l: Math.hypot(dx, dz) }; })
+      .filter(t => t.l < data.radius + t.m[2] + 500).sort((a, b) => a.l - b.l).slice(0, lite ? 1 : 3);
+    for (const t of list) {
+      let nd; try { nd = await (await fetch(new URL(t.f, cityUrl))).json(); } catch (e) { continue; }
+      if (!alive) return;
+      const [la2, lo2] = nd.origin, k2 = Math.cos(la2 * Math.PI / 180) * 111320, st2 = stOf(t.i) || {}, ganz = t.i < frei() - 1;
+      for (const m0 of nd.landmarks || []) {
+        if (NBSKIP.test(m0.type) || !BUILD[m0.type] || m0.x == null || !(ganz || (st2.mk || []).includes(m0.name))) continue;
+        const mk = { ...m0, x: (lo2 + m0.x / k2 - LON) * kx, z: m0.z - (la2 - LAT) * 110540, nb: 1 };
+        if (MARKS.some(m => Math.hypot(m.x - mk.x, m.z - mk.z) < 60)) continue;   // steht schon im eigenen Viertel
+        let o; try { o = nbBuild(mk, false); } catch (e) { console.warn("Nachbar", mk.name, e); continue; }
+        // Grundriss (ohne Drehung): dieselben OSM-Häuser aus den Kacheln weglassen, sonst stehen zwei Bauten ineinander (Flackern)
+        const bb = new THREE.Box3(), tb = new THREE.Box3(); o.updateMatrixWorld(true);
+        o.traverse(q => { if (!q.isMesh) return; if (q.isInstancedMesh) { q.computeBoundingBox(); tb.copy(q.boundingBox); } else { q.geometry.computeBoundingBox(); tb.copy(q.geometry.boundingBox); }
+          tb.applyMatrix4(q.matrixWorld); if ([tb.min.x, tb.min.z, tb.max.x, tb.max.z].every(Number.isFinite)) bb.union(tb); });   // einzelne leere Teile (NaN) nicht mitzählen
+        const c = Math.cos(mk.rot || 0), s = Math.sin(mk.rot || 0), cl = mk.clear || 0;
+        if (!isFinite(bb.min.x)) continue;
+        const inside = (x, z) => { const dx = x - mk.x, dz = z - mk.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+          return Math.hypot(dx, dz) < cl || (lx > bb.min.x - 2 && lx < bb.max.x + 2 && lz > bb.min.z - 2 && lz < bb.max.z + 2); };
+        // Viertel überlappen (Cité/Latin): liegt der Bau auf Bauplätzen des eigenen Viertels, ersetzt er sie, aber nie ein schon gebautes Wort-Haus
+        const own = meta.filter(m => inside(m.x, m.z)); if (own.some(m => isBuilt(m.i))) { scene.remove(o); continue; }
+        if (own.length) { own.forEach(m => markHide.add(m.i)); for (let d = 0; d < order.length; d++) order[d] = order[d].filter(i => !markHide.has(i)); rebuild(); }
+        kach?.weg(inside, mk.x, mk.z, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z));
+        nbPlace(o, mk);
+        // einfache Fernform desselben Baus (Kuppel, Eiffelturm-Umriss) verschwindet
+        fernPos.forEach(p => { if (p.g.visible && Math.hypot(p.x - mk.x, p.z - mk.z) < 120) { p.g.visible = false; p.lb.d.remove(); labels.splice(labels.indexOf(p.lb), 1); } });
+        if (eiffel && mk.type === "eiffel" && eiffel.g.visible) { eiffel.g.visible = false; eiffel.spark.visible = false; eiffel.lb.d.remove(); labels.splice(labels.indexOf(eiffel.lb), 1); }
+        const top = o.userData.top || 20, p = { x: mk.x, y: hAt(clamp(mk.x, -EXTW, EXTW), clamp(mk.z, -EXTW, EXTW)) + top + 6, z: mk.z };
+        const f = { name: mk.name, fr: mk.name, de: ((city.wahrzeichen || {})[mk.name] || "") + " (" + (TM[TKEY(t.f)][3] || nd.name) + ")" };
+        const lb = label(mk.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(f, p));
+        nbMarks.push({ o, mk, full: lite, lb });
+        await new Promise(r => setTimeout(r, 30));   // nicht alles in einem Bild bauen
+        if (!alive) return; } } })();
+  // Nah heran: volle Fassung bauen und die Sparfassung danach entfernen
+  let nbT = 0;
+  function stepNb(dt) { if (!nbMarks.length) return;
+    for (const n of nbMarks) { const o = n.o, d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
+      if (o.userData.lvNow !== L2) { o.userData.lvNow = L2; o.children.forEach(c => { if (c.userData.lv) c.visible = c.userData.lv <= L2; }); }
+      const u = o.userData; if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
+      if (n.old) { n.oldT -= dt; if (n.oldT <= 0) { scene.remove(n.old); n.old.traverse(q => { q.geometry?.dispose(); }); n.old = null; } } }
+    nbT -= dt; if (nbT > 0) return; nbT = .5;
+    const n = nbMarks.find(q => !q.full && Math.hypot(camera.position.x - q.mk.x, camera.position.z - q.mk.z) < NB_FULL); if (!n) return;
+    n.full = true; let o; try { o = nbBuild(n.mk, true); } catch (e) { return; } nbPlace(o, n.mk); n.old = n.o; n.oldT = 2.5; n.o = o; }
 
   // ---------- Kamera: ein Finger dreht, zwei Finger zoomen und verschieben, Rad zoomt ----------
   const cam = { tx: 0, ty: 20, tz: 30, dist: 520, az: .35, pol: .95 };
@@ -2955,21 +3029,76 @@ async function openCity(cityUrl, root, api) {
     for (let k = 0; k < built; k++) { const m = meta[W.built[k].b]; if (m.shop && SHOPW[m.shop] && !have.has(m.shop)) { have.add(m.shop); cand.push({ shop: m.shop, fr: SHOPW[m.shop][0], de: SHOPW[m.shop][1] }); } }
     MARKS.forEach(mk => { if (mk.d <= shownD && markOn(mk) && W.mk.includes(mk.name) && mk.type !== "label") cand.push({ mk, fr: mk.name, de: "" }); });
     fernAll.forEach(q => cand.push({ fern: q.f, fr: q.f.fr || q.f.name, de: "" }));   // berühmte Bauten ringsum (Schild antippen)
+    // eigene Wörter (David 17.12.2026): „Trouve le pont !“ – das Haus mit diesem Wortschild suchen; Hauptwörter, die gerade nicht grau sind
+    const wd = []; for (let k = 0; k < built; k++) { const w = W.built[k]; if (NOUN.test(w.en) && (shownTier[w.b] ?? 1) > 0) wd.push(w); }
+    for (let k = 0; k < Math.min(6, wd.length); k++) { const w = wd.splice(Math.floor(Math.random() * wd.length), 1)[0]; cand.push({ word: w, fr: w.en, de: "" }); }
     if (task && cand.length > 1) { const k = cand.findIndex(c => c.fr === task.fr); if (k >= 0) cand.splice(k, 1); }
     const box = $("#s-task");
     if (!cand.length) { box.hidden = false; box.innerHTML = `<div style="flex:1">Bau erst ein paar Häuser, dann gibt es Suchaufträge.</div><button class="s-btn" id="s-tx">✕</button>`; $("#s-tx").onclick = () => { box.hidden = true; }; task = null; return; }
     task = cand[Math.floor(Math.random() * cand.length)];
     const fr = `Trouve ${task.fr} !`;
-    box.hidden = false; box.innerHTML = `<div style="flex:1">🔎 ${esc(fr)}${task.de ? `<small>Finde ${esc(task.de)} und tipp darauf.</small>` : `<small>${task.fern ? "Finde das Schild am berühmten Gebäude und tipp darauf." : "Finde das Wahrzeichen und tipp darauf."}</small>`}</div>${api.say ? `<button class="s-btn" id="s-tsay" aria-label="Anhören">🔊</button>` : ""}<button class="s-btn" id="s-tx" aria-label="Beenden">✕</button>`;
+    box.hidden = false; box.innerHTML = `<div style="flex:1">🔎 ${esc(fr)}${task.de ? `<small>Finde ${esc(task.de)} und tipp darauf.</small>` : `<small>${task.word ? "Such das Haus mit diesem Wort-Schild und tipp darauf." : task.fern ? "Finde das Schild am berühmten Gebäude und tipp darauf." : "Finde das Wahrzeichen und tipp darauf."}</small>`}</div>${api.say ? `<button class="s-btn" id="s-tsay" aria-label="Anhören">🔊</button>` : ""}<button class="s-btn" id="s-tx" aria-label="Beenden">✕</button>`;
     if ($("#s-tsay")) $("#s-tsay").onclick = () => api.say(fr); api.say?.(fr);
     $("#s-tx").onclick = () => { box.hidden = true; task = null; };
   }
   function checkTask(i, mk) {
-    if (!task) return false; const fq = fernAll.find(q => q.f === task.fern), hit = task.fern ? mk && mk.fern === task.fern : task.mk ? mk === task.mk : i != null && meta[i].shop === task.shop; if (!hit) return false;
+    if (!task) return false; const fq = fernAll.find(q => q.f === task.fern), hit = task.word ? i != null && owner[i] >= 0 && W.built[owner[i]].en === task.word.en : task.fern ? mk && mk.fern === task.fern : task.mk ? mk === task.mk : i != null && meta[i].shop === task.shop; if (!hit) return false;
     const x = fq ? fq.x : mk ? mk.x : meta[i].x, z = fq ? fq.z : mk ? mk.z : meta[i].z, y = fq ? fq.y : mk ? hAt(mk.x, mk.z) + 20 : meta[i].top + 3;
     burst(x, y, z, 120, "conf"); api.sound?.("up"); W.funde = (W.funde || 0) + 1; api.save();
-    const msg = task.mk || task.fern ? `Bravo ! Voilà ${task.fr}.` : `Bravo ! C'est ${task.fr}.`; api.say?.(msg);
+    const msg = task.mk || task.fern || task.word ? `Bravo ! Voilà ${task.fr}.` : `Bravo ! C'est ${task.fr}.`; api.say?.(msg);
     banner(msg, `${W.funde}. Fund · gleich kommt der nächste Auftrag`, 1800).then(() => { if (task) newTask(); }); return true; }
+  // ---------- Wort am Haus (David 17.12.2026): nah trägt jedes eigene Haus sein französisches Wort als Ladenschild; antippen = vorlesen + Haus ----------
+  const signs = new Map(), SIGN_N = lite ? 4 : small ? 7 : 10; let signT = 0;
+  function stepSigns(dt) { if ((signT -= dt) > 0) return; signT = .4; const want = new Set();
+    if (!inRoom && !tour && cam.dist < 330) { const list = []; for (let k = 0; k < built; k++) { const i = W.built[k].b, m = meta[i], d = Math.hypot(m.x - cam.tx, m.z - cam.tz); if (d < 170) list.push([d, i]); }
+      list.sort((a, b) => a[0] - b[0]).slice(0, SIGN_N).forEach(q => want.add(q[1])); }
+    for (const [i, Lb] of signs) { const grau = (shownTier[i] ?? 1) === 0; if (!want.has(i)) { Lb.d.remove(); const j = labels.indexOf(Lb); if (j >= 0) labels.splice(j, 1); signs.delete(i); } else Lb.d.classList.toggle("grau", grau); }
+    for (const i of want) if (!signs.has(i)) { const w = W.built[owner[i]], m = meta[i]; if (!w) continue;
+      signs.set(i, label(w.en, m.x, m.top + 2.5, m.z, "wort" + ((shownTier[i] ?? 1) === 0 ? " grau" : ""), 0, () => { api.say?.(w.en); select(i); })); signs.get(i).wort = true; } }
+
+  // ---------- Antworten statt antippen (David 17.12.2026): Leute fragen; Antwort laut (Mikrofon) oder antippen. Zählt im Karteikasten wie die Haus-Abfrage. ----------
+  // Laut gesprochen zählt nur ein Treffer; was das Mikrofon falsch versteht, zählt nie als Fehler (man kann es noch einmal sagen oder tippen).
+  const SRC = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const normFr = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/^\s*(le|la|les|l|un|une|des|du|de la)\s+/, "").replace(/\s+/g, " ").trim();
+  function reviewWord(w, ok) { const i = w.b, t0 = tierOf(levelOf.get(w.id) ?? SIT), lv = api.review?.(w.id, ok), t1 = lv == null ? t0 : tierOf(lv); if (lv != null) levelOf.set(w.id, lv);
+    if (t1 !== t0) { shownTier[i] = t1; W.tier[w.id] = t1; rebuild(); api.save(); } return { lv, t0, t1 }; }
+  function askSheet(w, fr2de) {
+    const q = fr2de ? `« ${w.en} », c'est quoi ?` : `Comment dit-on « ${w.de} » ?`, key = fr2de ? "de" : "en", sol = w[key];
+    const pool = [...new Set(W.built.slice(0, built).filter(b => b.id !== w.id && b[key] !== sol).map(b => b[key]))]; for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
+    const opts = [sol, ...pool.slice(0, 3)].sort(() => Math.random() - .5), mic = SRC && !fr2de;
+    sheet(`<div class="s-h">${fr2de ? "Jemand fragt dich, was das heißt:" : "Jemand fragt dich. Sag es laut oder tipp:"}</div><div class="s-en" style="font-size:22px">${esc(q)}</div>
+      ${mic ? `<div class="s-pills"><button class="s-btn s-act red" id="s-mic">🎤 Laut antworten</button>${api.say ? `<button class="s-btn s-act" id="s-asay">🔊</button>` : ""}</div>` : api.say ? `<div class="s-pills"><button class="s-btn s-act" id="s-asay">🔊 Noch mal</button></div>` : ""}
+      <div class="s-quiz">${opts.map((o, k) => `<button class="s-btn" data-k="${k}">${esc(o)}</button>`).join("")}</div><div class="s-how" id="s-qres" hidden></div>`);
+    api.say?.(q); if ($("#s-asay")) $("#s-asay").onclick = () => api.say(q);
+    let fertig = false;
+    const done = (ok, gesagt) => { if (fertig) return; fertig = true; el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(x => { x.disabled = true; if (opts[+x.dataset.k] === sol) x.classList.add("ok"); }); if ($("#s-mic")) $("#s-mic").disabled = true;
+      const { lv } = reviewWord(w, ok); W.antw = (W.antw || 0) + (ok ? 1 : 0); api.save();
+      api.sound?.(ok ? "good" : "bad"); api.say?.(ok ? `Oui, ${w.en} !` : w.en); if (ok) { const m = meta[w.b]; burst(m.x, m.top + 3, m.z, 60, "conf"); }
+      const r = $("#s-qres"); r.hidden = false; r.innerHTML = ok ? `${gesagt ? "Super ausgesprochen! " : "Richtig! "}${esc(w.en)} = ${esc(w.de)}${lv != null ? ` · Fach ${lv}` : ""}` : `„${esc(w.de)}“ heißt <b>${esc(w.en)}</b>.`; };
+    el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(b => b.onclick = () => { const ok = opts[+b.dataset.k] === sol; if (!ok) b.classList.add("no"); done(ok, false); });
+    if ($("#s-mic")) $("#s-mic").onclick = () => { const btn = $("#s-mic"), r = $("#s-qres"); let rec; try { rec = new SRC(); } catch (e) { btn.hidden = true; return; }
+      rec.lang = city.sprache || "fr-FR"; rec.maxAlternatives = 5; rec.interimResults = false; btn.textContent = "🎤 Ich höre zu …";
+      rec.onresult = e => { const alts = [...e.results[0]].map(a => a.transcript), want = normFr(sol), hit = alts.some(a => { const n = normFr(a); return n === want || (" " + n + " ").includes(" " + want + " "); });
+        if (hit) done(true, true); else { r.hidden = false; r.innerHTML = `Ich habe „${esc(alts[0] || "")}“ verstanden. Sag es noch einmal oder tipp die Antwort.`; } };
+      rec.onerror = () => { r.hidden = false; r.textContent = "Das Mikrofon hat nichts gehört. Tipp einfach die Antwort an."; };
+      rec.onend = () => { if (!fertig) btn.textContent = "🎤 Noch mal sagen"; };
+      try { rec.start(); } catch (e) { btn.textContent = "🎤 Laut antworten"; } };
+  }
+
+  // ---------- Reparatur-Spaziergang (David 17.12.2026): graue Häuser der Reihe nach auf einem kurzen Weg retten ----------
+  let walk = null, fixT = 0;
+  function stepFix(dt) { if ((fixT -= dt) > 0) return; fixT = 1; const b = $("#s-fix"); if (!b) return;
+    let n = 0; for (let k = 0; k < built; k++) if ((shownTier[W.built[k].b] ?? 1) === 0) n++;
+    b.hidden = !n || !!walk || tour || W.built.length < 4; if (!b.hidden) b.textContent = `🛠️ ${n} ${n === 1 ? "graues Haus" : "graue Häuser"} retten`; }
+  function startWalk() { const grey = []; for (let k = 0; k < built; k++) { const i = W.built[k].b; if ((shownTier[i] ?? 1) === 0) grey.push(i); } if (!grey.length) return;
+    // kurzer Weg: immer zum nächsten grauen Haus (höchstens 10 auf einmal)
+    const list = []; let x = cam.tx, z = cam.tz; while (grey.length && list.length < 10) { let bi = 0, bd = 1e9; grey.forEach((i, k) => { const d = Math.hypot(meta[i].x - x, meta[i].z - z); if (d < bd) { bd = d; bi = k; } }); const i = grey.splice(bi, 1)[0]; list.push(i); x = meta[i].x; z = meta[i].z; }
+    walk = { list, k: 0, ok: 0 }; $("#s-fix").hidden = true; walkNext(); }
+  function walkNext() { if (!walk) return; if (walk.k >= walk.list.length) { const w0 = walk; walk = null; hideSheet();
+      w0.list.forEach(i => { if ((shownTier[i] ?? 1) > 0) burst(meta[i].x, meta[i].top + 3, meta[i].z, 50, "conf"); });
+      api.say?.(w0.ok === w0.list.length ? "Bravo ! Tout brille !" : "Bien joué !"); banner(w0.ok === w0.list.length ? "Tout brille ! Alles leuchtet wieder" : `${w0.ok} von ${w0.list.length} gerettet`, w0.ok === w0.list.length ? "Deine Straße strahlt" : "Die grauen kommen beim nächsten Spaziergang dran", 2600); return; }
+    const i = walk.list[walk.k++]; select(i, false); quizHouse(i); }
+
   // Haus antippen → „Abfrage“: Wie heißt das deutsche Wort auf Französisch? 4 Antworten aus den eigenen Häusern.
   // Ist das Wort fällig, zählt die Antwort im Karteikasten (api.review); ein graues Haus strahlt nach der richtigen Antwort wieder.
   function quizHouse(i) {
@@ -2986,8 +3115,9 @@ async function openCity(cityUrl, root, api) {
       const r = $("#s-qres"); r.hidden = false;
       r.innerHTML = ok ? (t1 > t0 ? (t0 === 0 ? "Richtig! Das Haus strahlt wieder." : `Richtig! „${esc(w.en)}“ ist jetzt in Fach ${lv}.`) : lv != null && lv !== undefined && t1 === t0 && t0 < 3 ? `Richtig! Jetzt in Fach ${lv}.` : "Richtig!")
         : `„${esc(w.de)}“ heißt <b>${esc(w.en)}</b>.${t1 < t0 ? " Das Haus wird grau, bis das Wort wieder sitzt." : ""}`;
-      r.insertAdjacentHTML("beforeend", ` <button class="s-btn" id="s-qnext" style="margin-left:6px">Nächstes Haus →</button>`);
-      $("#s-qnext").onclick = () => { const ids = []; for (let k = 0; k < built; k++) if (W.built[k].b !== i) ids.push(W.built[k].b); const grey = ids.filter(b => (shownTier[b] ?? 1) === 0), list = grey.length ? grey : ids; if (!list.length) return hideSheet(); const n = list[Math.floor(Math.random() * list.length)]; select(n, false); quizHouse(n); };
+      if (walk) walk.ok += ok ? 1 : 0;
+      r.insertAdjacentHTML("beforeend", ` <button class="s-btn" id="s-qnext" style="margin-left:6px">${walk ? (walk.k < walk.list.length ? `Weiter (${walk.k + 1} von ${walk.list.length}) →` : "Fertig ✓") : "Nächstes Haus →"}</button>`);
+      $("#s-qnext").onclick = () => { if (walk) return walkNext(); const ids = []; for (let k = 0; k < built; k++) if (W.built[k].b !== i) ids.push(W.built[k].b); const grey = ids.filter(b => (shownTier[b] ?? 1) === 0), list = grey.length ? grey : ids; if (!list.length) return hideSheet(); const n = list[Math.floor(Math.random() * list.length)]; select(n, false); quizHouse(n); };
     });
   }
   function markSheet(mk, quiet) {
@@ -3019,6 +3149,7 @@ async function openCity(cityUrl, root, api) {
   if ($("#s-src")) $("#s-src").onclick = e => { e.preventDefault(); sheet(`<div class="s-en" style="font-size:22px">Quellen</div><div class="s-how">Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0.<br>${Object.entries(city.modelle || {}).map(([n, md]) => `${esc(n)}: ${esc(md.quelle)}<br>`).join("")}${(city.quellen || []).map(q => esc(q) + "<br>").join("")}3D-Grafik: three.js (MIT).</div>`); };
   const pplBtn = () => { $("#s-ppl").style.opacity = showPeople ? "" : ".45"; $("#s-ppl").setAttribute("aria-pressed", showPeople ? "true" : "false"); }; pplBtn();
   $("#s-find").onclick = () => { hideSheet(); newTask(); };
+  $("#s-fix").onclick = () => { hideSheet(); startWalk(); };
   $("#s-ppl").onclick = () => { showPeople = !showPeople; for (const k in ppl) ppl[k].visible = showPeople; for (const k in tx) tx[k].visible = showPeople; pplBtn();
     try { localStorage.setItem("vokabelkasten.welt.menschen", showPeople ? "1" : "0"); } catch (e) {} };
   $("#s-home").onclick = () => { hideSheet(); cam.frei = false; flyTo(overviewTarget().x, 15, overviewTarget().z, overviewDist(), .95, undefined, 1.4); };
@@ -3285,7 +3416,7 @@ async function openCity(cityUrl, root, api) {
     placeCam();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepBonus(dt); stepTalk(dt); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); stepFix(dt); stepBonus(dt); stepTalk(dt); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -3349,7 +3480,7 @@ async function openCity(cityUrl, root, api) {
       if (Lb.mark) { const m = Lb.mark, on = markOn(m) && W.mk.includes(m.name); if (m.d > shownD) { Lb.d.style.display = "none"; continue; } const bau = !on && m.bau && markOn(m), txt = (on ? "★ " : bau ? "🏗️ " : "🔒 ") + m.name; if (Lb.d.textContent !== txt) { Lb.d.textContent = txt; Lb.d.classList.toggle("lock", !on && !bau); } y = hAt(m.x, m.z) + Lb.top + 4; }
       _v.set(Lb.x, y, Lb.z).project(camera); const x = (_v.x * .5 + .5) * w, yy = (-_v.y * .5 + .5) * h;
       let vis = _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1; const bx = [x - 70, yy - 28, x + 70, yy];
-      if (vis && Lb.mark && taken.some(b => bx[0] < b[2] && bx[2] > b[0] && bx[1] < b[3] && bx[3] > b[1])) vis = false; if (vis) taken.push(bx);
+      if (vis && (Lb.mark || Lb.wort) && taken.some(b => bx[0] < b[2] && bx[2] > b[0] && bx[1] < b[3] && bx[3] > b[1])) vis = false; if (vis) taken.push(bx);
       Lb.d.style.display = vis ? "" : "none"; if (vis) Lb.d.style.transform = `translate(${clamp(x, 8 + Lb.d.offsetWidth / 2, w - 8 - Lb.d.offsetWidth / 2)}px,${yy}px) translate(-50%,-100%)`; }
   }
   const onVis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!raf && alive) { clock.getDelta(); frame(); } };
@@ -3375,5 +3506,5 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
+  return { close, _probe: { nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
