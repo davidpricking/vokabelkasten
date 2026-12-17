@@ -735,14 +735,15 @@ async function openCity(cityUrl, root, api) {
     const baseY = (x, z) => hAt(clamp(x, -EXTW, EXTW), clamp(z, -EXTW, EXTW)) - 2.2;
     // Häuser des eigenen Viertels reichen über den Radius hinaus: dieselben OSM-Häuser aus den Kacheln dort weglassen (sonst doppelte Wände, Flackern)
     const inPoly = (x, z, q) => { let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) { const [ax, az] = q[k], [bx, bz] = q[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
-    const CLR = (data.landmarks || []).filter(m => m.clear && m.x != null);   // Wahrzeichen am Rand: dasselbe Haus aus den Kacheln ebenfalls weglassen
+    const CLR = (data.landmarks || []).filter(m => m.clear && m.x != null);
+    const WEG = [];   // Wahrzeichen der Nachbarviertel (weg(f)): dasselbe OSM-Haus aus den Kacheln weglassen   // Wahrzeichen am Rand: dasselbe Haus aus den Kacheln ebenfalls weglassen
     const OWN = new Map(), oKey = (x, z) => Math.floor(x / 25) * 4096 + Math.floor(z / 25);
     data.b.forEach(row => { const q = decode(row, 5), cx = q.reduce((a, p) => a + p[0], 0) / q.length, cz = q.reduce((a, p) => a + p[1], 0) / q.length; if (Math.hypot(cx, cz) < KR - 80) return;
       const k = oKey(cx, cz); if (!OWN.has(k)) OWN.set(k, []); OWN.get(k).push({ q, cx, cz }); });
     const ownHit = (pts, cx, cz) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of OWN.get(oKey(cx + a * 25, cz + b * 25)) || []) if (inPoly(cx, cz, o.q) || inPoly(o.cx, o.cz, pts) || Math.hypot(o.cx - cx, o.cz - cz) < 4 || pts.filter(p => inPoly(p[0], p[1], o.q)).length * 2 >= pts.length || o.q.filter(p => inPoly(p[0], p[1], pts)).length * 2 >= o.q.length) return true; return false; };
     function decodeTile(t, raw) { const H = [], ox = t.ax, oz = t.bz;
       for (const f of raw.h) { const rings = []; let x = 0, z = 0, k = 1; while (k < f.length) { const n = f[k++], r = []; for (let q = 0; q < n; q++, k += 2) { x += f[k]; z += f[k + 1]; r.push([ox + x / 4 * t.sx, oz + z / 4]); } rings.push(r); }
-        const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz)) || CLR.some(m => Math.hypot(m.x - cx, m.z - cz) < m.clear)) continue;
+        const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz)) || CLR.some(m => Math.hypot(m.x - cx, m.z - cz) < m.clear) || WEG.some(f => f(cx, cz))) continue;
         let hh = (f[0] % 1000) / 2; for (const q of FERN) if (Math.hypot(q.x - cx, q.z - cz) < (q.art === "pyramide" ? 8 : q.rw || 25)) { if (q.art === "pyramide" || q.art === "weg") hh = -1; else if (q.haus) hh = q.haus; } if (hh < 0) continue;
         H.push({ h: hh, rc: Math.floor(f[0] / 1000), pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
       t.H = H; }
@@ -793,7 +794,9 @@ async function openCity(cityUrl, root, api) {
           if (t.to) { t.lv[t.to].visible = true; setFade(t.lv[t.to], t.f, 0); } if (t.from) { if (t.to) setFade(t.lv[t.from], 0, 1); else { t.lv[t.from].visible = false; t.from = null; } } }
         for (const l of ["near", "mid", "far"]) { const o = t.lv[l]; if (!o || l === t.to || l === t.from) continue; o.visible = false; if (t.d > (l === "near" ? NEAR * 1.5 : l === "mid" ? MID * 1.3 : FAR * 1.3)) { drop(o); delete t.lv[l]; } }
         if (!want && t.H && t.d > FAR * 1.6) { t.H = null; t.st = 0; } } }
-    return { step, tiles, night: v => { NI = v * .9; } };
+    // weg(f): Häuser, für die f(x, z) wahr ist, fallen weg; schon gebaute Kacheln in der Nähe werden neu gelesen
+    const weg = (f, x, z, r) => { WEG.push(f); for (const t of tiles) if (t.H && Math.hypot(t.cx - x, t.cz - z) < r + 400) { for (const l in t.lv) drop(t.lv[l]); t.lv = {}; t.to = t.from = null; t.f = 1; t.H = null; t.st = 0; } };
+    return { step, tiles, weg, night: v => { NI = v * .9; } };
   })();
   let eiffel = null;
   const hzNear = city.horizont && Math.hypot((city.horizont.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, (city.horizont.lat - LAT) * 110540) < data.radius;   // im eigenen Viertel steht das Wahrzeichen selbst
@@ -805,7 +808,7 @@ async function openCity(cityUrl, root, api) {
     g.position.set(dx / l * D, 0, dz / l * D); g.scale.setScalar(1.3); scene.add(g);
     const sp = []; for (let k = 0; k < 220; k++) { const y = hash(k) * 195, w = y < 60 ? lerp(34, 9, y / 60) : y < 140 ? lerp(9, 4, (y - 60) / 80) : lerp(4, .6, (y - 140) / 55); sp.push(g.position.x + (hash(k * 3) * 2 - 1) * w * .9, y * 1.3, g.position.z + (hash(k * 5) * 2 - 1) * w * .9); }
     const spark = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: "#FFFFFF", size: 3, sizeAttenuation: false, transparent: true, opacity: 0, fog: false }));
-    scene.add(spark); eiffel = { iron, spark, x: g.position.x, z: g.position.z, top: 195 * 1.3 + 6 };
+    scene.add(spark); eiffel = { iron, spark, g, x: g.position.x, z: g.position.z, top: 195 * 1.3 + 6 };
   }
   // Ganz Paris: berühmte Bauten ringsum als erkennbare Umrisse (city.fern: Kuppeln, Louvre-Pyramide); im eigenen Viertel steht das echte Wahrzeichen.
   // Weiter als der Nebel reicht bleiben sie sichtbar, dafür blasser (Farbe Richtung Dunst).
@@ -819,7 +822,7 @@ async function openCity(cityUrl, root, api) {
       g.add(new THREE.Mesh(new THREE.CylinderGeometry(f.r + 2, f.r + 3, f.dt, 20).translate(0, f.dt / 2, 0), st));
       const cap = new THREE.Mesh(new THREE.SphereGeometry(f.r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), dm); cap.scale.y = f.sy; cap.position.y = f.dt; g.add(cap);
       const lt = f.dt + f.r * f.sy; if (f.top > lt) g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, f.top - lt + .5, 8).translate(0, (lt + f.top) / 2 - .5, 0), f.farbe === "#D9B03C" ? dm : st)); }
-    g.position.set(dx, y0, dz); g.traverse(m => { m.updateMatrix(); m.matrixAutoUpdate = false; }); scene.add(g); fernPos.push({ f, x: dx, y: y0 + (f.top || f.h + 2) + 6, z: dz }); });
+    g.position.set(dx, y0, dz); g.traverse(m => { m.updateMatrix(); m.matrixAutoUpdate = false; }); scene.add(g); fernPos.push({ f, g, x: dx, y: y0 + (f.top || f.h + 2) + 6, z: dz }); });
 
   // ---------- Wahrzeichen (selbst gebaut, Ort aus den Daten) ----------
   const L = c => new THREE.MeshLambertMaterial({ color: c });
@@ -1223,8 +1226,8 @@ async function openCity(cityUrl, root, api) {
           lvTag(g, 1, () => { const P0 = new THREE.Vector3(...a), P2 = new THREE.Vector3(...b), P1 = P0.clone().lerp(P2, .5); P1.y += l; const crv = new THREE.QuadraticBezierCurve3(P0, P1, P2);
             M(new THREE.TubeGeometry(crv, 8, .42, 4, false)); lvTag(g, 2, () => M(new THREE.TubeGeometry(crv, 8, .2, 4, false).translate(0, .6, 0), st2)); }); }
       // Chorumgang und Chor: Fenster je Facette, Strebepfeiler mit Strebebögen zum Chorhaupt
-      for (let k = 0; k < 24; k++) { const a = Math.PI + (k + .5) / 24 * Math.PI, r = 21; if (k % 2) W(X0 + Math.sin(a) * r, 4, Math.cos(a) * r, a, 2, 8, 1, glass, .12); }
-      for (let k = 0; k < 20; k++) { const a = Math.PI + (k + .5) / 20 * Math.PI, r = 8.5; if (k % 2 === 0) W(X0 - 9 + Math.sin(a) * r, 21.5, Math.cos(a) * r, a, 1.1, 8.5, 1, glass, .12); }
+      for (let k = 0; k < 24; k++) { const a = Math.PI + (k + .5) / 24 * Math.PI, r = 21; if (k % 2) W(X0 + Math.sin(a) * r, 4, Math.cos(a) * r, a, 2, 8, 1, glass, .35); }
+      for (let k = 0; k < 20; k++) { const a = Math.PI + (k + .5) / 20 * Math.PI, r = 8.5; if (k % 2 === 0) W(X0 - 9 + Math.sin(a) * r, 21.5, Math.cos(a) * r, a, 1.1, 8.5, 1, glass, .35); }
       for (let k = 1; k < 6; k++) { const a = Math.PI + k / 6 * Math.PI, s = Math.sin(a), c = Math.cos(a), px = X0 + s * 22, pz = c * 22;
         M(new THREE.BoxGeometry(1.8, 22, 2.6).rotateY(a).translate(px, 11, pz)); pinnacle(px, 22, pz, 6, .8);
         lvTag(g, 1, () => { const crv = new THREE.QuadraticBezierCurve3(new THREE.Vector3(px, 24.5, pz), new THREE.Vector3(X0 - 4.5 + s * 15, 31, c * 15), new THREE.Vector3(X0 - 9 + s * 8.6, 30, c * 8.6)); M(new THREE.TubeGeometry(crv, 10, .42, 4, false)); }); }
@@ -2878,8 +2881,64 @@ async function openCity(cityUrl, root, api) {
     api.sound?.("tap"); if ($("#s-fsay")) $("#s-fsay").onclick = () => api.say(f.fr || f.name); api.say?.(f.fr || f.name);
     if ($("#s-ffly")) $("#s-ffly").onclick = () => { hideSheet(); cam.frei = true; flyTo(p.x, p.y * .45, p.z, clamp(p.y * 3, 180, 420), 1.1, undefined, 3.2); }; };
   const fernAll = fernPos.slice(); if (eiffel && city.horizont) fernAll.push({ f: city.horizont, x: eiffel.x, y: eiffel.top, z: eiffel.z });
-  fernPos.forEach(p => label(p.f.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(p.f, p)));
-  if (eiffel && city.horizont) { const p = { x: eiffel.x, y: eiffel.top, z: eiffel.z }; label(city.horizont.fr || city.horizont.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(city.horizont, p)); }
+  fernPos.forEach(p => p.lb = label(p.f.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(p.f, p)));
+  if (eiffel && city.horizont) { const p = { x: eiffel.x, y: eiffel.top, z: eiffel.z }; eiffel.lb = label(city.horizont.fr || city.horizont.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(city.horizont, p)); }
+
+  // ---------- Nachbarviertel (David 17.12.2026): freigespielte angrenzende Stadtteile zeigen ihre echten Wahrzeichen am echten Ort ----------
+  // Erst die Sparfassung, ab etwa 400 m die volle; Häuser und Straßen ringsum kommen wie bisher aus den Kacheln. Gesperrte Nachbarn zeigen nichts davon (Nebel/Kacheln).
+  // Ein Wahrzeichen erscheint, wenn es dort schon steht (W.mk des Nachbarn) oder der Nachbar ganz offen ist. Sparmodus: nur der nächste Nachbar.
+  const nbMarks = [], NB_FULL = small ? 320 : 400;
+  const nbBuild = (mk, full) => { const was = lite; lite = was || !full; let o; try { o = BUILD[mk.type](mk); } finally { lite = was; }
+    if (!window.__noMerge) mergeStatic(o); return o; };
+  const nbPlace = (o, mk) => { o.rotation.y = mk.rot || 0; const ba = o.userData.baseAt, bp = ba ? new THREE.Vector3(ba[0], 0, ba[1]).applyAxisAngle(UPV, o.rotation.y) : null;
+    const px = mk.x + (bp ? bp.x : 0), pz = mk.z + (bp ? bp.z : 0); o.position.set(mk.x, hAt(clamp(px, -EXTW, EXTW), clamp(pz, -EXTW, EXTW)), mk.z);
+    o.userData.mk = mk; o.userData.grow = 1; o.userData.lvNow = -1; scene.add(o); };
+  if (city.kacheln && city.teilmitte) (async () => {
+    const TM = city.teilmitte, kx = Math.cos(LAT * Math.PI / 180) * 111320, NBSKIP = /^(label|funicular|wall)$/;
+    const list = city.teile.slice(0, frei()).map((f, i) => ({ f, i, m: TM[TKEY(f)] })).filter(t => t.i !== tIdx && t.m)
+      .map(t => { const dx = (t.m[1] - LON) * kx, dz = -(t.m[0] - LAT) * 110540; return { ...t, l: Math.hypot(dx, dz) }; })
+      .filter(t => t.l < data.radius + t.m[2] + 500).sort((a, b) => a.l - b.l).slice(0, lite ? 1 : 3);
+    for (const t of list) {
+      let nd; try { nd = await (await fetch(new URL(t.f, cityUrl))).json(); } catch (e) { continue; }
+      if (!alive) return;
+      const [la2, lo2] = nd.origin, k2 = Math.cos(la2 * Math.PI / 180) * 111320, st2 = stOf(t.i) || {}, ganz = t.i < frei() - 1;
+      for (const m0 of nd.landmarks || []) {
+        if (NBSKIP.test(m0.type) || !BUILD[m0.type] || m0.x == null || !(ganz || (st2.mk || []).includes(m0.name))) continue;
+        const mk = { ...m0, x: (lo2 + m0.x / k2 - LON) * kx, z: m0.z - (la2 - LAT) * 110540, nb: 1 };
+        if (MARKS.some(m => Math.hypot(m.x - mk.x, m.z - mk.z) < 60)) continue;   // steht schon im eigenen Viertel
+        let o; try { o = nbBuild(mk, false); } catch (e) { console.warn("Nachbar", mk.name, e); continue; }
+        // Grundriss (ohne Drehung): dieselben OSM-Häuser aus den Kacheln weglassen, sonst stehen zwei Bauten ineinander (Flackern)
+        const bb = new THREE.Box3(), tb = new THREE.Box3(); o.updateMatrixWorld(true);
+        o.traverse(q => { if (!q.isMesh) return; if (q.isInstancedMesh) { q.computeBoundingBox(); tb.copy(q.boundingBox); } else { q.geometry.computeBoundingBox(); tb.copy(q.geometry.boundingBox); }
+          tb.applyMatrix4(q.matrixWorld); if ([tb.min.x, tb.min.z, tb.max.x, tb.max.z].every(Number.isFinite)) bb.union(tb); });   // einzelne leere Teile (NaN) nicht mitzählen
+        const c = Math.cos(mk.rot || 0), s = Math.sin(mk.rot || 0), cl = mk.clear || 0;
+        if (!isFinite(bb.min.x)) continue;
+        const inside = (x, z) => { const dx = x - mk.x, dz = z - mk.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+          return Math.hypot(dx, dz) < cl || (lx > bb.min.x - 2 && lx < bb.max.x + 2 && lz > bb.min.z - 2 && lz < bb.max.z + 2); };
+        // Viertel überlappen (Cité/Latin): liegt der Bau auf Bauplätzen des eigenen Viertels, ersetzt er sie, aber nie ein schon gebautes Wort-Haus
+        const own = meta.filter(m => inside(m.x, m.z)); if (own.some(m => isBuilt(m.i))) { scene.remove(o); continue; }
+        if (own.length) { own.forEach(m => markHide.add(m.i)); for (let d = 0; d < order.length; d++) order[d] = order[d].filter(i => !markHide.has(i)); rebuild(); }
+        kach?.weg(inside, mk.x, mk.z, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z));
+        nbPlace(o, mk);
+        // einfache Fernform desselben Baus (Kuppel, Eiffelturm-Umriss) verschwindet
+        fernPos.forEach(p => { if (p.g.visible && Math.hypot(p.x - mk.x, p.z - mk.z) < 120) { p.g.visible = false; p.lb.d.remove(); labels.splice(labels.indexOf(p.lb), 1); } });
+        if (eiffel && mk.type === "eiffel" && eiffel.g.visible) { eiffel.g.visible = false; eiffel.spark.visible = false; eiffel.lb.d.remove(); labels.splice(labels.indexOf(eiffel.lb), 1); }
+        const top = o.userData.top || 20, p = { x: mk.x, y: hAt(clamp(mk.x, -EXTW, EXTW), clamp(mk.z, -EXTW, EXTW)) + top + 6, z: mk.z };
+        const f = { name: mk.name, fr: mk.name, de: ((city.wahrzeichen || {})[mk.name] || "") + " (" + (TM[TKEY(t.f)][3] || nd.name) + ")" };
+        const lb = label(mk.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(f, p));
+        nbMarks.push({ o, mk, full: lite, lb });
+        await new Promise(r => setTimeout(r, 30));   // nicht alles in einem Bild bauen
+        if (!alive) return; } } })();
+  // Nah heran: volle Fassung bauen und die Sparfassung danach entfernen
+  let nbT = 0;
+  function stepNb(dt) { if (!nbMarks.length) return;
+    for (const n of nbMarks) { const o = n.o, d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
+      if (o.userData.lvNow !== L2) { o.userData.lvNow = L2; o.children.forEach(c => { if (c.userData.lv) c.visible = c.userData.lv <= L2; }); }
+      const u = o.userData; if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
+      if (n.old) { n.oldT -= dt; if (n.oldT <= 0) { scene.remove(n.old); n.old.traverse(q => { q.geometry?.dispose(); }); n.old = null; } } }
+    nbT -= dt; if (nbT > 0) return; nbT = .5;
+    const n = nbMarks.find(q => !q.full && Math.hypot(camera.position.x - q.mk.x, camera.position.z - q.mk.z) < NB_FULL); if (!n) return;
+    n.full = true; let o; try { o = nbBuild(n.mk, true); } catch (e) { return; } nbPlace(o, n.mk); n.old = n.o; n.oldT = 2.5; n.o = o; }
 
   // ---------- Kamera: ein Finger dreht, zwei Finger zoomen und verschieben, Rad zoomt ----------
   const cam = { tx: 0, ty: 20, tz: 30, dist: 520, az: .35, pol: .95 };
@@ -3285,7 +3344,7 @@ async function openCity(cityUrl, root, api) {
     placeCam();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepBonus(dt); stepTalk(dt); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepBonus(dt); stepTalk(dt); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -3375,5 +3434,5 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
+  return { close, _probe: { nb: nbMarks, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
