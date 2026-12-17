@@ -12,7 +12,7 @@ const VERB_DUE = 15, VERB_NEW = 5, VERB_NEW_MAX = 10;  // Verben: Zusatz-Kasten 
 const DUE_SHOW = 30;                                   // höchstens so viele Wiederholungen pro Tag, der Rest wartet unsichtbar
 const NEW_GATE = 20;                                   // neue Wörter nur, solange weniger Wiederholungen offen sind
 const DAY_BUDGET = 15 * 60;                            // nach 15 Minuten Übungszeit kommen heute keine neuen Wörter mehr
-const ROUND_SIZE = 10;
+const ROUND_SIZE = 10, ROUND_NEW = 5;
 // Jede Sprache ist ein eigener Kasten mit eigenem Speicher (Wörter, Fortschritt, Album, Welt). Gemeinsam ist nur der Lern-Code.
 const KEY = "vokabelkasten.v1";            // alter gemeinsamer Stand aller Sprachen: wird nur noch gelesen und bleibt als Sicherung liegen
 const HUB_KEY = "vokabelkasten.sprachen";  // Liste der Sprachen auf diesem Gerät, für die Startkacheln
@@ -193,7 +193,7 @@ function L() { return S.langs.find(l => l.id === S.cur) || S.langs[0]; }
 function cardsAll() { return S.cards.filter(c => c.lang === S.cur); }
 // Karten im Kasten: ausgeschaltete Units fehlen überall (Fächer, Wiederholungen, neue Wörter),
 // in Units auf „nur fett“ (L().fat) fehlen die nicht fett gedruckten Wörter. Ihre Fächer bleiben gespeichert.
-function hidden(c, off, fat) { return off.includes(c.unit) || (c.nf && fat.includes(c.unit)); }
+function hidden(c, off, fat) { return off.includes(c.unit) || (c.nf && !c.inc && fat.includes(c.unit)); }   // c.inc: nicht fettes Wort einzeln dazugenommen
 function cardsL() { const l = L(), off = l.off || [], fat = l.fat || []; return off.length || fat.length ? cardsAll().filter(c => !hidden(c, off, fat)) : cardsAll(); }
 function lname0() { if (L().kind !== "verbs") return L().name; const hm = S.langs.find(l => l.id === verbHome()); return hm ? hm.name : "Englisch"; }   // Anzeigename der Sprache beim Abfragen
 function isEn() { return /^en/.test(L().code); }
@@ -283,7 +283,7 @@ function verbDayRoll(l) {
 }
 function dueToday() { return dueCards().slice(0, dueLeft()); }
 // Neue Wörter nur, wenn kein Stau da ist und die 15 Minuten noch nicht um sind
-function newAllowed() { const l = L(), extra = l.kind === "verbs" && l.extraDay === today(); return dueCards().length < NEW_GATE && (extra || dayLog().sec < DAY_BUDGET) ? newLeft() : 0; }
+function newAllowed() { const l = L(), extra = l.kind === "verbs" && l.extraDay === today(); return (dueCards().length < NEW_GATE || curNewCount() > 0) && (extra || dayLog().sec < DAY_BUDGET) ? newLeft() + oldQuota() : 0; }
 function newLeft() { const l = L(); if (l.newDay !== today()) { l.newDay = today(); l.newCount = 0; if (l.kind === "verbs") verbDayRoll(l); }
   return Math.max(0, (l.kind === "verbs" ? verbNewLimit(l) + (l.extra || 0) : S.newPerDay) - l.newCount); }
 function levelCounts() { const n = Array(8).fill(0); cardsL().forEach(c => { if (c.level || !isPaused(c)) n[c.level]++; }); return n; }
@@ -334,7 +334,9 @@ function grade(card, result) {
   else if (result === "bad") card.level = Math.max(1, card.level - 2);
   else card.level = Math.max(1, card.level);
   card.due = today() + iv * DAY;
-  if (wasNew) { newLeft(); L().newCount++; dayLog().learned++;
+  // Alte Wörter (frühere Units) zählen bis zur Menge von „Altes nachholen“ zusätzlich, nicht gegen das Tageslimit der aktuellen Unit
+  const pu0 = L().pos && L().pos.u, isOld = wasNew && L().kind !== "verbs" && pu0 && card.unit !== pu0, freeOld = isOld && oldQuota() > 0;
+  if (wasNew) { newLeft(); if (!freeOld) L().newCount++; dayLog().learned++;
     if (L().kind === "verbs") { const v = L().vstat || (L().vstat = { ok: 0, n: 0 }); v.n++; if (result === "good") v.ok++; } const pu = L().pos && L().pos.u; if (pu && card.unit !== pu) { const ob = perLang("oldBy"); ob[S.cur] = (ob[S.cur] || 0) + 1; } } else { const dl = dayLog(), rb = perLang("revBy"); dl.rev = (dl.rev || 0) + 1; rb[S.cur] = (rb[S.cur] || 0) + 1; }
 }
 // Freies Üben, richtig: Wort bleibt im Fach, seine Wartezeit beginnt von vorn
@@ -697,7 +699,7 @@ function renderHomeView() {
   const due = dueToday().length, nl = Math.min(newAllowed(), newCards().length), gd = gDue().length;
   const units = [...new Set(every.map(c => c.unit))];
   const lv = levelOf(S.xp), todo = due + nl + gd;
-  const placeU = units.find(u => !paused.includes(u) && !off.includes(u) && canPlace(u));
+  // Sortieren gibt es nur unter „Meine Wörter“ (Davids Wunsch), nicht mehr als Hinweis auf der Startseite
   const nlUnits = [...new Set(newCards().slice(0, nl).map(c => c.unit + (c.part ? " " + c.part : "")))];
   const parts = [due && `${due} ${due === 1 ? "Wiederholung" : "Wiederholungen"}`, nl && `${nl} neue ${nl === 1 ? "Wort" : "Wörter"}${nlUnits.length && nlUnits.length <= 2 ? ` aus ${esc(nlUnits.join(" und "))}` : ""}`, gd && `${gd} Grammatik`].filter(Boolean);
   app.replaceChildren(h(`
@@ -726,12 +728,8 @@ function renderHomeView() {
     ${backupCard()}
     ${posCard()}
     ${catchupCard()}
-    ${placeU && lang.kind !== "verbs" ? `<section class="panel place">
-      <h3>Kannst du schon Wörter aus „${esc(placeU)}“?</h3>
-      <p class="muted small">Beim Sortieren tippst du nur die richtige Bedeutung an. Was du schon kannst, fliegt gleich nach hinten. So lernst du nur, was wirklich neu ist.</p>
-      <button class="btn ghost" data-place="${esc(placeU)}">Sortieren starten</button></section>` : ""}
     ${all.length ? `<section>
-      <div class="spread"><h2>Dein Kasten</h2><span class="muted small">${all.length} Wörter</span></div>
+      <div class="spread"><h2>Dein Kasten</h2><span class="muted small">${(() => { const k = levelCounts().reduce((x, y) => x + y, 0), wait = all.length - k; return `${k} Wörter${wait > 0 ? ` · ${wait} noch nicht dran` : ""}`; })()}</span></div>
       ${kastenHtml(levelCounts())}
       <p class="muted small">Richtig: mindestens ein Fach weiter. Falsch: zwei Fächer zurück.</p>
     </section>` : ""}
@@ -862,7 +860,7 @@ function renderUnits() {
       <div class="spread"><h2>Units</h2><button class="btn small" id="add">+ Vokabeln</button></div>
       <div class="units">${units.length ? (() => {
         const unitHtml = u => { const ce = every.filter(c => c.unit === u), nfN = ce.filter(c => c.nf).length, isF = nfN > 0 && fat.includes(u);
-        const cs = isF ? ce.filter(c => !c.nf) : ce; const sit = cs.filter(c => c.level >= 3).length;
+        const cs = isF ? ce.filter(c => !c.nf || c.inc) : ce; const sit = cs.filter(c => c.level >= 3).length;
         const pct = Math.round(sit / cs.length * 100), isO = off.includes(u), isP = !isO && paused.includes(u), learned = cs.filter(c => c.level > 0).length;
         return `<details class="unit${isP || isO ? " paused" : ""}" data-unit="${esc(u)}"${homeOpen.units.has(u) ? " open" : ""}>
           <summary class="spread"><div><h3 style="overflow-wrap:anywhere">${esc(u)}</h3>
@@ -871,7 +869,9 @@ function renderUnits() {
           ${isP || isO ? "" : `<div class="bar"><i style="width:${pct}%"></i></div>`}
           ${nfN && !isO ? `<div class="chips" role="group" aria-label="Welche Wörter aus ${esc(u)}?">
             <button class="chip" data-fat="${esc(u)}" aria-pressed="${isF}">Nur fett gedruckte (${ce.length - nfN})</button>
-            <button class="chip" data-allw="${esc(u)}" aria-pressed="${!isF}">Alle (${ce.length})</button></div>` : ""}
+            <button class="chip" data-allw="${esc(u)}" aria-pressed="${!isF}">Alle (${ce.length})</button></div>
+          ${isF ? `<details class="incw"${homeOpen.inc === u ? " open" : ""} data-incu="${esc(u)}"><summary class="small">Einzelne nicht fett gedruckte Wörter dazunehmen${ce.some(c => c.nf && c.inc) ? ` (${ce.filter(c => c.nf && c.inc).length} dabei)` : ""}</summary>
+            <div class="poswords">${ce.filter(c => c.nf).map(c => `<button class="pw${c.inc ? " on" : ""}" data-inc="${esc(c.id)}" aria-pressed="${!!c.inc}">${esc(c.en)}</button>`).join("")}</div></details>` : ""}` : ""}
           <div class="row">
             ${isO ? `<button class="btn small" data-on="${esc(u)}">Einschalten</button>`
               : isP ? `<button class="btn small" data-unpause="${esc(u)}">Freischalten</button>`
@@ -909,6 +909,7 @@ function renderUnits() {
   $$("[data-share]").forEach(b => b.onclick = () => renderShare(b.dataset.share));
   $$("[data-off]").forEach(b => b.onclick = () => { lang.off = [...off, b.dataset.off]; save(); toast("Ausgeschaltet. Die Fächer der Wörter bleiben gespeichert."); keepScroll(renderUnits); });
   $$("[data-fat]").forEach(b => b.onclick = () => { if (!fat.includes(b.dataset.fat)) lang.fat = [...fat, b.dataset.fat]; save(); toast("Nur noch die fett gedruckten Wörter. Die anderen behalten ihr Fach."); keepScroll(renderUnits); });
+  $$("[data-inc]").forEach(b => b.onclick = () => { const c = S.cards.find(x => x.id === b.dataset.inc); if (!c) return; c.inc ? delete c.inc : c.inc = 1; homeOpen.inc = c.unit; ordCache = null; save(); keepScroll(renderUnits); });
   $$("[data-allw]").forEach(b => b.onclick = () => { lang.fat = fat.filter(u => u !== b.dataset.allw); save(); toast("Alle Wörter sind dabei."); keepScroll(renderUnits); });
   $$("[data-on]").forEach(b => b.onclick = () => { lang.off = off.filter(u => u !== b.dataset.on); save(); toast("Eingeschaltet. Alle Wörter sind wieder in ihren Fächern."); keepScroll(renderUnits); });
   $$("[data-unpause]").forEach(b => b.onclick = () => { lang.paused = paused.filter(u => u !== b.dataset.unpause); if (lang.upto) delete lang.upto[b.dataset.unpause]; save(); toast("Freigeschaltet. Die neuen Wörter kommen ab jetzt dran."); keepScroll(renderUnits); });
@@ -952,9 +953,11 @@ function startRound(unit) {
   } else if (unit) {
     pick = shuffle(cardsL().filter(c => c.unit === unit && (c.level || !isPaused(c)))).slice(0, 20);   // nur, was in der Schule schon dran war
   } else {
-    pick = dueToday().slice(0, ROUND_SIZE);
-    if (pick.length < ROUND_SIZE) pick = pick.concat(newCards().slice(0, Math.min(newAllowed(), ROUND_SIZE - pick.length)));
-    pick = shuffle(pick);
+    // Davids Wunsch: die neuesten Wörter (aktuelle Unit, jüngster Teil zuerst) kommen als Allererstes, höchstens ROUND_NEW pro Runde,
+    // dazu die alten nach „Altes nachholen“; den Rest der Runde füllen fällige Wiederholungen.
+    const fresh = newCards().slice(0, Math.min(newAllowed(), ROUND_NEW));
+    pick = fresh.concat(shuffle(dueToday().slice(0, ROUND_SIZE - fresh.length)));
+    if (pick.length < ROUND_SIZE) pick = pick.concat(newCards().filter(c => !fresh.includes(c)).slice(0, Math.min(newAllowed() - fresh.length, ROUND_SIZE - pick.length)));
     // Verwechslungspaare kommen direkt hintereinander (höchstens 3 Partner extra)
     const have = new Set(pick); let extra = 0;
     pick = pick.flatMap(c => { const m = c.cf && S.cards.find(x => x.id === c.cf);
@@ -1084,15 +1087,14 @@ function renderPreview(card) {
       ${m ? mnemonicHtml(m, tileTarget(card.en)) : ""}
       <p class="muted small" style="text-align:center">Gleich legst du es selbst.</p>
       <button class="btn wide" id="next">Hab ich mir angeschaut</button>
-      <button class="btn ghost wide" id="known" style="margin-top:8px">Kenn ich schon, frag mich gleich</button>
     </div>`));
   bindQuit();
   if ($("#hear")) $("#hear").onclick = () => say(card.en);
   if (canHear()) say(card.en);
   playMnemo($("#icard"));
   const nx = $("#next"); nx.focus({ preventScroll: true }); nx.onclick = renderCard;
-  // Kenn ich schon: sofort ohne Hilfe abfragen. Richtig = weit nach hinten (wie beim Schnell-Sortieren), sonst normal lernen.
-  $("#known").onclick = () => { R.known[card.id] = 1; R.queue.splice(R.queue.indexOf(card.id), 1); R.queue.unshift(card.id); renderCard(); };
+  // „Kenn ich schon“ ist raus (Davids Wunsch 2026-12-14): Bekanntes kommt über die Kachel „Sortieren“ in den Kasten.
+  if ($("#known")) $("#known").onclick = () => { R.known[card.id] = 1; R.queue.splice(R.queue.indexOf(card.id), 1); R.queue.unshift(card.id); renderCard(); };
 }
 // ---------- Schreibwort: zweimal „Fast“ beim selben Wort ----------
 // Die Stelle kommt aus dem echten Fehler (frend → „ie“). Dann: 1. Stelle aus 3 wählen, 2. Stelle selbst tippen, 3. morgen ganzes Wort ohne Hilfe.
@@ -1434,7 +1436,7 @@ function answered(card, result, sol, dir, typed) {
   if (firstTime && !R.practice) { delete card.chk; taskDone(); }
   if (firstTime) { R.first[card.id] = result; if (result !== "bad") R.good++; if (!R.practice) grade(card, result); else if (R.unit === PICK && card.level === 0) { if (result !== "bad") grade(card, "good"); }   // Spezielles Üben: neue Wörter kommen in Fach 1, weiter geht es nur in der Tagesrunde
       else if (card.level > 0) { if (result === "bad") grade(card, "bad"); else if (result === "good") rest(card); } }
-  if (firstTime && !R.practice && R.known && R.known[card.id] && from === 0 && result === "good") { card.level = 5; card.st = 30; card.df = 5; card.ivl = 30; card.due = spreadDue(7, 56); }
+  if (firstTime && !R.practice && R.known && R.known[card.id] && from === 0 && result === "good") { card.level = 2; card.st = 4; card.df = 5; card.ivl = 3; card.due = spreadDue(2, 4); }
   // Verwechslung: Die Antwort ist ein anderes Wort aus dem Kasten. Beide werden als Paar gemerkt und gleich zusammen abgefragt.
   const side = dir === "en-de" ? "de" : "en";
   const mix = result === "bad" && typed && dir !== "verb" ? cardsL().find(c => c.id !== card.id && c[side] && check(typed, c[side]) === "good") : null;
@@ -1594,15 +1596,23 @@ function isPaused(c) {
 // Ist die aktuelle Unit schon ganz gelernt, füllen alte Wörter den Rest des Tages auf. all = alle freien neuen Wörter.
 const CATCHUP = 3;
 function catchup() { return L().catchup ?? CATCHUP; }
+function oldQuota() { return L().kind !== "verbs" && L().pos && catchup() ? Math.max(0, catchup() - (perLang("oldBy")[S.cur] || 0)) : 0; }
 function oldNew() { const u = L().pos && L().pos.u; return u ? cardsL().filter(c => c.level === 0 && c.unit !== u && !isPaused(c)) : []; }
+// Neue Wörter der Unit, in der die Klasse gerade ist (für „neueste zuerst“)
+function curNewCount() { const u = L().pos && L().pos.u; return u ? cardsL().filter(c => c.unit === u && c.level === 0 && !isPaused(c)).length : 0; }
+// Neueste zuerst: der jüngste Teil der Unit vorn, innerhalb eines Teils Buchreihenfolge
+function newestFirst(cs) {
+  const rank = new Map(); cs.forEach(c => { const p = c.part || ""; if (!rank.has(p)) rank.set(p, rank.size); });
+  return cs.map((c, i) => [c, i]).sort((x, y) => rank.get(y[0].part || "") - rank.get(x[0].part || "") || x[1] - y[1]).map(x => x[0]);
+}
 function newCards(all) {
   const cs = cardsL().filter(c => c.level === 0 && !isPaused(c)), u = L().pos && L().pos.u;
   if (!u) return cs;
-  const cur = cs.filter(c => c.unit === u), old = cs.filter(c => c.unit !== u).sort((a, b) => (b.imp ?? 50) - (a.imp ?? 50));
+  const cur = newestFirst(cs.filter(c => c.unit === u)), old = cs.filter(c => c.unit !== u).sort((a, b) => (b.imp ?? 50) - (a.imp ?? 50));
   if (all) return cur.concat(old);
-  const n = newLeft(), quota = catchup() ? Math.max(0, catchup() - (perLang("oldBy")[S.cur] || 0)) : 0;
-  const q = Math.min(old.length, catchup() ? Math.max(quota, n - cur.length) : 0);
-  return cur.slice(0, Math.max(0, n - q)).concat(old.slice(0, q));
+  // Aktuelle Unit zuerst (Tageslimit), die alten von „Altes nachholen“ kommen zusätzlich; ist die aktuelle Unit fertig, füllen alte den Rest auf
+  const n = newLeft(), take = Math.min(cur.length, n), q = Math.min(old.length, oldQuota() + (catchup() ? n - take : 0));
+  return cur.slice(0, take).concat(old.slice(0, q));
 }
 function catchupCard() {
   if (L().kind === "verbs" || !L().pos) return "";
@@ -1610,7 +1620,7 @@ function catchupCard() {
   const k = catchup();
   return `<section class="panel catchup"><div class="spread"><div><span class="eyebrow">Altes nachholen</span><br><b>Noch ${old} ${old === 1 ? "Wort" : "Wörter"} aus früheren Units</b></div></div>
     <div class="chips" role="group" aria-label="Alte Wörter pro Tag">${[[0, "Aus"], [3, "3 pro Tag"], [5, "5 pro Tag"], [10, "10 pro Tag"]].map(([n, t]) => `<button class="chip" data-catch="${n}" aria-pressed="${k === n}">${t}</button>`).join("")}</div>
-    <p class="muted small">Die aktuellen Wörter kommen zuerst. Von den alten kommen die wichtigsten zuerst: häufig im echten Englisch, fett im Buch, kommen im Buch öfter vor.</p></section>`;
+    <p class="muted small">Die aktuellen Wörter kommen zuerst. Die alten kommen jeden Tag zusätzlich dazu, die wichtigsten zuerst: häufig im echten Englisch, fett im Buch, kommen im Buch öfter vor.</p></section>`;
 }
 function setPos(u, n) {
   const l = L(), us = unitList(), i = us.indexOf(u), len = unitCards(u).length, before = newCards(true).length;
@@ -1695,9 +1705,27 @@ let P = null;
 const PLACE_FAST = 4000, PLACE_SAMPLE = 20;
 function placeable(u) { return cardsL().filter(c => c.unit === u && c.level === 0 && !c.pl && !isPaused(c)); }
 function canPlace(u) { return placeable(u).length >= 5; }
+// Kachel „Sortieren“ (Davids Wunsch): die wichtigsten alten Wörter, die noch nicht im Kasten sind,
+// nur aus Units, die mindestens OLD_GAP Units vor der aktuellen liegen („Wie weit seid ihr?“). Pro Durchgang OLD_N Wörter.
+const OLD_GAP = 3, OLD_N = 20;
+function oldPlaceable() {
+  const p = L().pos; if (!p || L().kind === "verbs") return [];
+  const us = unitList(), i = us.indexOf(p.u); if (i < OLD_GAP) return [];
+  const ok = new Set(us.slice(0, i - OLD_GAP + 1));
+  return cardsL().filter(c => ok.has(c.unit) && c.level === 0 && !c.pl && !isPaused(c) && c.en && c.de).sort((a, b) => (b.imp ?? 50) - (a.imp ?? 50));
+}
+// Kachel „Sortieren“ ist immer da; wenn es nichts zu sortieren gibt, sagt sie warum.
+function placeInfo() {
+  const n = oldPlaceable().length; if (n) return [`${n} alte ${n === 1 ? "Wort" : "Wörter"} prüfen`, ""];
+  const p = L().pos, i = p ? unitList().indexOf(p.u) : -1;
+  if (!p) return ["Erst „Wie weit seid ihr?“ einstellen", "Stell zuerst bei „Wie weit seid ihr?“ ein, wo ihr im Buch seid. Sortiert werden Wörter aus Units, die mindestens 3 Units zurückliegen."];
+  if (i < OLD_GAP) return ["Noch keine alten Units", `Sortiert werden nur Units, die mindestens 3 Units vor „${p.u}“ liegen. Die gibt es noch nicht.`];
+  return ["Alles sortiert", "Alle alten Wörter sind schon sortiert oder im Kasten."];
+}
 function startPlace(u) {
-  const ids = shuffle(placeable(u).map(c => c.id));
-  P = { unit: u, queue: ids, total: ids.length, known: 0, unsure: 0, unknown: 0, sample: ids.length > PLACE_SAMPLE + 10 ? PLACE_SAMPLE : 0,
+  const old = u === null, ids = old ? shuffle(oldPlaceable().slice(0, OLD_N).map(c => c.id)) : shuffle(placeable(u).map(c => c.id));
+  if (!ids.length) return toast("Gerade gibt es keine alten Wörter zum Sortieren.");
+  P = { old, unit: old ? "Alte Wörter" : u, queue: ids, total: ids.length, known: 0, unsure: 0, unknown: 0, sample: !old && ids.length > PLACE_SAMPLE + 10 ? PLACE_SAMPLE : 0,
         sk: 0, bulk: "", last: Date.now(), newBadges: [] };
   renderPlace();
 }
@@ -1763,19 +1791,19 @@ function renderPlace() {
 }
 function renderPlaceDone() {
   P.finished = true; checkBadges(); save();
-  const nextU = [...new Set(cardsL().map(c => c.unit))].find(u => u !== P.unit && canPlace(u));
+  const nextU = P.old ? (oldPlaceable().length ? null : "") : [...new Set(cardsL().map(c => c.unit))].find(u => u !== P.unit && canPlace(u));
   app.replaceChildren(h(`<div class="done">
-    <p class="eyebrow">„${esc(P.unit)}“ sortiert</p>
+    <p class="eyebrow">${P.old ? "Alte Wörter sortiert" : `„${esc(P.unit)}“ sortiert`}</p>
     <div class="score">${P.known + P.unsure}</div>
     <p>${P.known + P.unsure === 1 ? "Wort kennst" : "Wörter kennst"} du schon.${P.bulk === "known" ? " Die Stichprobe saß fast komplett, darum gilt die ganze Unit als gekonnt." : P.bulk ? " Die Stichprobe war noch wackelig, darum lernst du den Rest der Unit nach und nach neu." : ""}</p>
     <p class="muted small">${P.known} sitzen und kommen verteilt über die nächsten Wochen zur Kontrolle, ${P.unsure} unsicher kommen in den nächsten Tagen.</p>
     ${P.unknown ? `<p class="muted">${P.unknown} ${P.unknown === 1 ? "Wort lernst" : "Wörter lernst"} du neu, nach und nach, wenn Platz ist.</p>` : ""}
     ${kastenHtml(levelCounts())}
     ${P.newBadges.length ? `<div class="newbadges">${P.newBadges.map(b => `<div class="badge got"><span>${b.icon}</span><b>${esc(b.name)}</b></div>`).join("")}</div>` : ""}
-    <div class="row" style="justify-content:center">${nextU ? `<button class="btn" id="nextU">Nächste Unit sortieren</button>` : ""}<button class="btn ${nextU ? "ghost" : ""}" id="home">Fertig</button></div>
+    <div class="row" style="justify-content:center">${nextU || nextU === null ? `<button class="btn" id="nextU">${nextU === null ? "Weitere alte Wörter" : "Nächste Unit sortieren"}</button>` : ""}<button class="btn ${nextU || nextU === null ? "ghost" : ""}" id="home">Fertig</button></div>
   </div>`));
   if (P.known + P.unsure) confetti();
-  if (nextU) $("#nextU").onclick = () => startPlace(nextU);
+  if ($("#nextU")) $("#nextU").onclick = () => startPlace(nextU);
   $("#home").onclick = () => { P = null; renderHome(); };
   window.scrollTo(0, 0);
 }
@@ -2004,6 +2032,7 @@ function playSection() {
       ${tile("tAlbum", "📒", "Sticker-Album", albumOpenCount().join(" von "), S.albumNew ? "Neue Seite!" : "")}
       ${duel ? tile("tSprint", "⏱️", "Auf Zeit üben", recs ? `${recs} ${recs === 1 ? "Rekord" : "Rekorde"}` : "Jag deinen Rekord", "") : ""}
       ${duel ? tile("tDuel", "⚔️", "Duell", tally.length ? tally.slice(0, 2).map(([nm, w]) => `${esc(nm)} ${w}`).join(" : ") : "Zu zweit an einem Handy", "") : ""}
+      ${L().kind === "verbs" ? "" : tile("tPlace", "🗂️", "Sortieren", placeInfo()[0], "")}
       ${has ? tile("tPick", "🎯", "Spezielle Vokabeln üben", "Du wählst Wörter und Übung", "") : ""}
       ${tile("tBadges", "🏅", "Abzeichen", `${earned} von ${BADGES.length}`, "")}
     </div>
@@ -2016,6 +2045,7 @@ function bindPlay() {
   $("#tBadges").onclick = () => renderBadges();
   if ($("#tSprint")) $("#tSprint").onclick = renderSprint;
   if ($("#tPick")) $("#tPick").onclick = renderPick;
+  if ($("#tPlace")) $("#tPlace").onclick = () => { const [, why] = placeInfo(); why ? toast(why) : startPlace(null); };
   if ($("#tDuel")) $("#tDuel").onclick = renderDuelSetup;
 }
 function renderWelt() {
@@ -2164,11 +2194,14 @@ function sound(k) {
 // ---------- Vokabeln hinzufügen ----------
 let rows = [], photo = null, importName = "";
 function parseList(text) {
-  const out = []; let name = "";
+  const out = []; let name = "", part = "";
   for (let line of String(text).split(/\r?\n/)) {
     line = line.trim();
     if (!line || line.startsWith("```")) continue;
-    if (line.startsWith("#")) { if (!name) name = line.replace(/^#+\s*/, "").trim(); continue; }
+    // „## Teil 2“ (zwei oder mehr #) = Abschnitt im Buch, alle folgenden Wörter gehören dazu; „# Unit 2“ = Name der Unit
+    const sub = /^#{2,}\s*(?:(?:Teil|Part|Partie|Abschnitt)\s+)?(.+)$/i.exec(line);
+    if (sub) { part = sub[1].trim().slice(0, 12); continue; }
+    if (/^#\s/.test(line) || /^#[^\p{L}\d]/u.test(line) || line === "#") { if (!name) name = line.replace(/^#+\s*/, "").trim(); continue; }
     line = line.replace(/^(?:[-*•]|\d+[.)])\s+/, "");
     let parts = line.split(/\s*;\s*/);
     if (parts.length < 2) parts = line.split(/\s*(?:\t|\s=\s|\s[–—-]\s|\|)\s*/);
@@ -2181,6 +2214,7 @@ function parseList(text) {
     const r = { en: parts[0].trim(), de: rest[0], ex: rest.slice(1).filter(Boolean).join("; ") };
     if (tags.length) r.tags = tags.slice(0, 5);
     if (wa.length) r.wa = waClean(wa.join(" ")) || undefined;
+    if (part) r.part = part;
     if (r.de) out.push(r);
   }
   return { name, rows: out };
@@ -2278,9 +2312,10 @@ function renderImport(prefill) {
     const unit = $("#unitName").value.trim() || "Neue Unit";
     const good = rows.filter(r => r.en.trim() && r.de.trim());
     if (!good.length) { toast("Die Liste ist leer"); return; }
-    const added = addCards(unit, good);
+    const added = addCards(unit, good), parted = good.some(r => r.part);
+    if (parted) bookOrder(unit, good);   // mit Abschnitten: Reihenfolge wie in der Liste, damit „Wie weit seid ihr?“ stimmt
     save(); rows = []; photo = null; importName = "";
-    toast(added ? `${added} Vokabeln übernommen` : "Diese Vokabeln sind schon in der Unit"); renderHome();
+    toast(added ? `${added} Vokabeln übernommen` : parted ? "Schon in der Unit. Abschnitte sind jetzt ergänzt." : "Diese Vokabeln sind schon in der Unit"); renderHome();
   };
   if (rows.length) renderReview();
 }
