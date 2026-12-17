@@ -1043,18 +1043,12 @@ async function openCity(cityUrl, root, api) {
       const insc = canvasTex(512, 256, c => { c.fillStyle = "#D8D1C3"; c.fillRect(0, 0, 512, 256); c.fillStyle = "#6E675C"; c.textAlign = "center"; c.font = "bold 54px serif"; c.fillText("LOUIS XIII", 256, 80);
         c.font = "30px serif"; c.fillText("1610 – 1643", 256, 128); c.font = "20px serif"; ["CETTE STATUE", "ŒUVRE DE DUPATY ET CORTOT", "ÉLEVÉE LE 4 NOVEMBRE 1829"].forEach((t, k) => c.fillText(t, 256, 170 + k * 26)); });
       lvTag(g, 1, () => { for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshLambertMaterial({ map: insc })); p.position.set(0, 2.9, sd * 1.4); if (sd < 0) p.rotation.y = Math.PI; g.add(p); } });
-      // Ross und Reiter als Vollplastik aus dem Seitenfoto (Umriss + Fototiefe, Breiten, Armrichtung, Kopfwendung und Beine nach Front- und Schrägfotos,
-      // Gesicht aus einem zweiten Foto), auf der Marmorplinthe
+      // Ross und Reiter als echtes 3D-Netz (tools/ludwig13/LIESMICH.md): Grundform Scan „Equestrian statue of Marcus Aurelius“ (alessio.langella), nach den Fotos umgeformt;
+      // Gesicht nach der Büste „Gustav II Adolf“ (blenderizm), linke Hand „Hand Gesture1“ (Nol22), Stiefel „Renaissance Boots“ (RomarovArt), Schweif aus „Louis XIV à Versailles“ (pattarrian),
+      // alle Sketchfab, CC BY 4.0; Mäntel mit Blender-Stoffsimulation, Locken, Mähne, Lederschurz und Zügel gerechnet
       const h = new THREE.Group(); h.position.y = 4.85; g.add(h); h.userData.lv = 1;
       const pl = new THREE.Mesh(new THREE.BoxGeometry(4.3, .3, 1.6).translate(0, .1, 0), mar); pl.castShadow = pl.receiveShadow = true; pl.userData.lv = 1; h.add(pl);
-      photoStatue(h)("louis13.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); }, { st: lite ? 2 : 1, lv: 1, ab: .85, view: "seite" });
-      shapeMesh(h)("louis13-vorn.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-vorn-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "v32", von: 73, bis: 98 });   // Pferd und Reiterbeine von vorn: Frontfoto (Foto 32) auf den echten Tiefen des Modells (tools/foto-statue/vorn3d.py), je Blickrichtung ein Foto
-      shapeMesh(h)("louis13-vorn6.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-vorn6-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "v6", von: 44, bis: 73 });   // ebenso schräg von vorn links (Foto 6)
-      shapeMesh(h)("louis13-hinten.png", m => { m.position.set(-2.12, .23, 0); }, { tex: "louis13-hinten-tex.jpg", selbst: .4, lv: 1, ab: .85, view: "hinten", von: -75, bis: -20 });   // von hinten (Commons „… 2023-05-06 - 1“)
-      photoStatue(h)("louis13-kopf.png", "louis13-kopf-tex.jpg", .01, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.45, 3.578, -0.046); }, { lv: 1, ab: .85, view: "seite", ohne: ["hinten"] });   // Kopf mit Gesicht aus dem Frontfoto (kopf3d.py), Blickrichtung aus dem Kamerastandort von Foto 6
-      photoStatue(h)("louis13-rumpf.png", "louis13-rumpf-tex.jpg", .015, m => { m.quaternion.set(-0.1788, -0.5043, -0.0959, 0.8394); m.position.set(-0.851, 2.919, -0.289); }, { lv: 1, ab: .85, view: "seite", ohne: ["hinten"] });   // Oberkörper mit Mantelfalten und linker Hand aus dem Frontfoto
-      shapeMesh(h)("louis13-arm.png", m => { m.position.set(-2.12, .23, 0); }, { lv: 1, ab: .85, view: "seite", ohne: ["hinten"] });   // rechter Arm mit Zeigehand und linke Hand, echt 3D (Lage aus vier Fotos trianguliert)
-      for (const sz of [1, -1]) photoStatue(h)("louis13-bein.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); m.scale.z = sz; }, { st: lite ? 2 : 1, lv: 1, ab: .85, view: "seite" });   // Reiterbeine links und rechts am Pferd
+      shapeMesh(h)(lite ? "louis13-3d-lite.png" : "louis13-3d.png", m => { m.position.set(0, .25, 0); }, { color: "#E2DDD2", lv: 1, ab: .85 });
       g.userData.top = 9; return g;
     },
     carrousel() {
