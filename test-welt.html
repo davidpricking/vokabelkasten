@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>html,body{margin:0;height:100%;background:#000}</style></head><body><div id="root" style="position:fixed;inset:0"></div>
+<script type="module">
+const q=new URLSearchParams(location.search), N=+(q.get('n')||600), U=+(q.get('u')||10), teil=q.get('teil')||undefined;
+const cards=Array.from({length:N},(_,i)=>({id:'c'+i,en:'mot'+i,de:'Wort'+i,level:6}));
+const units=Array.from({length:U},(_,i)=>({key:'u'+i,done:true}));
+const state={};
+const api={cards:()=>cards,units:()=>units,state,save:()=>{},treasure:{claim:()=>{}},say:null,sound:()=>{},confetti:()=>{},onClose:()=>{},teil,streak:()=>0};
+const m=await import('./welt/paris.js'); window.__w=await m.open(document.getElementById('root'),api);
+</script></body></html>

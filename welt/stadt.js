@@ -867,6 +867,27 @@ async function openCity(cityUrl, root, api) {
       let p = holder; while (p && !p.userData.site) p = p.parent; if (p) p.userData.site.adopt(mesh); }).catch(() => {}); };
   // Vollplastik aus einem Foto (tools/foto-statue): Bild doppelt breit, links Vorderseite, rechts Rückseite; R/G = z (16 bit, −1…1 m), B = Abstand zum Umriss
   // (128 = Rand, 40 je Zelle). Beide Seiten treffen sich am Umriss, Randpunkte rücken auf die genaue Kante; Textur = Fotoschattierung, von der Seite projiziert.
+  // Frei geformtes Netz (z. B. Arm mit Hand einer Statue, tools/foto-statue/arm.py) als Bytes in einem Grauwert-PNG: Kopf n, m, Indexbreite, Ursprung xyz + Maßstab, dann uint16-Punkte und Dreiecke
+  // Mehrere Fassungen einer Figur je Blickrichtung: o.view "vorn" zeigt das Foto auf echten Tiefen, wenn man aus dem Bereich o.von–o.bis (Grad, Blickrichtung um die Figur) schaut, sonst das Seitenmodell (o.view "seite"); harter Wechsel, kein Rauschen
+  const viewSwap = [], _vs = new THREE.Vector3(), D2R = Math.PI / 180;
+  const stepViewSwap = () => { const act = new Map(); for (const e of viewSwap) { const hd = e[0].parent; if (!hd) continue; if (!act.has(hd.parent)) { _vs.copy(camera.position); hd.worldToLocal(_vs); act.set(hd.parent, { az: Math.atan2(_vs.x, -_vs.z), el: Math.atan2(_vs.y - 2.1, Math.hypot(_vs.x, _vs.z)), e: null }); }
+      const b = act.get(hd.parent); if (e[1] && b.az >= e[2] && b.az < e[3] && b.el < .33) b.e = e; }   // Fotos sind von unten aufgenommen: von oben (> 19°) das Seitenmodell
+    for (const e of viewSwap) { const hd = e[0].parent; if (!hd) continue; const a = act.get(hd.parent).e, on = e[1] ? e === a : !a || (e[4] !== "alle" && !e[4].includes(a[1])); if (e[0].userData.vsOn !== on) { e[0].userData.vsOn = on; e[0].material.visible = on; } } };
+  const vsAdd = (mesh, o) => { if (o.view) viewSwap.push([mesh, o.view === "seite" ? null : o.view, (o.von ?? 0) * D2R, (o.bis ?? 0) * D2R, o.ohne || "alle"]); };
+  const shapeMesh = g => (file, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
+    fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
+      const cv = document.createElement("canvas"); cv.width = bm.width; cv.height = bm.height; const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(bm, 0, 0); if (bm.close) bm.close();
+      const px = c.getImageData(0, 0, cv.width, cv.height).data, u8 = new Uint8Array(px.length / 4); for (let i = 0; i < u8.length; i++) u8[i] = px[i * 4]; const buf = u8.buffer;   // Bytes stecken verlustfrei im Grauwert-PNG
+      const [n, m, ib] = new Uint32Array(buf, 0, 3), f = new Float32Array(buf, 12, 4), q = new Uint16Array(buf, 28, n * 3), pos = new Float32Array(n * 3);
+      for (let i = 0; i < n * 3; i++) pos[i] = f[i % 3] + q[i] * f[3];
+      const ibb = ib & 15, ie = 28 + n * 6 + m * 3 * ibb, idx = ibb === 4 ? new Uint32Array(buf.slice(28 + n * 6, ie)) : new Uint16Array(buf.slice(28 + n * 6, ie));
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
+      if (ib & 32) { const uq = new Uint16Array(buf.slice(ie, ie + n * 4)), uv = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) uv[i] = uq[i] / 65535; geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); }   // Bildkoordinaten (Foto)
+      const mat = new THREE.MeshLambertMaterial({ color: o.color || (o.tex ? "#F6F2E8" : "#D3CFC6"), emissive: C(o.selbst ? "#FFFFFF" : "#FFE9C4"), emissiveIntensity: 0 }); if (!o.selbst) glowing.push([mat, .35]);   // selbst: Foto trägt sein Licht schon, leuchtet etwas aus sich
+      const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
+      if (o.tex) new THREE.TextureLoader().load(new URL("reliefs/" + o.tex, cityUrl).href, t => { if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat.map = t; if (o.selbst) { mat.emissiveMap = t; mat.emissiveIntensity = o.selbst; } mat.needsUpdate = true; });
+      vsAdd(mesh, o);
+      let p = holder; while (p && !p.userData.site) p = p.parent; if (p) { const st2 = p.userData.site; if (o.ab != null) { (st2.late ||= []).push([mesh, o.ab]); siteLevel(st2, st2.p); } else st2.adopt(mesh); } }).catch(() => {}); };
   const photoStatue = g => (file, tex, step, place, o = {}) => { const holder = new THREE.Group(); if (o.lv) holder.userData.lv = o.lv; g.add(holder);
     fetch(new URL("reliefs/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" })).then(bm => {
       const IW = bm.width, W = IW / 2, H = bm.height, cv = document.createElement("canvas"); cv.width = IW; cv.height = H; const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(bm, 0, 0); if (bm.close) bm.close();
@@ -880,9 +901,11 @@ async function openCity(cityUrl, root, api) {
         for (const t of tris) { if (!t.some(k => n[k])) continue; for (const k of [0, 1]) { const v = t.map(e => vert(q[e][0], q[e][1], k)); idx.push(...(k ? [v[0], v[2], v[1]] : v)); } } }
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
       const mat = new THREE.MeshLambertMaterial({ color: o.color || "#F6F2E8", emissive: C("#FFE9C4"), emissiveIntensity: 0 }); glowing.push([mat, .35]);
-      new THREE.TextureLoader().load(new URL("reliefs/" + tex, cityUrl).href, t => { if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; mat.map = t; mat.needsUpdate = true; });
       const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; place(mesh); holder.add(mesh);
-      let p = holder; while (p && !p.userData.site) p = p.parent; if (p) p.userData.site.adopt(mesh); }).catch(() => {}); };
+      vsAdd(mesh, o);
+      new THREE.TextureLoader().load(new URL("reliefs/" + tex, cityUrl).href, t => { if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; for (const m of new Set([mat, mesh.material])) { m.map = t; m.needsUpdate = true; } });
+      // auf einer Baustelle: mitschneiden, oder mit o.ab erst ab diesem Baufortschritt als Ganzes aufsetzen (Standbild kommt zuletzt auf den Sockel)
+      let p = holder; while (p && !p.userData.site) p = p.parent; if (p) { const st2 = p.userData.site; if (o.ab != null) { (st2.late ||= []).push([mesh, o.ab]); siteLevel(st2, st2.p); } else st2.adopt(mesh); } }).catch(() => {}); };
   // Statuen als kompaktes Netz (Silhouetten-Hülle aus freien Fotos, tools/statue-huelle.py): "VKM1", Punkte, Indizes, Kasten, Punkte als 16 bit
   const vkmCache = {}, loadVKM = file => vkmCache[file] ||= fetch(new URL("modelle/" + file, cityUrl)).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => {
     const dv = new DataView(b), nv = dv.getUint32(4, true), ni = dv.getUint32(8, true), lo = [0, 1, 2].map(i => dv.getFloat32(12 + i * 4, true)), hi = [0, 1, 2].map(i => dv.getFloat32(24 + i * 4, true));
@@ -1020,10 +1043,12 @@ async function openCity(cityUrl, root, api) {
       const insc = canvasTex(512, 256, c => { c.fillStyle = "#D8D1C3"; c.fillRect(0, 0, 512, 256); c.fillStyle = "#6E675C"; c.textAlign = "center"; c.font = "bold 54px serif"; c.fillText("LOUIS XIII", 256, 80);
         c.font = "30px serif"; c.fillText("1610 – 1643", 256, 128); c.font = "20px serif"; ["CETTE STATUE", "ŒUVRE DE DUPATY ET CORTOT", "ÉLEVÉE LE 4 NOVEMBRE 1829"].forEach((t, k) => c.fillText(t, 256, 170 + k * 26)); });
       lvTag(g, 1, () => { for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshLambertMaterial({ map: insc })); p.position.set(0, 2.9, sd * 1.4); if (sd < 0) p.rotation.y = Math.PI; g.add(p); } });
-      // Ross und Reiter als Vollplastik aus dem Seitenfoto (Umriss + Fototiefe, Breiten nach Front- und Schrägfotos), auf der Marmorplinthe
+      // Ross und Reiter als echtes 3D-Netz (tools/ludwig13/LIESMICH.md): Grundform Scan „Equestrian statue of Marcus Aurelius“ (alessio.langella), nach den Fotos umgeformt;
+      // Gesicht nach der Büste „Gustav II Adolf“ (blenderizm), linke Hand „Hand Gesture1“ (Nol22), Stiefel „Renaissance Boots“ (RomarovArt), Schweif aus „Louis XIV à Versailles“ (pattarrian),
+      // alle Sketchfab, CC BY 4.0; Mäntel mit Blender-Stoffsimulation, Locken, Mähne, Lederschurz und Zügel gerechnet
       const h = new THREE.Group(); h.position.y = 4.85; g.add(h); h.userData.lv = 1;
       const pl = new THREE.Mesh(new THREE.BoxGeometry(4.3, .3, 1.6).translate(0, .1, 0), mar); pl.castShadow = pl.receiveShadow = true; pl.userData.lv = 1; h.add(pl);
-      photoStatue(h)("louis13.png", "louis13-tex.jpg", .025, m => { m.position.set(-2.12, .23, 0); }, { st: lite ? 2 : 1, lv: 1 });
+      shapeMesh(h)(lite ? "louis13-3d-lite.png" : "louis13-3d.png", m => { m.position.set(0, .25, 0); }, { color: "#E2DDD2", lv: 1, ab: .85 });
       g.userData.top = 9; return g;
     },
     carrousel() {
@@ -2389,12 +2414,12 @@ async function openCity(cityUrl, root, api) {
       for (let y = gy, n = 0; y < gy + H - .1; y += 2, n++) for (let f = 0; f < 4; f++) { const c4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]], [a1, b1] = c4[f], [a2, b2] = c4[(f + 1) % 4];
         strut(bag, a1 * w / 2, y, b1 * w / 2, a2 * w / 2, y, b2 * w / 2, .08, YEL); if (n % 2) strut(bag, a1 * w / 2, y, b1 * w / 2, a2 * w / 2, y + 2, b2 * w / 2, .07, YEL); else strut(bag, a2 * w / 2, y, b2 * w / 2, a1 * w / 2, y + 2, b1 * w / 2, .07, YEL); }
       // drehender Oberteil (Koordinaten relativ zur Mastspitze): Drehkranz, Führerhaus, Turmspitze, Ausleger, Gegenausleger mit Ballast, Abspannungen
-      cube(sl, 0, 0, 0, 2.8, .8, 2.8, DK); cube(sl, 1.2, -1.6, 1.9, 1.7, 2.2, 1.6, YEL); cube(sl, 1.2, -1.2, 2.72, 1.4, 1.2, .05, C("#35506B"));
+      cube(sl, 0, 0, 0, 2.8, .8, 2.8, DK); cube(sl, 1.2, -1.6, 1.9, 1.7, 2.2, 1.6, YEL); cube(sl, 1.2, -1.2, 2.7, 1.4, 1.2, .12, C("#35506B"));
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) strut(sl, a * .9, .8, b * .9, 0, 8, 0, .12, YEL);
       for (const z of [-.8, .8]) strut(sl, 0, .9, z, L, .9, z, .12, YEL); strut(sl, 0, 2.4, 0, L, 2.1, 0, .12, YEL);
       for (let x = 0, n = 0; x < L - .1; x += 2.4, n++) { const x2 = Math.min(L, x + 2.4); strut(sl, x, .9, -.8, x, .9, .8, .06, YEL); for (const z of [-.8, .8]) strut(sl, n % 2 ? x : x2, .9, z, n % 2 ? x2 : x, 2.4 - x * .3 / L, 0, .06, YEL); }
-      for (const z of [-.8, .8]) strut(sl, 0, .9, z, -15, .9, z, .14, YEL); cube(sl, -9, .8, 0, 12, .15, 1.8, C("#9A9489"));
-      for (let k = 0; k < 4; k++) cube(sl, -14.4 + k * .75, -1.6, 0, .7, 2.5, 2.2, C("#B3AEA4"));
+      for (const z of [-.86, .86]) strut(sl, 0, .9, z, -15, .9, z, .14, YEL); cube(sl, -9, .64, 0, 12, .15, 1.8, C("#9A9489"));
+      for (let k = 0; k < 4; k++) cube(sl, -14.4 + k * .82, -1.6, 0, .7, 2.5, 2.2, C("#B3AEA4"));
       strut(sl, 0, 8, 0, L * .62, 2.3, 0, .05, DK); strut(sl, 0, 8, 0, -15, 1, 0, .05, DK);
       const crane = new THREE.Group(), mast = meshOf(bag, siteMat, !small && !lite), slew = meshOf(sl, siteMat, !small && !lite), top = new THREE.Group(); top.position.set(px, gy + H, pz); top.add(slew); crane.add(mast, top); mast.position.set(px, 0, pz);
       const tb = Bag(); cube(tb, -.8, -.4, -1, 1.6, .5, 2, DK); const trolley = meshOf(tb, siteMat, false); top.add(trolley);
@@ -2447,7 +2472,9 @@ async function openCity(cityUrl, root, api) {
   const PH_TYP = { sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
-    pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"] },
+    pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"],
+    carrousel: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Quadriga"], eustache: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "der Turm"],
+    pompidou: ["Fundament", "Stahlgerüst", "Glasfassade", "Rohre und Rolltreppe"], vosges: ["Fundament", "Sockel", "Gesims und Reiterstandbild", "das Reiterstandbild"] },
     PHASEN_OF = s => PH_TYP[s.mk.type] || ["Fundament", "Mauern", "Dach", "der Turm"], phaseOf = (s, p) => p < .15 ? 0 : p < .5 ? 1 : p < .85 || !s.hasT ? 2 : 3;
   function siteLevel(s, p) {
     const cA = s.cutAt(0, p), cT = s.cutAt(1, p), y = Math.max(cA, s.hasT ? cT : cA);
@@ -2456,7 +2483,7 @@ async function openCity(cityUrl, root, api) {
     let n = 0; while (n < s.spots.length && s.spots[n].t <= p) n++;
     s.poles.count = n * 2; s.planks.count = n; s.rails.count = n * 2; [s.poles, s.planks, s.rails].forEach(m => m.instanceMatrix.needsUpdate = true); s.nSpots = n; s.y = y;
     const ph = phaseOf(s, p); if (s.phase >= 0 && ph > s.phase && p < 1 && s.o.visible) { const wp = s.o.position; label("🏗️ Neue Bauphase: " + PHASEN_OF(s)[ph], wp.x, wp.y + Math.min(y, s.hi) + 14, wp.z, "bubble", 4.5); api.sound?.("good"); } s.phase = ph;
-    s.g.visible = p < 1 || s.fall > 0;
+    s.g.visible = p < 1 || s.fall > 0; (s.late || []).forEach(([h, a]) => h.visible = p >= a);
   }
   // Kran-Ablauf: Liste von Zielposen { a: Drehwinkel, r: Laufkatze, h: Hakenhöhe, d: Dauer, go: bei Ende }; Hakenhöhe in Bauwerk-Koordinaten
   const cranePose = (c, x, z) => ({ a: Math.atan2(-(z - c.pz), x - c.px), r: clamp(Math.hypot(x - c.px, z - c.pz), 4, c.L - 1) });
@@ -3267,6 +3294,7 @@ async function openCity(cityUrl, root, api) {
       if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
       if (u.cabins) { const ph = clamp((Math.sin(T * .18) * 1.25 + 1) / 2, 0, 1); u.cabins.forEach((c, k) => { const path = u.paths[k], d = path.len * (6 + (path.len - 12) * ease(k ? ph : 1 - ph)) / path.len, p = at(path, d);
         c.position.set(p.x - u.base[0], hAt(p.x, p.z) + u.bed + .3 - u.base[1], p.z - u.base[2]); c.rotation.y = p.a; }); } });
+    stepViewSwap();
     // Menschen
     people.forEach(p => {
       if (p.stand) { placePerson(p, p.x, p.z, Math.sin(T * .3 + p.k) * .5, 0, 0); return; }
