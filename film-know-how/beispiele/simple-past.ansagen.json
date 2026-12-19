@@ -1,0 +1,10 @@
+{
+  "sprache": "de-DE",
+  "stimmen": {"m": "Algieba", "w": "Kore"},
+  "ansagen": {
+    "g1": "{en:Yesterday I go to the park.} Klingt das richtig?",
+    "g2": "Hör genau hin: {en:yesterday} heißt, es ist schon vorbei.",
+    "g3": "Darum wird aus {en:go} in der Vergangenheit {en:went}.",
+    "g4": "{en:Yesterday I went to the park!}"
+  }
+}

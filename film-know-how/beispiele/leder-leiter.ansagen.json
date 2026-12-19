@@ -1,0 +1,10 @@
+{
+  "sprache": "de-DE",
+  "stimmen": {"m": "Algieba", "w": "Kore"},
+  "ansagen": {
+    "satz1": "Das englische Wort {en:ladder} klingt fast wie Leder.",
+    "satz2": "[amazed] Sieh hin: Das Leder streckt sich, Sprosse für Sprosse … [excited] bis eine Leiter vor dir steht!",
+    "merk1": "{en:Ladder}: Das Leder wird zur Leiter.",
+    "merk2": "Jetzt sprich mit: {en:Ladder}, das Leder wird zur Leiter."
+  }
+}

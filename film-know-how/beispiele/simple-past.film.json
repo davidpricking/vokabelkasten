@@ -1,0 +1,23 @@
+{
+  "titel": "simple past · Signalwort yesterday",
+  "kulisse": "kulisse-park.webp",
+  "kulisse_quelle": "KI-generiert, Google Gemini (gemini-3-pro-image), 19.12.2026",
+  "satz": ["Yesterday", "I", "go", "to", "the", "park."],
+  "signal": 0,
+  "verb": 2,
+  "verb_neu": "went",
+  "regel": "yesterday → simple past: go → went",
+  "ansagen": "simple-past.ansagen.json",
+  "ton": "../ausgabe/ton/",
+  "ablauf": [
+    {"pause": 0.4},
+    {"ansage": "g1", "bild": "satz"},
+    {"pause": 0.5},
+    {"ansage": "g2", "bild": "signal"},
+    {"pause": 0.3},
+    {"ansage": "g3", "bild": "verwandeln", "ab_stueck": 3},
+    {"pause": 0.5},
+    {"ansage": "g4", "bild": "richtig"},
+    {"pause": 1.4, "bild": "regel"}
+  ]
+}
