@@ -43,6 +43,9 @@ Nach jeder Änderung an den Dateien in `sw.js` die `VERSION` erhöhen, damit ins
 Reines HTML, CSS und JavaScript ohne Build-Schritt:
 
 - `index.html`, `style.css`, `app.js`: die App
+- `lernlogik.js`: FSRS, Fächer, Fälligkeit (reine Funktionen), `speicher.js`: Schema-Nummer und Prüfung von Sicherungen
+- `tests/`: `einheit.mjs` (Unit-Tests, `node tests/einheit.mjs`) und `rauchtest.mjs` (Browser-Test); laufen bei jedem PR
+- Regeln für die Arbeit am Repo: `CLAUDE.md`, Entscheidungen: `ENTSCHEIDUNGEN.md`
 - `grammar.js`: Grammatik-Themen mit Erklärungen und Aufgaben, aufgeteilt nach Klassenstufen
 - `sw.js`, `manifest.webmanifest`, `icons/`: Offline-Betrieb und Installation
 - `fonts/`: Bricolage Grotesque, Kalam und Atkinson Hyperlegible (SIL Open Font License), lokal eingebunden

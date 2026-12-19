@@ -1,5 +1,6 @@
 # Rauchtest bei jedem PR und jedem Push auf main: startet die App in einem echten Browser
-# und prüft Start, Runde, Neuladen, alten Spielstand und die Speicher-Warnung (tests/rauchtest.mjs).
+# und prüft Start, Runde, Neuladen, alten Spielstand, Speicher-Warnung und Sicherung (tests/rauchtest.mjs).
+# Vorher die Unit-Tests der Lernlogik und der Sicherungsprüfung (tests/einheit.mjs).
 name: Rauchtest
 on:
   pull_request:
@@ -16,5 +17,6 @@ jobs:
           node-version: 20
       - run: npm install --no-save playwright@1
       - run: npx playwright install --with-deps chromium
-      - run: node --check app.js && node --check sw.js
+      - run: node --check app.js && node --check sw.js && node --check lernlogik.js && node --check speicher.js
+      - run: node tests/einheit.mjs
       - run: node tests/rauchtest.mjs

@@ -1,0 +1,106 @@
+// Unit-Tests für die reine Lernlogik (lernlogik.js) und die Prüfung von Sicherungen (speicher.js).
+// Ohne Browser, in unter einer Sekunde: node tests/einheit.mjs
+process.env.TZ = "Europe/Berlin";
+import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
+const require = createRequire(import.meta.url);
+const L = require("../lernlogik.js");
+const SP = require("../speicher.js");
+
+let failed = 0, n = 0;
+function ok(cond, msg) { n++; if (!cond) { failed++; console.log("  ✗ " + msg); } }
+function eq(a, b, msg) { ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: erwartet ${JSON.stringify(b)}, bekommen ${JSON.stringify(a)}`); }
+const DAY = L.DAY;
+const T0 = new Date(2026, 8, 14, 17, 30).getTime();   // Montag, 14.9.2026, 17:30 Ortszeit
+const day0 = L.dayStart(T0);
+
+console.log("Fächer und Fälligkeit");
+{
+  const c = { level: 0, due: 0 };
+  const r = L.gradeCard(c, "good", T0, day0);
+  ok(r.wasNew && c.level === 1 && c.due === day0 + DAY, "neues Wort richtig: Fach 1, kommt morgen wieder");
+  const c2 = { level: 0, due: 0 }; L.gradeCard(c2, "bad", T0, day0);
+  ok(c2.level === 1 && c2.due === day0 + DAY, "neues Wort falsch: Fach 1, morgen");
+  const c3 = { level: 5, due: day0 }; L.gradeCard(c3, "bad", T0, day0);
+  ok(c3.level === 3 && c3.due === day0 + DAY, "falsch: zwei Fächer zurück, morgen wieder");
+  const c4 = { level: 1, due: day0 }; L.gradeCard(c4, "bad", T0, day0);
+  ok(c4.level === 1, "falsch in Fach 1: bleibt in Fach 1 (nie 0)");
+  const c5 = { level: 3, due: day0 }; L.gradeCard(c5, "near", T0, day0);
+  ok(c5.level === 3, "fast (Tippfehler): bleibt im Fach");
+  const c6 = { level: 3, due: day0 }; L.gradeCard(c6, "good", T0, day0);
+  ok(c6.level >= 4 && c6.due > day0 + DAY, "richtig: mindestens ein Fach weiter, später wieder");
+  const c7 = { level: 7, due: day0 }; L.gradeCard(c7, "good", T0, day0);
+  ok(c7.level === 7, "Fach 7 ist das Ende");
+  ok(c7.ivl <= 365, "nie länger als ein Jahr");
+}
+
+console.log("FSRS");
+{
+  const c = { level: 0, due: 0 }; L.gradeCard(c, "good", T0, day0);
+  ok(c.st > 0 && c.df >= 1 && c.df <= 10 && c.seen === T0, "neue Karte bekommt Stabilität und Schwierigkeit");
+  const a = { level: 3, due: day0 }, b = { level: 3, due: day0 };
+  L.gradeCard(a, "good", T0, day0); L.gradeCard(b, "near", T0, day0);
+  ok(a.ivl >= b.ivl, "richtig ergibt mindestens so langen Abstand wie fast");
+  const old = { level: 4, due: day0 }; L.fInit(old, T0);
+  ok(old.st === 8 && old.df === 5 && old.seen === day0 - 8 * DAY, "alte Karte ohne FSRS-Werte: Stabilität aus dem Fach geschätzt");
+  eq(L.fachFor(1), 1, "1 Tag = Fach 1"); eq(L.fachFor(30), 5, "30 Tage = Fach 5"); eq(L.fachFor(400), 7, "400 Tage = Fach 7");
+}
+
+console.log("Freies Üben");
+{
+  const c = { level: 4, due: day0 - 3 * DAY, ivl: 9, st: 9, df: 5, seen: T0 - 10 * DAY };
+  L.restCard(c, T0, day0);
+  ok(c.level === 4 && c.due === day0 + 9 * DAY && c.seen === T0, "richtig beim freien Üben: Fach bleibt, Wartezeit beginnt neu");
+}
+
+console.log("Fällig");
+{
+  const cs = [{ level: 3, due: T0 - 1 }, { level: 1, due: T0 - 5 }, { level: 1, due: T0 - 9 }, { level: 0, due: 0 }, { level: 2, due: T0 + DAY }];
+  const due = cs.filter(c => L.isDue(c, T0)).sort(L.dueOrder);
+  eq(due.map(c => c.level + ":" + (T0 - c.due)), ["1:9", "1:5", "3:1"], "nur fällige Karten im Kasten, niedrige Fächer und älteste zuerst");
+}
+
+console.log("Gleiches Verhalten wie bisher (Fingerabdruck)");
+{
+  // Feste Folge von 3000 Antworten. Ändert sich die Lernlogik, ändert sich der Fingerabdruck.
+  // Wenn die Änderung gewollt ist: neuen Wert eintragen und im PR begründen.
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const out = [];
+  for (let k = 0; k < 200; k++) {
+    let now = Date.UTC(2026, 0, 1) + Math.floor(rnd() * 1e10);
+    const c = rnd() < 0.3 ? { level: 1 + Math.floor(rnd() * 7), due: now - Math.floor(rnd() * 5 * DAY) } : { level: 0, due: 0 };
+    for (let i = 0; i < 15; i++) {
+      now += Math.floor(rnd() * 40 * DAY);
+      const r = ["good", "near", "bad", "rest"][Math.floor(rnd() * 4)];
+      if (r === "rest") { if (c.level > 0) L.restCard(c, now, L.dayStart(now)); } else L.gradeCard(c, r, now, L.dayStart(now));
+    }
+    out.push(c);
+  }
+  const fp = createHash("sha256").update(JSON.stringify(out)).digest("hex").slice(0, 16);
+  eq(fp, "eb0d51e93e244c8e", "Fingerabdruck der Lernlogik");
+}
+
+console.log("Sicherung prüfen");
+{
+  const good = { schema: 2, name: "X", cards: [{ id: "a", en: "dog", de: "Hund", level: 3, due: 5 }, { id: "b", en: "cat", de: "Katze", level: 0, due: 0 }], log: { "2026-09-14": { sec: 120, ans: 10 } } };
+  const r = SP.checkBackup(good);
+  ok(r.ok && r.fixed === 0 && r.summary.words === 2 && r.summary.inBox === 1 && r.summary.lastDay === "2026-09-14", "gute Sicherung wird angenommen");
+  ok(r.ok && r.data !== good, "Original bleibt unverändert");
+  ok(!SP.checkBackup(null).ok && !SP.checkBackup({}).ok && !SP.checkBackup("x").ok && !SP.checkBackup([]).ok, "keine Sicherung wird abgelehnt");
+  ok(SP.checkBackup({ cards: [] }).reason === "leer", "leere Sicherung wird abgelehnt");
+  ok(SP.checkBackup({ schema: 99, cards: good.cards }).reason === "neuer", "Sicherung aus neuerer Fassung wird abgelehnt");
+  const old = SP.checkBackup({ cards: good.cards });
+  ok(old.ok, "alte Sicherung ohne Schema-Nummer wird angenommen");
+  const broken = { cards: [...Array(8)].map((_, i) => ({ id: "c" + i, en: "w" + i, de: "W" + i, level: 1, due: 0 })).concat([{ en: "" }, 5]) };
+  ok(SP.checkBackup(broken).reason === "kaputt", "mehr als 10 % kaputte Wörter: abgelehnt");
+  const fix = SP.checkBackup({ cards: [...Array(20)].map((_, i) => ({ id: i < 2 ? "dup" : "c" + i, en: "w" + i, de: "W" + i, level: i === 3 ? 12 : i === 4 ? "x" : 2, due: i === 5 ? "morgen" : 0, st: i === 6 ? -1 : 3 })).concat([null]), log: { "2026-01-01": { ans: 1 }, kaputt: 5 } });
+  const ids = new Set(fix.data.cards.map(c => c.id));
+  ok(fix.ok && fix.data.cards.length === 20, "ein kaputtes Wort von 21: Rest wird angenommen");
+  ok(ids.size === 20, "doppelte ids werden ersetzt");
+  ok(fix.data.cards[3].level === 7 && fix.data.cards[4].level === 0 && fix.data.cards[5].due === 0 && !("st" in fix.data.cards[6]), "Fach, Fälligkeit und FSRS-Werte repariert");
+  ok(!("kaputt" in fix.data.log) && "2026-01-01" in fix.data.log, "kaputte Tagebuch-Einträge entfernt");
+  ok(fix.fixed >= 6, "Reparaturen werden gezählt");
+}
+
+console.log(failed ? `\n${failed} von ${n} Prüfungen fehlgeschlagen` : `\nAlle ${n} Prüfungen in Ordnung`);
+process.exit(failed ? 1 : 0);
