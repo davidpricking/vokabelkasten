@@ -1,0 +1,20 @@
+# Rauchtest bei jedem PR und jedem Push auf main: startet die App in einem echten Browser
+# und prüft Start, Runde, Neuladen, alten Spielstand und die Speicher-Warnung (tests/rauchtest.mjs).
+name: Rauchtest
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  rauchtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save playwright@1
+      - run: npx playwright install --with-deps chromium
+      - run: node --check app.js && node --check sw.js
+      - run: node tests/rauchtest.mjs
