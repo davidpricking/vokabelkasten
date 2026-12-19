@@ -659,7 +659,7 @@ async function openCity(cityUrl, root, api) {
   treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.setFromAxisAngle(BAUMUP, hash(i * 3.1) * 6.28), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
     _m.compose(_v.set(x, y, z), _q.setFromAxisAngle(BAUMUP, hash(i * 3.1) * 6.28), _s.set(.75 + s * .1, s * 1.3, .75 + s * .1)); trunkI.setMatrixAt(i, _m); });
   treeI.count = trunkI.count = treePts.length; treeI.castShadow = true; scene.add(treeI, trunkI);
-  if (JZ !== "sommer" && treePts.length) { const c = new THREE.Color(), BL = ["#F4C2D0", "#FFFFFF", "#F7D6E0"].map(C), HB = ["#D98C2B", "#C9682A", "#E3B23C", "#A8502A"].map(C);
+  if (JZ !== "sommer" && JZ !== "winter" && treePts.length) { const c = new THREE.Color(), BL = ["#F4C2D0", "#FFFFFF", "#F7D6E0"].map(C), HB = ["#D98C2B", "#C9682A", "#E3B23C", "#A8502A"].map(C);
     for (let i = 0; i < treePts.length; i++) { treeI.getColorAt(i, c); const h = hash(i * 1.7);
       if (JZ === "winter") c.lerp(C("#7F8B78"), .5).lerp(SNOWC, .35); else if (JZ === "fruehling") { if (h < .35) c.copy(BL[i % 3]); } else c.lerp(HB[i % 4], h < .7 ? .75 : .25); treeI.setColorAt(i, c); }
     treeI.instanceColor.needsUpdate = true; }
@@ -703,7 +703,7 @@ async function openCity(cityUrl, root, api) {
     if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { treeI.setMatrixAt(i, BAUM.M[i]); trunkI.setMatrixAt(i, BAUM.S[i]); } continue; } treeI.setMatrixAt(i, ZERO4); trunkI.setMatrixAt(i, ZERO4);
         const A = ARTEN.liste[artVon(i) % ARTEN.liste.length], voll = d <= ARTEN.R, n = voll ? A.n++ : A.m++, ma = voll ? A.ast : A.astM, mb = voll ? A.bl : A.blM; BAUM.M[i].decompose(_bv, _bq, _bs); const [x, z] = treePts[i], y = hAt(x, z), sc = _bs.x;
         _bm.compose(_bv.set(x, y, z), _bq, _bs.set(sc, sc * (.92 + hash(i * 2.1) * .16), sc)); ma.setMatrixAt(n, _bm); mb.setMatrixAt(n, _bm); treeI.getColorAt(i, _fcB); mb.setColorAt(n, _fcB.multiplyScalar(1.3)); }
-      ARTEN.liste.forEach(A => { A.ast.count = A.n; A.astM.count = A.m; A.bl.count = JZ === "winter" ? 0 : A.n; A.blM.count = JZ === "winter" ? 0 : A.m;
+      ARTEN.liste.forEach(A => { A.ast.count = A.n; A.astM.count = A.m; A.bl.count = A.n; A.blM.count = A.m;   // Blätter immer, auch im Winter (David 19.12.: sonst Krone in der Ferne, nah nur Stöckchen)
         for (const m of [A.ast, A.bl, A.astM, A.blM]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }); ch = true; }
     if (ch) [treeI, trunkI, treeF, trunkF].forEach(m => m.instanceMatrix.needsUpdate = true); }
   // Dezember: Lichterketten in den Bäumen (leuchten nur abends)
