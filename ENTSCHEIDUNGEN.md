@@ -21,3 +21,4 @@ Nummeriert, mit Datum und Grund. Nummern bleiben stabil; eine geänderte Entsche
 16. **Fehlerprotokoll bleibt auf dem Gerät**, ohne Namen und ohne Wortlisten, nur zum Kopieren im Eltern-Bereich (2026-12-19). Grund: Datenschutz.
 17. **Tests**: Rauchtest im Browser und Unit-Tests der Lernlogik laufen bei jedem PR; rot wird nicht gemergt (2026-12-19).
 18. **Bewusst nicht**: eigener Server, Datenbank, Konten, Framework-Umbau, Rollout-Skript (2026-12-19). Grund: teuer, bringt bei wenigen Nutzern ohne Server nichts.
+19. **Paris-Aussehen „Modell + Licht“ ist ein Schalter (🎨), Standard aus**; gespeichert nur auf dem Gerät, nicht im Spielstand. Bauen bei richtigen Wörtern bleibt wie bisher (2026-12-19). Grund: David will beide Looks ausprobieren und jederzeit zurück können.
