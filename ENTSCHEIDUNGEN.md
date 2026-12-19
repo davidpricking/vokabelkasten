@@ -22,3 +22,4 @@ Nummeriert, mit Datum und Grund. Nummern bleiben stabil; eine geänderte Entsche
 17. **Tests**: Rauchtest im Browser und Unit-Tests der Lernlogik laufen bei jedem PR; rot wird nicht gemergt (2026-12-19).
 18. **Bewusst nicht**: eigener Server, Datenbank, Konten, Framework-Umbau, Rollout-Skript (2026-12-19). Grund: teuer, bringt bei wenigen Nutzern ohne Server nichts.
 19. **Paris-Aussehen „Modell + Licht“ ist ein Schalter (🎨), Standard aus**; gespeichert nur auf dem Gerät, nicht im Spielstand. Bauen bei richtigen Wörtern bleibt wie bisher (2026-12-19). Grund: David will beide Looks ausprobieren und jederzeit zurück können.
+20. **Paris-Welt wird für Französisch-Lernende im Hintergrund vorgeladen** (nur WLAN, nicht im Datensparmodus, einmal je Start, nur Dateien des eigenen Viertels), ergänzt Nr. 13 (2026-12-19). Grund: David fand das erste Öffnen zu langsam; wer Englisch lernt, lädt weiter nichts.
