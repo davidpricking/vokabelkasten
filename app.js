@@ -142,8 +142,19 @@ function storeLoad(id) {
 }
 function save() {
   if (!S || !LANG_ID) return;
-  try { localStorage.setItem(langKey(LANG_ID), JSON.stringify(S)); } catch (e) {}
+  try { localStorage.setItem(langKey(LANG_ID), JSON.stringify(S)); saveWarn(false); } catch (e) { saveWarn(true); }
   if (HUB && HUB.name !== S.name) { HUB.name = S.name; hubSave(); }
+}
+// Speichern fehlgeschlagen (meist: Speicher des Browsers voll). Nicht still weiterlernen lassen,
+// sondern ein Band oben zeigen, das bleibt, bis das Speichern wieder klappt, mit Knopf zum Sichern als Datei.
+function saveWarn(on) {
+  let b = document.getElementById("saveWarn");
+  if (!on) { if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement("div"); b.id = "saveWarn"; b.className = "savewarn"; b.setAttribute("role", "alert");
+  b.innerHTML = `<b>Speichern klappt gerade nicht.</b> Der Speicher auf diesem Gerät ist vielleicht voll. Sichere deinen Lernstand jetzt als Datei, damit nichts verloren geht. <button class="btn small" type="button">Jetzt sichern</button>`;
+  b.querySelector("button").onclick = () => exportBackup();
+  document.body.prepend(b);
 }
 function hubSave() { try { localStorage.setItem(HUB_KEY, JSON.stringify(HUB)); } catch (e) {} }
 function hubApp(l) { return { id: l.id, name: l.name, code: l.code || "" }; }
@@ -530,7 +541,7 @@ function renderWelcome() {
   const go = name => { S.name = name; S.onboarded = true; save(); renderHome(); };
   $("#nameForm").onsubmit = e => { e.preventDefault(); go($("#nameIn").value.trim().slice(0, 30)); };
   $("#skip").onclick = () => go("");
-  setTimeout(() => $("#nameIn").focus(), 50);
+  setTimeout(() => $("#nameIn")?.focus(), 50);
 }
 // ---------- Startkacheln: erst die Sprache wählen, dann ist jede Sprache ein eigener Kasten ----------
 function appInfo(a) {
@@ -3448,7 +3459,15 @@ async function checkUpdate() {
   if (!srv) { toast("Version auf dem Server nicht lesbar"); return; }
   if (have && +srv.slice(1) <= +have.slice(1)) { toast(`Du hast die neueste Version (${srv.slice(1)})`); return; }
   toast(`Neue Version ${srv.slice(1)} wird geladen …`);
-  try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) {}
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg) {
+      await reg.update();
+      const w = reg.installing;
+      if (w) w.addEventListener("statechange", () => { if (w.state === "installed") swTakeOver(reg, true); });
+      swTakeOver(reg, true);
+    }
+  } catch (e) {}
   // Neu laden, sobald der neue Service Worker übernimmt, spätestens nach 15 Sekunden.
   let done = false; const go = () => { if (!done) { done = true; save(); location.reload(); } };
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("controllerchange", go, { once: true });
@@ -3954,19 +3973,30 @@ function renderStoreFull() {
   };
 }
 boot();
+// Nur auf der Startseite (oder im Hintergrund) und ohne laufende Runde darf eine neue Fassung übernehmen.
+function appIdle() { return !R && !G && !P && (document.visibilityState !== "visible" || !!$(".hero, .start")); }
+// Eine neue Fassung wartet, bis die App ruhig ist, und übernimmt erst dann. So treffen nie altes app.js und neue Dateien
+// mitten in einer Runde aufeinander. force: „Auf Update prüfen“ gedrückt, dann sofort.
+function swTakeOver(reg, force) {
+  if (!reg || !reg.waiting || !navigator.serviceWorker.controller) return;
+  if (force || appIdle()) { reg.waiting.postMessage("skip"); return; }
+  clearTimeout(swTakeOver.t); swTakeOver.t = setTimeout(() => swTakeOver(reg), 5000);
+}
 // Neue Fassung: beim Start und jedes Mal, wenn die App wieder in den Vordergrund kommt, nachsehen.
 // Ist eine neue Fassung aktiv, lädt die App sich einmal neu, aber nicht mitten in einer Runde.
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   const hadCtrl = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
-    const check = () => reg.update().catch(() => {});
+    const check = () => reg.update().then(() => swTakeOver(reg)).catch(() => {});
+    swTakeOver(reg);
+    reg.addEventListener("updatefound", () => { const w = reg.installing; if (w) w.addEventListener("statechange", () => { if (w.state === "installed") swTakeOver(reg); }); });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
     setInterval(check, 30 * 60 * 1000);
   }).catch(() => {});
   let reloading = false;
   const reloadSoon = () => {
     if (reloading) return;
-    if (R || document.visibilityState === "visible" && !$(".hero, .start")) { setTimeout(reloadSoon, 5000); return; }   // nur auf der Startseite oder im Hintergrund neu laden
+    if (!appIdle()) { setTimeout(reloadSoon, 5000); return; }
     reloading = true; location.reload();
   };
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtrl) reloadSoon(); });

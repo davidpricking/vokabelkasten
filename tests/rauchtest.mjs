@@ -1,0 +1,123 @@
+// Rauchtest: prüft in wenigen Sekunden, ob die App grundsätzlich noch läuft und der Lernstand sicher ist.
+// Läuft bei jedem PR als GitHub Action (.github/workflows/rauchtest.yml). Lokal: npm i playwright && node tests/rauchtest.mjs
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".woff2": "font/woff2" };
+const server = http.createServer((req, res) => {
+  let f = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
+  if (!f.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, "index.html");
+  fs.readFile(f, (err, data) => {
+    if (err) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }); res.end(data);
+  });
+});
+await new Promise(r => server.listen(0, r));
+const URL0 = `http://localhost:${server.address().port}/`;
+
+let failed = 0;
+const ok = (cond, msg) => { console.log((cond ? "  ✓ " : "  ✗ ") + msg); if (!cond) failed++; };
+const browser = await chromium.launch();
+async function fresh() {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  const page = await ctx.newPage(), errors = [];
+  page.on("pageerror", e => errors.push(e.message + " @ " + (e.stack || "").split("\n").slice(1, 3).join(" ")));
+  return { ctx, page, errors };
+}
+async function test(name, fn) {
+  console.log(name);
+  const t = await fresh();
+  try { await fn(t); } catch (e) { ok(false, "Abbruch: " + e.message.split("\n")[0]); }
+  ok(!t.errors.length, "keine JavaScript-Fehler" + (t.errors.length ? ": " + t.errors.join(" | ") : ""));
+  await t.ctx.close();
+}
+const store = page => page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+const langState = async page => { const s = await store(page); const k = Object.keys(s).find(k => k.startsWith("vokabelkasten.sprache.")); return k ? JSON.parse(s[k]) : null; };
+async function onboard(page, tile = 0) {
+  await page.goto(URL0);
+  await page.click(`.starttile[data-t="${tile}"]`);
+  await page.fill("#nameIn", "Testkind");
+  await page.click("button.btn.wide");
+  await page.waitForSelector("#go, .hero", { timeout: 5000 });
+}
+
+// 1. Alle Dateien, die der Service Worker vorab speichert, müssen existieren, sonst scheitert jedes Update.
+console.log("Service Worker");
+{
+  const sw = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8");
+  const files = JSON.parse(sw.match(/const FILES = (\[[\s\S]*?\]);/)[1]);
+  const missing = files.filter(f => f !== "./" && !fs.existsSync(path.join(ROOT, f)));
+  ok(!missing.length, `alle ${files.length} vorab gespeicherten Dateien vorhanden` + (missing.length ? ": fehlt " + missing.join(", ") : ""));
+  ok(!files.some(f => /^(welt\/|vendor\/three)/.test(f)), "3D-Welt wird nicht vorab geladen");
+}
+
+await test("Englisch: Start, Name, Startseite", async ({ page }) => {
+  await onboard(page, 0);
+  ok(await page.isVisible("#go"), "Knopf „Los geht's“ sichtbar");
+  const s = await langState(page);
+  ok(s && s.name === "Testkind" && s.cards.length > 0, "Name und Beispielwörter gespeichert");
+});
+
+await test("Französisch: Startseite", async ({ page }) => {
+  await onboard(page, 1);
+  ok(await page.isVisible("#go, .hero"), "Startseite sichtbar");
+});
+
+await test("Runde starten, Lernstand übersteht Neuladen", async ({ page }) => {
+  await onboard(page, 0);
+  await page.click("#go");
+  await page.waitForSelector("#next, #quit", { timeout: 5000 });
+  ok(await page.isVisible("#quit"), "Runde läuft");
+  if (await page.isVisible("#next")) await page.click("#next");
+  await page.reload();
+  await page.click(".starttile").catch(() => {});
+  await page.waitForSelector("#go, .hero", { timeout: 5000 });
+  const s = await langState(page);
+  ok(s && s.name === "Testkind" && s.cards.length >= 20, "nach Neuladen alles noch da");
+});
+
+await test("Alter Spielstand (vor der Sprachtrennung) wird übernommen", async ({ page }) => {
+  await page.goto(URL0);
+  await page.evaluate(() => {
+    localStorage.clear();
+    const cards = [["dog", "Hund"], ["cat", "Katze"], ["house", "Haus"]].map(([en, de], i) => ({ id: "c" + i, en, de, unit: "Unit 1", level: 3, due: 0 }));
+    localStorage.setItem("vokabelkasten.v1", JSON.stringify({ name: "Alt", cards, xp: 120 }));
+  });
+  await page.reload();
+  await page.waitForTimeout(500);
+  const s = await langState(page);
+  ok(s && s.cards.length === 3 && s.cards.every(c => c.level === 3), "Wörter und Fächer übernommen");
+  ok(s && s.xp === 120, "Punkte übernommen");
+});
+
+await test("Speichern scheitert: Warnung erscheint und geht wieder weg", async ({ page }) => {
+  await onboard(page, 0);
+  await page.evaluate(() => {
+    window.__set = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new DOMException("voll", "QuotaExceededError"); };
+  });
+  await page.click("#go");
+  await page.waitForSelector("#next, #quit", { timeout: 5000 });
+  if (await page.isVisible("#next")) await page.click("#next");
+  await page.click("#quit").catch(() => {});
+  await page.waitForSelector("#saveWarn", { timeout: 3000 });
+  ok(await page.isVisible("#saveWarn button"), "Warnband mit „Jetzt sichern“ sichtbar");
+  await page.evaluate(() => { Storage.prototype.setItem = window.__set; });
+  await page.click("#go");
+  await page.waitForSelector("#next, #quit", { timeout: 5000 });
+  if (await page.isVisible("#next")) await page.click("#next");
+  await page.click("#quit").catch(() => {});
+  await page.waitForTimeout(500);
+  ok(!(await page.isVisible("#saveWarn")), "Warnband weg, sobald Speichern wieder klappt");
+});
+
+await browser.close();
+server.close();
+console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : "\nAlles in Ordnung");
+process.exit(failed ? 1 : 0);
