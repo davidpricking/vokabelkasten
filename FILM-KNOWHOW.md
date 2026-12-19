@@ -381,6 +381,8 @@ Ohne erzeugte Stimmen läuft der Film trotzdem (stumm, mit geschätzter Dauer pr
 
 ### Beispiel 1: Eselsbrücke „ladder → Leder → Leiter“ (3D)
 
+> Die Dateien dieses Beispiels (`eselsbruecke.*`, `leder-leiter.*`, `kulisse-werkstatt.webp`) liegen nicht mehr im öffentlichen Repo, sondern privat in den Projektdateien unter `eselsbruecken-kino/film-know-how-beispiel/` (Eselsbrücken bleiben privat).
+
 Dateien: `eselsbruecke.html`, `eselsbruecke.js`, `spieler.js`, `leder-leiter.film.json`, `leder-leiter.ansagen.json`, `leder-leiter.glb`, `kulisse-werkstatt.webp`.
 
 Drehbuch (zwei Sätze + Merksatz zweimal):
