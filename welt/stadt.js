@@ -648,13 +648,28 @@ async function openCity(cityUrl, root, api) {
         const px = x + vx * j, py = y + vy * j, pz = z + vz * j, l = Math.hypot(vx, vy, vz); P.push(px, py, pz); Nn.push(vx / l, vy / l, vz / l);
         const sh = clamp(.6 + .34 * (py + .8) / 1.6 + .1 * Math.hypot(px, pz), .45, 1.08) * (.93 + hash(k * 7.7 + Math.round(vx * 41) + Math.round(vy * 23) * 5) * .14); Cc.push(sh, sh * 1.02, sh * .9); } });
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); return g; }
+  // Blätterkrone (David 19.12.): statt glatter Kugeln ein dunkler Kern plus Blätterbüschel-Karten mit der gemalten Blatt-Textur.
+  // So sehen ferne Bäume schon nach Blättern aus und der Wechsel zu den echten Baumarten fällt kaum auf. Gruppe 0 = Kern, Gruppe 1 = Karten.
+  function blattKrone(kern, nK, gr) { const P = [...kern.attributes.position.array], Nn = [...kern.attributes.normal.array], U = [], Cc = kern.attributes.color ? [...kern.attributes.color.array] : [];
+    const nc = P.length / 3; if (!Cc.length) for (let i = 0; i < nc; i++) Cc.push(.62, .64, .56); else for (let i = 0; i < Cc.length; i++) Cc[i] *= .72; for (let i = 0; i < nc; i++) U.push(.5, .5);
+    const parts = [[0, .02, 0, .82], [.52, .2, .12, .56], [-.46, .14, -.24, .6], [-.04, .48, .34, .54]], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < nK; k++) { const [px, py, pz, pr] = parts[k % 4], th = hash(k * 3.7) * 6.283, ph = Math.acos(1 - 2 * (.08 + hash(k * 5.3) * .84)) * .8;
+      v.set(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)); const cx = px + v.x * pr * .78, cy = py + v.y * pr * .78, cz = pz + v.z * pr * .78;
+      a.crossVectors(v, up).normalize(); if (a.lengthSq() < .01) a.set(1, 0, 0); b.crossVectors(v, a).normalize(); const rot = hash(k * 9.1) * 6.283, ca = Math.cos(rot), sa = Math.sin(rot);
+      const ax = a.clone().multiplyScalar(ca).addScaledVector(b, sa).multiplyScalar(gr), bx = b.clone().multiplyScalar(ca).addScaledVector(a, -sa).multiplyScalar(gr);
+      const q = [[-1, -1, .06, .06], [1, -1, .94, .06], [1, 1, .94, .94], [-1, -1, .06, .06], [1, 1, .94, .94], [-1, 1, .06, .94]], sh = clamp(.78 + .3 * (cy + .6) / 1.4, .7, 1.12);
+      for (const [s1, s2, u, w] of q) { P.push(cx + ax.x * s1 + bx.x * s2, cy + ax.y * s1 + bx.y * s2, cz + ax.z * s1 + bx.z * s2); const n = v.clone().add(new THREE.Vector3(0, .35, 0)).normalize(); Nn.push(n.x, n.y, n.z); U.push(u, w); Cc.push(sh, sh * 1.02, sh * .9); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3));
+    g.addGroup(0, nc, 0); g.addGroup(nc, P.length / 3 - nc, 1); return g; }
+  const kronTex = blattTextur(THREE, "linde", 7), kronMat = () => [new THREE.MeshLambertMaterial({ color: "#FFFFFF", vertexColors: true }), new THREE.MeshLambertMaterial({ map: kronTex, alphaTest: .5, side: THREE.DoubleSide, vertexColors: true })];
+  dispose.push(kronTex);
   function stamm() { const g = new THREE.CylinderGeometry(.2, .3, 1, 7, 3).toNonIndexed(), a = g.attributes.position, Cc = [], ast = [];
     for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) + .5);
     for (let i = 0; i < a.count; i += 3) { const f = hash(Math.round(a.getX(i) * 50) + Math.round(a.getY(i) * 30) * 7 + i), c = f < .35 ? [.80, .78, .66] : f < .6 ? [.55, .52, .44] : [.66, .62, .52]; for (let k = 0; k < 3; k++) Cc.push(...c); }
     for (const [dx, dz] of [[.35, .1], [-.3, -.2], [.05, .38]]) { const b = new THREE.CylinderGeometry(.06, .12, .55, 5).toNonIndexed(); b.rotateZ(-dx * 1.4); b.rotateX(dz * 1.4); b.translate(dx * .4, 1.0, dz * .4);
       const ba = b.attributes.position; for (let i = 0; i < ba.count; i++) { ast.push(ba.getX(i), ba.getY(i), ba.getZ(i)); Cc.push(.6, .57, .48); } }
     const P = [...a.array, ...ast], G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); G.computeVertexNormals(); return G; }
-  const treeI = new THREE.InstancedMesh(krone(), new THREE.MeshLambertMaterial({ color: "#FFFFFF", vertexColors: true }), Math.max(1, treePts.length));
+  const treeI = new THREE.InstancedMesh(blattKrone(krone().scale(.8, .8, .8), lite ? 14 : 22, .5), kronMat(), Math.max(1, treePts.length));
   const trunkI = new THREE.InstancedMesh(stamm(), new THREE.MeshLambertMaterial({ color: "#B4A88F", vertexColors: true }), Math.max(1, treePts.length));
   treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.setFromAxisAngle(BAUMUP, hash(i * 3.1) * 6.28), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
     _m.compose(_v.set(x, y, z), _q.setFromAxisAngle(BAUMUP, hash(i * 3.1) * 6.28), _s.set(.75 + s * .1, s * 1.3, .75 + s * .1)); trunkI.setMatrixAt(i, _m); });
@@ -665,7 +680,7 @@ async function openCity(cityUrl, root, api) {
     treeI.instanceColor.needsUpdate = true; }
   // Detailstufe: echte Kronen nur in der Nähe der Kamera, weiter weg die einfache Kugel (spart Dreiecke auf dem Handy)
   const BAUM = { R: lite ? 160 : 450, x: 1e9, z: 1e9, M: [], S: [], near: null };
-  const treeF = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), Math.max(1, treePts.length));
+  const treeF = new THREE.InstancedMesh(blattKrone(new THREE.IcosahedronGeometry(.78, 0).toNonIndexed(), lite ? 8 : 12, .55), kronMat(), Math.max(1, treePts.length));
   const trunkF = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#6B5544" }), Math.max(1, treePts.length));
   if (treePts.length) { for (let i = 0; i < treePts.length; i++) { const a = new THREE.Matrix4(), b = new THREE.Matrix4(); treeI.getMatrixAt(i, a); trunkI.getMatrixAt(i, b); BAUM.M.push(a); BAUM.S.push(b); treeI.getColorAt(i, _fcB); treeF.setColorAt(i, _fcB); }
     treeF.count = trunkF.count = treePts.length; treeF.castShadow = true; scene.add(treeF, trunkF); [treeI, trunkI, treeF, trunkF].forEach(m => m.frustumCulled = false); BAUM.near = new Uint8Array(treePts.length).fill(2); }
@@ -704,7 +719,7 @@ async function openCity(cityUrl, root, api) {
       ditherPatch(bm, -1);
       if (!ast.material.userData.dz) { ditherPatch(ast.material, -1); ast.material.userData.dz = 1; }
       ARTEN.liste.push({ art, ast, bl, astM, blM }); });
-    if (ARTEN.liste.length) { ditherPatch(treeI.material, 1); DZ.uRM.value = ARTEN.RM; }
+    if (ARTEN.liste.length) { [].concat(treeI.material).forEach(m => ditherPatch(m, 1)); DZ.uRM.value = ARTEN.RM; }
     ARTEN.an = true; baumLod(true); } catch (e) { console.warn("Baumarten nicht geladen", e); } })();
   const _bq = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bv = new THREE.Vector3(), _bs = new THREE.Vector3();
   function baumLod(force) { if (!treePts.length) return; const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - BAUM.x, cz - BAUM.z) < 25) return; BAUM.x = cx; BAUM.z = cz;
