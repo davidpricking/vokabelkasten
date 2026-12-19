@@ -200,7 +200,20 @@ export function pending(cards, state) {
 }
 
 export function makeWorld(cityUrl) {
-  return { open: (root, api) => openCity(cityUrl, root, api), pending };
+  return { open: (root, api) => openCity(cityUrl, root, api), pending, vorladen: st => vorladen(cityUrl, st) };
+}
+
+// Vorladen (David 19.12.): Wer Französisch lernt, bekommt die Dateien seines Viertels schon im Hintergrund,
+// damit die Welt beim Öffnen nicht so lange lädt. Nur laden, nichts bauen; sw.js legt die Dateien im Offline-Speicher ab.
+// Nicht über mobile Daten und nicht im Datensparmodus.
+async function vorladen(cityUrl, state = {}) {
+  const net = navigator.connection; if (!navigator.onLine || net?.saveData || net?.type === "cellular") return false;
+  const city = await (await fetch(cityUrl)).json(), fr = Math.min(city.teile.length, state.frei || 1), TK = t => t.replace(/\.json$/, "");
+  const teil = city.teile.slice(0, fr).find(t => TK(t) === state.auf) || city.teile[fr - 1] || city.teile[0];
+  const urls = [new URL(teil, cityUrl), new URL("boden-" + TK(teil) + ".webp", cityUrl),
+    ...["baeume.json", "autos.json", "figuren.json", "../vendor/GLTFLoader.js", "../vendor/meshopt_decoder.module.js"].map(f => new URL(f, import.meta.url))];
+  for (const u of urls) { try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch (e) {} }   // nacheinander, damit das Handy nicht stockt
+  return true;
 }
 
 async function openCity(cityUrl, root, api) {
