@@ -3,6 +3,7 @@
 // jede geschaffte Unit lichtet den Nebel über dem nächsten Viertel. Häuser mit Wörtern ab Fach 5 kann man betreten.
 // Kartendaten © OpenStreetMap-Mitwirkende, ODbL. three.js liegt in vendor/ (MIT).
 import * as THREE from "../vendor/three.module.min.js";
+import { blattTextur } from "./blaetter.js";
 
 const SIT = 3;                                            // ab diesem Fach sitzt ein Wort
 const tierOf = lv => lv >= 7 ? 3 : lv >= 5 ? 2 : lv >= SIT ? 1 : 0;   // 0 grau, 1 steht, 2 Geranien und Laden offen, 3 goldenes Dach
@@ -115,6 +116,10 @@ function meshOf(bag, mat, shadow = true) {
 }
 
 const CSS = `
+.stw.runde .s-lbl.bubble,.stw.runde #s-banner,.stw.runde .s-top,.stw.runde .s-bottom,.stw.runde #s-fix,.stw.runde .s-skip,.stw.runde #s-sheet{display:none !important}
+.stw .s-lbl.s-rw{font-size:18px;font-weight:800;padding:6px 14px;border-width:3px;box-shadow:0 4px 14px rgba(0,0,0,.3);transition:background .4s}
+.stw .s-lbl.s-rw.ok{animation:rwOk .6s}.stw .s-lbl.s-rw.nein{animation:rwNo .5s}
+@keyframes rwOk{50%{scale:1.3}}@keyframes rwNo{25%,75%{margin-left:-8px}50%{margin-left:8px}}
 .stw{position:fixed;inset:0;z-index:60;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;font-family:inherit;color:#1A1D26;background:#7FB2E5}
 .stw canvas{display:block;width:100%;height:100%;touch-action:none}
 .stw [hidden]{display:none!important}
@@ -461,12 +466,22 @@ async function openCity(cityUrl, root, api) {
     const mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz, gy = gy0;
     if ((m.shop || m.kind === 2) && tier > 0) box(other, mx + nx * 1, gy + 3, mz + nz * 1, ry, Math.min(len * .8, 12), .22, 2, AWN[i % AWN.length], i, .35);
   }
+  // Fotoreihen-Probe (17.12.): Stil der Häuser ohne Wort, Nebel in den Straßen
+  const STIL = { look: "leer", obj: null, matWeiss: new THREE.MeshLambertMaterial({ color: "#F4F1EA", side: THREE.DoubleSide }), matDunkel: wallMat.clone(), matStrich: new THREE.LineBasicMaterial({ color: "#5B5750", transparent: true, opacity: .75 }) };
+  let modellLook = false; try { modellLook = localStorage.getItem("vokabelkasten.welt.look") === "modell"; } catch (e) {}
+  const ML = { t: 0, sp: [], m: null };
   let city3 = null, city3F = null, cityG = null, cityOther = null, plates = null, groundBag = null;
   function rebuild() {
     const walls = Bag(), wallsF = Bag(), other = Bag(), pl = Bag(); groundBag = Bag();
     for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t); }
     // freie Bauplätze in offenen Vierteln: helle Grundplatten, damit man sieht, wo die Stadt wachsen wird
-    for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i)) { const m = meta[i]; const tri = THREE.ShapeUtils.triangulateShape(m.pts.map(p => new THREE.Vector2(p[0], p[1])), []); const c = C("#E9E2D3"); tri.forEach(t => [t[0], t[2], t[1]].forEach(k => vert(pl, m.pts[k][0], hAt(m.pts[k][0], m.pts[k][1]) + .35, m.pts[k][1], 0, 1, 0, c, i))); }
+    const SL = STIL.look, sW = SL !== "leer" ? Bag() : null, sO = SL !== "leer" ? Bag() : null;
+    for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && sW) house(i, sW, sO, SL === "normal" ? 1 : 0, [0, 0, 0], sW);   // Fotoreihen-Probe: Häuser ohne Wort stehen als Modell/Skizze/dunkles Haus
+    if (STIL.obj) { STIL.obj.forEach(o => { scene.remove(o); o.geometry.dispose(); }); STIL.obj = null; }
+    if (sW) { const mat = SL === "normal" ? STIL.matDunkel : STIL.matWeiss, a1 = meshOf(sW, mat), a2 = meshOf(sO, mat); STIL.obj = [a1, a2]; a1.castShadow = a1.receiveShadow = a2.receiveShadow = true;
+      if (SL === "skizze") { const e1 = new THREE.LineSegments(new THREE.EdgesGeometry(a1.geometry, 25), STIL.matStrich), e2 = new THREE.LineSegments(new THREE.EdgesGeometry(a2.geometry, 25), STIL.matStrich); STIL.obj.push(e1, e2); }
+      STIL.obj.forEach(o => scene.add(o)); }
+    for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && !sW) { const m = meta[i]; const tri = THREE.ShapeUtils.triangulateShape(m.pts.map(p => new THREE.Vector2(p[0], p[1])), []); const c = C("#E9E2D3"); tri.forEach(t => [t[0], t[2], t[1]].forEach(k => vert(pl, m.pts[k][0], hAt(m.pts[k][0], m.pts[k][1]) + .35, m.pts[k][1], 0, 1, 0, c, i))); }
     [city3, city3F, cityG, cityOther, plates].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
     city3 = meshOf(walls, wallMat); city3F = meshOf(wallsF, wallMatF); cityG = meshOf(groundBag, groundMat); cityOther = meshOf(other, flatMat); plates = meshOf(pl, Object.assign(flatMat.clone(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), false); plates.receiveShadow = true;
     scene.add(city3, city3F, cityG, cityOther, plates);
@@ -625,15 +640,72 @@ async function openCity(cityUrl, root, api) {
   // Bäume (OSM) und Laternen
   const funiPts = data.funi.flatMap(a => decode(a, 0)), nearFuni = (x, z) => funiPts.some((q, k) => k && Math.hypot(x - q[0], z - q[1]) < 60 && (() => { const p0 = funiPts[k - 1], dx = q[0] - p0[0], dz = q[1] - p0[1], l = dx * dx + dz * dz || 1, t = clamp(((x - p0[0]) * dx + (z - p0[1]) * dz) / l, 0, 1); return Math.hypot(x - p0[0] - t * dx, z - p0[1] - t * dz) < 7; })());
   const treePts = decode(data.trees, 0).map((p, k) => [p[0], p[1], (data.treeH?.[k] || 0) / 10]).filter(([x, z]) => !nearFuni(x, z) && !(data.landmarks || []).some(m => ({ wall: 9, carousel: 10, windmill: 8, redmill: 14 })[m.type] > Math.hypot(x - m.x, z - m.z)));   // Wahrzeichen frei halten     // Höhe aus LiDAR, wenn vorhanden    // keine Bäume auf den Gleisen
-  const treeI = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), Math.max(1, treePts.length));
-  const trunkI = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#6B5544" }), Math.max(1, treePts.length));
-  treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.identity(), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
-    _m.compose(_v.set(x, y, z), _q.identity(), _s.set(1, s * 1.3, 1)); trunkI.setMatrixAt(i, _m); });
+  const BAUMUP = new THREE.Vector3(0, 1, 0), ZERO4 = new THREE.Matrix4().makeScale(0, 0, 0), _fcB = new THREE.Color();
+  // Krone aus mehreren kantigen Blätterbüscheln (Licht oben, Schatten innen/unten), Stamm einer Platane mit Rindenflecken und Astgabel – alles im Code, 0 KB
+  function krone() { const parts = [[0, .02, 0, .82], [.52, .2, .12, .56], [-.46, .14, -.24, .6], [-.04, .48, .34, .54]];
+    const P = [], Nn = [], Cc = []; parts.forEach(([x, y, z, r], k) => { const g = new THREE.IcosahedronGeometry(r, 1).toNonIndexed(), a = g.attributes.position;
+      for (let i = 0; i < a.count; i++) { const vx = a.getX(i), vy = a.getY(i), vz = a.getZ(i), j = 1 + (hash(k * 31 + Math.round(vx * 97) + Math.round(vy * 57) * 7 + Math.round(vz * 37) * 13) - .5) * .3;
+        const px = x + vx * j, py = y + vy * j, pz = z + vz * j, l = Math.hypot(vx, vy, vz); P.push(px, py, pz); Nn.push(vx / l, vy / l, vz / l);
+        const sh = clamp(.6 + .34 * (py + .8) / 1.6 + .1 * Math.hypot(px, pz), .45, 1.08) * (.93 + hash(k * 7.7 + Math.round(vx * 41) + Math.round(vy * 23) * 5) * .14); Cc.push(sh, sh * 1.02, sh * .9); } });
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); return g; }
+  function stamm() { const g = new THREE.CylinderGeometry(.2, .3, 1, 7, 3).toNonIndexed(), a = g.attributes.position, Cc = [], ast = [];
+    for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) + .5);
+    for (let i = 0; i < a.count; i += 3) { const f = hash(Math.round(a.getX(i) * 50) + Math.round(a.getY(i) * 30) * 7 + i), c = f < .35 ? [.80, .78, .66] : f < .6 ? [.55, .52, .44] : [.66, .62, .52]; for (let k = 0; k < 3; k++) Cc.push(...c); }
+    for (const [dx, dz] of [[.35, .1], [-.3, -.2], [.05, .38]]) { const b = new THREE.CylinderGeometry(.06, .12, .55, 5).toNonIndexed(); b.rotateZ(-dx * 1.4); b.rotateX(dz * 1.4); b.translate(dx * .4, 1.0, dz * .4);
+      const ba = b.attributes.position; for (let i = 0; i < ba.count; i++) { ast.push(ba.getX(i), ba.getY(i), ba.getZ(i)); Cc.push(.6, .57, .48); } }
+    const P = [...a.array, ...ast], G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); G.computeVertexNormals(); return G; }
+  const treeI = new THREE.InstancedMesh(krone(), new THREE.MeshLambertMaterial({ color: "#FFFFFF", vertexColors: true }), Math.max(1, treePts.length));
+  const trunkI = new THREE.InstancedMesh(stamm(), new THREE.MeshLambertMaterial({ color: "#B4A88F", vertexColors: true }), Math.max(1, treePts.length));
+  treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.setFromAxisAngle(BAUMUP, hash(i * 3.1) * 6.28), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
+    _m.compose(_v.set(x, y, z), _q.setFromAxisAngle(BAUMUP, hash(i * 3.1) * 6.28), _s.set(.75 + s * .1, s * 1.3, .75 + s * .1)); trunkI.setMatrixAt(i, _m); });
   treeI.count = trunkI.count = treePts.length; treeI.castShadow = true; scene.add(treeI, trunkI);
   if (JZ !== "sommer" && treePts.length) { const c = new THREE.Color(), BL = ["#F4C2D0", "#FFFFFF", "#F7D6E0"].map(C), HB = ["#D98C2B", "#C9682A", "#E3B23C", "#A8502A"].map(C);
     for (let i = 0; i < treePts.length; i++) { treeI.getColorAt(i, c); const h = hash(i * 1.7);
       if (JZ === "winter") c.lerp(C("#7F8B78"), .5).lerp(SNOWC, .35); else if (JZ === "fruehling") { if (h < .35) c.copy(BL[i % 3]); } else c.lerp(HB[i % 4], h < .7 ? .75 : .25); treeI.setColorAt(i, c); }
     treeI.instanceColor.needsUpdate = true; }
+  // Detailstufe: echte Kronen nur in der Nähe der Kamera, weiter weg die einfache Kugel (spart Dreiecke auf dem Handy)
+  const BAUM = { R: lite ? 160 : 450, x: 1e9, z: 1e9, M: [], S: [], near: null };
+  const treeF = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: "#FFFFFF" }), Math.max(1, treePts.length));
+  const trunkF = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#6B5544" }), Math.max(1, treePts.length));
+  if (treePts.length) { for (let i = 0; i < treePts.length; i++) { const a = new THREE.Matrix4(), b = new THREE.Matrix4(); treeI.getMatrixAt(i, a); trunkI.getMatrixAt(i, b); BAUM.M.push(a); BAUM.S.push(b); treeI.getColorAt(i, _fcB); treeF.setColorAt(i, _fcB); }
+    treeF.count = trunkF.count = treePts.length; treeF.castShadow = true; scene.add(treeF, trunkF); [treeI, trunkI, treeF, trunkF].forEach(m => m.frustumCulled = false); BAUM.near = new Uint8Array(treePts.length).fill(2); }
+  // Echte Baumarten in der Nähe (Blender-Baumgenerator, welt/baeume.json): Äste + Blätterkarten, Blätter im Browser gemalt, Wind im Shader
+  const ARTEN = { an: false, liste: [], zeit: { value: 0 }, R: lite ? 90 : 150, RM: lite ? 160 : 450 };   // echte Arten bis 150 m, Zwischenstufe (gleiche Art, einfacher) bis 450 m (Handy-Sparmodus 90 m), dahinter die Büschel-Kronen
+  const ARTW = [["platane", .34], ["kastanie", .16], ["linde", .15], ["ahorn", .15], ["schnurbaum", .1], ["kirsche", .1]];
+  const artVon = i => { let h = hash(i * 5.37 + 1.1), k = 0; for (; k < ARTW.length - 1; k++) { if ((h -= ARTW[k][1]) < 0) break; } return k; };
+  (async () => { try { const d = await (await fetch(new URL("./baeume.json", import.meta.url))).json(); if (!alive || !treePts.length) return;
+    ARTW.forEach(([art], ai) => { const t = d[art]; if (!t) return;
+      const ga = new THREE.BufferGeometry(); ga.setAttribute("position", new THREE.Float32BufferAttribute(t.ast, 3)); ga.computeVertexNormals();
+      const gb = new THREE.BufferGeometry(), a = t.blatt, n = a.length / 3; for (let c = 0; c < a.length; c += 18) { for (let k = 0; k < 3; k++) { let m = 0; for (let j = 0; j < 6; j++) m += a[c + 3 * j + k]; m /= 6; for (let j = 0; j < 6; j++) a[c + 3 * j + k] = m + (a[c + 3 * j + k] - m) * 1.4; } } gb.setAttribute("position", new THREE.Float32BufferAttribute(a, 3)); gb.setAttribute("uv", new THREE.Float32BufferAttribute(t.uv, 2));
+      let cx = 0, cy = 0, cz = 0; for (let i = 0; i < n; i++) { cx += a[3 * i]; cy += a[3 * i + 1]; cz += a[3 * i + 2]; } cx /= n; cy /= n; cz /= n;
+      const Nn = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const x = a[3 * i] - cx, y = (a[3 * i + 1] - cy) * 1.3 + .3, z = a[3 * i + 2] - cz, l = Math.hypot(x, y, z) || 1; Nn.set([x / l, y / l, z / l], 3 * i); } gb.setAttribute("normal", new THREE.BufferAttribute(Nn, 3));
+      const bm = new THREE.MeshLambertMaterial({ map: blattTextur(THREE, art, ai + 1), alphaTest: .5, side: THREE.DoubleSide });
+      bm.onBeforeCompile = sh => { sh.uniforms.uWind = ARTEN.zeit; sh.vertexShader = "uniform float uWind;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat wph = instanceMatrix[3].x * .07 + instanceMatrix[3].z * .05;\n#else\nfloat wph = 0.;\n#endif\ntransformed.x += sin(uWind * 1.6 + wph + position.y * 1.3) * .035 * max(0., position.y - .8); transformed.z += cos(uWind * 1.3 + wph) * .025 * max(0., position.y - .8);");
+        sh.fragmentShader = sh.fragmentShader.replace("float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;", "float faceDirection = 1.0;"); };
+      bm.customProgramCacheKey = () => "blatt";
+      const cap = treePts.length, ast = new THREE.InstancedMesh(ga, new THREE.MeshLambertMaterial({ color: art === "platane" ? "#BDB39A" : art === "kirsche" ? "#5E4A40" : "#6E5E4E" }), cap), bl = new THREE.InstancedMesh(gb, bm, cap);
+      // Zwischenstufe: nur die dicken Äste (größte Dreiecke), jede 3. Blätterkarte, dafür größer
+      const ta = t.ast, nt = ta.length / 9, ar = [];
+      for (let k = 0; k < nt; k++) { const o = 9 * k, ux = ta[o + 3] - ta[o], uy = ta[o + 4] - ta[o + 1], uz = ta[o + 5] - ta[o + 2], vx = ta[o + 6] - ta[o], vy = ta[o + 7] - ta[o + 1], vz = ta[o + 8] - ta[o + 2]; ar.push([Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx), k]); }
+      ar.sort((p, q) => q[0] - p[0]); const am = []; ar.slice(0, Math.ceil(nt * .3)).forEach(([, k]) => { for (let j = 0; j < 9; j++) am.push(ta[9 * k + j]); });
+      const gaM = new THREE.BufferGeometry(); gaM.setAttribute("position", new THREE.Float32BufferAttribute(am, 3)); gaM.computeVertexNormals();
+      const pm = [], um = [], nm = []; for (let c = 0, ci = 0; c < a.length; c += 18, ci++) { if (ci % 3) continue; let mx = 0, my = 0, mz = 0; for (let j = 0; j < 6; j++) { mx += a[c + 3 * j]; my += a[c + 3 * j + 1]; mz += a[c + 3 * j + 2]; } mx /= 6; my /= 6; mz /= 6;
+        for (let j = 0; j < 6; j++) { pm.push(mx + (a[c + 3 * j] - mx) * 1.6, my + (a[c + 3 * j + 1] - my) * 1.6, mz + (a[c + 3 * j + 2] - mz) * 1.6); const v = c / 3 + j; um.push(t.uv[2 * v], t.uv[2 * v + 1]); nm.push(Nn[3 * v], Nn[3 * v + 1], Nn[3 * v + 2]); } }
+      const gbM = new THREE.BufferGeometry(); gbM.setAttribute("position", new THREE.Float32BufferAttribute(pm, 3)); gbM.setAttribute("uv", new THREE.Float32BufferAttribute(um, 2)); gbM.setAttribute("normal", new THREE.Float32BufferAttribute(nm, 3));
+      const astM = new THREE.InstancedMesh(gaM, ast.material, cap), blM = new THREE.InstancedMesh(gbM, bm, cap);
+      for (const m of [ast, bl, astM, blM]) { m.count = 0; m.frustumCulled = false; m.castShadow = m === ast || m === bl; scene.add(m); } bl.setColorAt(0, _fcB); blM.setColorAt(0, _fcB);
+      ARTEN.liste.push({ art, ast, bl, astM, blM }); });
+    ARTEN.an = true; baumLod(true); } catch (e) { console.warn("Baumarten nicht geladen", e); } })();
+  const _bq = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bv = new THREE.Vector3(), _bs = new THREE.Vector3();
+  function baumLod(force) { if (!treePts.length) return; const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - BAUM.x, cz - BAUM.z) < 25) return; BAUM.x = cx; BAUM.z = cz;
+    let ch = false; for (let i = 0; i < treePts.length; i++) { const nr = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz) < BAUM.R ? 1 : 0; if (nr === BAUM.near[i]) continue; BAUM.near[i] = nr; ch = true;
+      treeI.setMatrixAt(i, nr ? BAUM.M[i] : ZERO4); trunkI.setMatrixAt(i, nr ? BAUM.S[i] : ZERO4); treeF.setMatrixAt(i, nr ? ZERO4 : BAUM.M[i]); trunkF.setMatrixAt(i, nr ? ZERO4 : BAUM.S[i]); }
+    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { treeI.setMatrixAt(i, BAUM.M[i]); trunkI.setMatrixAt(i, BAUM.S[i]); } continue; } treeI.setMatrixAt(i, ZERO4); trunkI.setMatrixAt(i, ZERO4);
+        const A = ARTEN.liste[artVon(i) % ARTEN.liste.length], voll = d <= ARTEN.R, n = voll ? A.n++ : A.m++, ma = voll ? A.ast : A.astM, mb = voll ? A.bl : A.blM; BAUM.M[i].decompose(_bv, _bq, _bs); const [x, z] = treePts[i], y = hAt(x, z), sc = _bs.x;
+        _bm.compose(_bv.set(x, y, z), _bq, _bs.set(sc, sc * (.92 + hash(i * 2.1) * .16), sc)); ma.setMatrixAt(n, _bm); mb.setMatrixAt(n, _bm); treeI.getColorAt(i, _fcB); mb.setColorAt(n, _fcB.multiplyScalar(1.3)); }
+      ARTEN.liste.forEach(A => { A.ast.count = A.n; A.astM.count = A.m; A.bl.count = JZ === "winter" ? 0 : A.n; A.blM.count = JZ === "winter" ? 0 : A.m;
+        for (const m of [A.ast, A.bl, A.astM, A.blM]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }); ch = true; }
+    if (ch) [treeI, trunkI, treeF, trunkF].forEach(m => m.instanceMatrix.needsUpdate = true); }
   // Dezember: Lichterketten in den Bäumen (leuchten nur abends)
   let xmas = null;
   if (XMAS && treePts.length) { const P2 = [], C2 = [], LC = ["#FF4D4D", "#FFD34D", "#4DFF88", "#4DA6FF", "#FFFFFF"].map(C);
@@ -795,11 +867,18 @@ async function openCity(cityUrl, root, api) {
         const target = want && t.lv[want] ? want : want ? t.to : null;
         if (target !== t.to) { if (t.from && t.lv[t.from]) t.lv[t.from].visible = false; t.from = t.to && t.lv[t.to] ? t.to : null; t.to = target; t.f = t.from && t.to ? 0 : 1;
           if (t.to) { t.lv[t.to].visible = true; setFade(t.lv[t.to], t.f, 0); } if (t.from) { if (t.to) setFade(t.lv[t.from], 0, 1); else { t.lv[t.from].visible = false; t.from = null; } } }
-        for (const l of ["near", "mid", "far"]) { const o = t.lv[l]; if (!o || l === t.to || l === t.from) continue; o.visible = false; if (t.d > (l === "near" ? NEAR * 1.5 : l === "mid" ? MID * 1.3 : FAR * 1.3)) { drop(o); delete t.lv[l]; } }
-        if (!want && t.H && t.d > FAR * 1.6) { t.H = null; t.st = 0; } } }
+        for (const l of ["near", "mid", "far"]) { const o = t.lv[l]; if (!o || l === t.to || l === t.from) continue; o.visible = false; if (!(t.pre && l === "near") && t.d > (l === "near" ? NEAR * 1.5 : l === "mid" ? MID * 1.3 : FAR * 1.3)) { drop(o); delete t.lv[l]; } }
+        if (!want && t.H && t.d > FAR * 1.6 && !t.pre) { t.H = null; t.st = 0; } }
+      preStep(t0); }
     // weg(f): Häuser, für die f(x, z) wahr ist, fallen weg; schon gebaute Kacheln in der Nähe werden neu gelesen
     const weg = (f, x, z, r) => { WEG.push(f); for (const t of tiles) if (t.H && Math.hypot(t.cx - x, t.cz - z) < r + 400) { for (const l in t.lv) drop(t.lv[l]); t.lv = {}; t.to = t.from = null; t.f = 1; t.H = null; t.st = 0; } };
-    return { step, tiles, weg, night: v => { NI = v * .9; } };
+    // Vorladen (Paris-Lernrunde): Kacheln um den nächsten Halt holen und die nahe Stufe unsichtbar fertig bauen
+    const pre = (x, z, r = 560) => { for (const t of tiles) t.pre = x != null && Math.hypot(t.cx - x, t.cz - z) < r; };
+    const preStep = t0 => { for (const t of tiles) { if (!t.pre) continue;
+      if (!t.st && loading < 4) { t.st = 1; loading++; fetch(new URL(t.key + ".json", KU)).then(r => r.json()).then(raw => { decodeTile(t, raw); t.st = 2; }).catch(() => { t.st = 0; }).finally(() => loading--); }
+      if (t.st === 2 && NEAR && !t.lv.near && performance.now() - t0 < BUDGET) { const o = buildHouses(t, true); o.traverse(m => { m.matrixAutoUpdate = false; m.updateMatrix(); }); fadeMats(o); o.visible = false; scene.add(o); t.lv.near = o; } } };
+    const preFertig = () => tiles.filter(t => t.pre).every(t => t.st === 2 && (!NEAR || t.lv.near));
+    return { step, tiles, weg, pre, preFertig, night: v => { NI = v * .9; } };
   })();
   let eiffel = null;
   const hzNear = city.horizont && Math.hypot((city.horizont.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, (city.horizont.lat - LAT) * 110540) < data.radius;   // im eigenen Viertel steht das Wahrzeichen selbst
@@ -2593,7 +2672,42 @@ async function openCity(cityUrl, root, api) {
       if (p.tour && side) { pL.multiply(pR.makeTranslation(.06, -.7, 0)); tx.phone.setMatrixAt(p.t, arm ? pL : _hide); } }
     if (p.tour) { pL.makeTranslation(0, 1.25, -.2); pL.premultiply(pM); tx.bag.setMatrixAt(p.t, p.bag ? pL : _hide); pL.makeTranslation(0, 1.82, .02); pL.premultiply(pM); tx.cap.setMatrixAt(p.t, p.cap ? pL : _hide);
       pL.makeTranslation(-.32, 1.15, .05); pL.premultiply(pM); tx.flag.setMatrixAt(p.t, p.guide ? pL : _hide); }
+    figur(p, swing, arm);
   }
+
+  // ---------- Echte Figuren in der Nähe (frei lizenzierte Low-Poly-Figuren, welt/figuren.json): Beine/Arme bewegt der Shader ----------
+  // Ferne Menschen bleiben einfache Klötzchen; die nächsten FIGN je Figur werden als echte Figur gezeichnet (Farben aus den Klötzchen übernommen).
+  const FIG = { an: false, slots: [], R: lite ? 70 : 110, N: lite ? 16 : small ? 28 : 40 };
+  (async () => { try {
+    const d = await (await fetch(new URL("./figuren.json", import.meta.url))).json(); if (!alive) return;
+    const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer;
+    d.figuren.forEach((f, fi) => {
+      const V = k => new THREE.Vector3(...f.piv[k]), uni = { uLL: { value: V("legL") }, uLR: { value: V("legR") }, uAL: { value: V("armL") }, uAR: { value: V("armR") } };
+      const fig = { teile: {}, pose: null, n: 0, kopf: f.kopf };
+      const poseA = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N * 4), 4); poseA.setUsage(THREE.DynamicDrawUsage); fig.pose = poseA;
+      const mk = (geo, cls) => { const m = new THREE.MeshLambertMaterial({ flatShading: true }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, uni);
+          sh.vertexShader = "attribute float teil; attribute vec4 pose; uniform vec3 uLL, uLR, uAL, uAR;\nmat3 rX(float a){ float c = cos(a), s = sin(a); return mat3(1.,0.,0., 0.,c,s, 0.,-s,c); }\nmat3 rZ(float a){ float c = cos(a), s = sin(a); return mat3(c,s,0., -s,c,0., 0.,0.,1.); }\n" +
+            sh.vertexShader.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
+            mat3 fR = mat3(1.0); vec3 fP = vec3(0.0);
+            if (teil > 0.5) { if (teil < 1.5) { fP = uLL; fR = rX(pose.x); } else if (teil < 2.5) { fP = uLR; fR = rX(-pose.x); } else if (teil < 3.5) { fP = uAL; fR = rX(pose.y) * rZ(pose.w); } else { fP = uAR; fR = rX(pose.z) * rZ(-pose.w); } }
+            objectNormal = fR * objectNormal;`).replace("#include <begin_vertex>", "#include <begin_vertex>\nif (teil > 0.5) transformed = fP + fR * (transformed - fP);"); };
+        m.customProgramCacheKey = () => "figur"; const im = new THREE.InstancedMesh(geo, m, FIG.N); geo.setAttribute("pose", poseA); im.count = 0; im.frustumCulled = false; im.castShadow = cls !== "schuh"; im.visible = showPeople; scene.add(im); return im; };
+      for (const [cls, g] of Object.entries(f.klassen)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(g.p))).map(v => v / 4000), 3));
+        geo.setAttribute("teil", new THREE.BufferAttribute(new Float32Array(new Uint8Array(u8(g.t))), 1)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(u8(g.i)), 1)); geo.computeVertexNormals(); fig.teile[cls] = mk(geo, cls); }
+      if (!fig.teile.haar) { const [x, y, z, r] = f.kopf; fig.teile.haar = mk(new THREE.SphereGeometry(r * 1.12, 10, 6, 0, 6.3, 0, 1.45).scale(1, .9, 1.05).translate(x, y - r * .78, z - r * .08).toNonIndexed(), "haar");
+        fig.teile.haar.geometry.setAttribute("teil", new THREE.BufferAttribute(new Float32Array(fig.teile.haar.geometry.attributes.position.count), 1)); }
+      FIG.slots.push(fig); });
+    FIG.an = true; } catch (e) { console.warn("Figuren nicht geladen", e); } })();
+  const _fc = new THREE.Color();
+  function figur(p, swing, arm) {
+    if (!FIG.an || !showPeople || Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) > FIG.R) return;
+    const fig = FIG.slots[p.k % 7 < 3 ? 1 : 0]; if (fig.n >= FIG.N) return; const n = fig.n++;
+    for (const [cls, im] of Object.entries(fig.teile)) { im.setMatrixAt(n, pM);
+      const src = cls === "haut" ? [ppl.head, p.k] : cls === "haar" ? [ppl.hair, p.k] : cls === "oben" ? [ppl.body, p.k] : cls === "unten" ? [ppl.hip, p.k] : [ppl.shoe, p.k * 2]; src[0].getColorAt(src[1], _fc); im.setColorAt(n, _fc); }
+    fig.pose.setXYZW(n, swing, arm ? arm[1] : -swing * .9, arm ? arm[0] : swing * .9, arm ? -.32 : 0);
+    for (const k of ["body", "hip", "head", "hair"]) ppl[k].setMatrixAt(p.k, _hide); for (const sd of [0, 1]) for (const k of ["leg", "shoe", "arm"]) ppl[k].setMatrixAt(p.k * 2 + sd, _hide); }
+  function figurenStart() { FIG.slots.forEach(f => f.n = 0); }
+  function figurenEnde() { FIG.slots.forEach(f => { for (const im of Object.values(f.teile)) { im.count = f.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.visible = showPeople; } f.pose.needsUpdate = true; }); }
 
   // ---------- Touristen: an offenen Wahrzeichen auf Vorplätzen – schauen, fotografieren, schlendern, Gruppen mit Fähnchen ----------
   const _hide = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -2693,13 +2807,48 @@ async function openCity(cityUrl, root, api) {
   headGlow.frustumCulled = false; scene.add(headGlow);
   const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
   function placeCar(c, x, z, yaw) {
+    c.px = x; c.pz = z; c.yaw = yaw;
     const sc = c.scooter ? .45 : 1, fx = Math.sin(yaw) * 2, fz = Math.cos(yaw) * 2, slope = Math.atan2(hAt(x + fx, z + fz) - hAt(x - fx, z - fz), 4);
     pM.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(-slope, yaw, 0, "YXZ")), _s.set(sc * (c.scooter ? .7 : 1), c.scooter ? .9 : 1, sc));
     car.body.setMatrixAt(c.k, pM); car.cab.setMatrixAt(c.k, c.scooter ? ZERO : pM); car.glass.setMatrixAt(c.k, c.scooter ? ZERO : pM);
     [[-.82, 1.35], [.82, 1.35], [-.82, -1.35], [.82, -1.35]].forEach(([wx, wz], i) => { pL.makeTranslation(wx, .33, wz).premultiply(pM); car.wheel.setMatrixAt(c.k * 4 + i, pL); });
     [-.6, .6].forEach((lx, i) => { pL.makeTranslation(lx, .72, 2.06).premultiply(pM); car.lf.setMatrixAt(c.k * 2 + i, pL); pL.makeTranslation(lx, .78, -2.06).premultiply(pM); car.lr.setMatrixAt(c.k * 2 + i, pL);
       _v.set(lx, .72, 2.4).applyMatrix4(pM); headPos.set([_v.x, _v.y, _v.z], (c.k * 2 + i) * 3); });
+    autoModell(c);
   }
+  // ---------- Echte Autos in der Nähe (frei lizenzierte Low-Poly-Modelle, welt/autos.json): Lack je Auto eingefärbt, ferne Autos bleiben Klötzchen ----------
+  const AUTO = { an: false, typen: [], R: lite ? 120 : 300, N: lite ? 8 : small ? 12 : 18 };
+  (async () => { try {
+    const d = await (await fetch(new URL("./autos.json", import.meta.url))).json(); if (!alive) return;
+    const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer;
+    for (const a of d.autos) { const ty = { teile: {}, n: 0, name: a.name };
+      for (const [k, t] of Object.entries(a.teile)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(t.p))).map(v => v / 1000), 3));
+        const c = new Uint8Array(u8(t.c)), col = new Float32Array(c.length * 3); for (let n = 0; n < c.length / 3; n++) for (let v = 0; v < 3; v++) for (let q = 0; q < 3; q++) col[(n * 3 + v) * 3 + q] = Math.pow(c[n * 3 + q] / 255, 2.2);
+        geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
+        let mat;
+        if (k === "glas") mat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 90, specular: C("#9FB0C2") });   // Scheiben glänzen
+        else if (k === "licht") mat = AUTO.lichtMat || (AUTO.lichtMat = new THREE.MeshBasicMaterial({ vertexColors: true }));   // Lampen leuchten nachts (Stärke im Takt)
+        else mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+        const im = new THREE.InstancedMesh(geo, mat, AUTO.N);
+        if (k === "rad" && a.achsen?.length) {   // Räder drehen sich um ihre Achse: je Ecke Achsmitte (y, z), je Auto Drehwinkel
+          const P = geo.attributes.position, ax = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { const z = P.getZ(i), A = a.achsen.reduce((b, q) => Math.abs(q[1] - z) < Math.abs(b[1] - z) ? q : b); ax[2 * i] = A[0]; ax[2 * i + 1] = A[1]; }
+          geo.setAttribute("achse", new THREE.BufferAttribute(ax, 2)); const roll = new THREE.InstancedBufferAttribute(new Float32Array(AUTO.N), 1); geo.setAttribute("roll", roll); ty.roll = roll;
+          mat.onBeforeCompile = sh => { sh.vertexShader = "attribute vec2 achse; attribute float roll;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec2 d = transformed.yz - achse; float cr = cos(roll), sr = sin(roll); transformed.yz = achse + vec2(d.x * cr + d.y * sr, -d.x * sr + d.y * cr); }"); };
+          mat.customProgramCacheKey = () => "rad"; }
+        im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
+      AUTO.typen.push(ty); }
+    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26).translate(0, 0, 0), new THREE.MeshLambertMaterial({ color: "#F4F1E4", emissive: C("#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
+    AUTO.an = true; } catch (e) { console.warn("Autos nicht geladen", e); } })();
+  const _ac = new THREE.Color(), _tm = new THREE.Matrix4(), TAXI = C("#16181C");
+  function autoModell(c) {
+    if (!AUTO.an || c.scooter || !c.r || Math.hypot(_v.x - camera.position.x, _v.z - camera.position.z) > AUTO.R) return;
+    const taxi = c.k % 6 === 2, ty = AUTO.typen[taxi ? 2 : c.k % AUTO.typen.length]; if (ty.n >= AUTO.N) return; const n = ty.n++;
+    if (ty.roll) { let dd = c.d - (c.ld ?? c.d); if (dd < 0) dd = c.d; c.ld = c.d; c.rl = ((c.rl || 0) + dd / .34) % 6.2832; ty.roll.array[n] = c.rl; }
+    for (const [k, im] of Object.entries(ty.teile)) { im.setMatrixAt(n, pM); if (k === "lack") { car.body.getColorAt(c.k, _ac); im.setColorAt(n, taxi ? TAXI : _ac); } }
+    if (taxi && AUTO.tn < AUTO.N) { const top = ty.name === "stufenheck" ? 1.42 : 1.5; _tm.makeTranslation(0, top, -.15).premultiply(pM); AUTO.taxi.setMatrixAt(AUTO.tn++, _tm); }
+    for (const k of ["body", "cab", "glass"]) car[k].setMatrixAt(c.k, ZERO); for (let i = 0; i < 4; i++) car.wheel.setMatrixAt(c.k * 4 + i, ZERO); }
+  function autosStart() { AUTO.typen.forEach(t => t.n = 0); AUTO.tn = 0; }
+  function autosEnde() { if (!AUTO.an) return; AUTO.typen.forEach(t => { for (const im of Object.values(t.teile)) { im.count = t.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }); AUTO.taxi.count = AUTO.tn; AUTO.taxi.instanceMatrix.needsUpdate = true; AUTO.typen.forEach(t => { if (t.roll) t.roll.needsUpdate = true; }); AUTO.lichtMat?.color.setScalar(.85 + NIGHT * 1.6); }
   function stepCar(c, dt) {
     c.d += c.v * dt;
     if (c.d > c.r.len) {         // am Ende: in eine anschließende Straße einbiegen, sonst wenden
@@ -2809,7 +2958,7 @@ async function openCity(cityUrl, root, api) {
     snd.hum.gain.setTargetAtTime(on ? .035 * near * (1 - NIGHT * .6) : 0, snd.ac.currentTime, .4); if (!on) return;
     if (NIGHT < .3 && near > .5 && (snd.birdT -= dt) < 0) { snd.birdT = 2 + Math.random() * 6; chirp(); }
     const h = new Date().getHours(); if (h !== snd.hour) { snd.hour = h; if (MARKS.some(m => KIRCHE.has(m.type) && markDone(m)) && h >= 8 && h <= 21) peal(Math.min(12, h % 12 || 12)); } }
-  function stepTalk(dt) { if ((talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
+  function stepTalk(dt) { if (runde || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
     const vis = people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 260); if (!vis.length) return;
     const p = vis[Math.floor(Math.random() * vis.length)]; _v.set(p.px, hAt(p.px, p.pz) + 2.3, p.pz).project(camera); if (Math.abs(_v.x) > .9 || Math.abs(_v.y) > .9 || _v.z > 1) return;
     const ws = W.built.slice(0, built), w = ws.length && Math.random() < .75 ? ws[Math.floor(Math.random() * ws.length)] : null;
@@ -2858,7 +3007,7 @@ async function openCity(cityUrl, root, api) {
       <button class="s-btn s-hint" id="s-fix" hidden></button>
       <div class="s-task" id="s-task" hidden></div>
       <div class="s-goal" id="s-goal"></div>
-      <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button></div>
+      <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button></div>
     </div>
     <div class="s-sheet" id="s-sheet" role="dialog" aria-live="polite"></div>
     <div class="s-banner" id="s-banner"></div>
@@ -2952,15 +3101,15 @@ async function openCity(cityUrl, root, api) {
       const u = o.userData; if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
       if (n.old) { n.oldT -= dt; if (n.oldT <= 0) { scene.remove(n.old); n.old.traverse(q => { q.geometry?.dispose(); }); n.old = null; } } }
     nbT -= dt; if (nbT > 0) return; nbT = .5;
-    const n = nbMarks.find(q => !q.full && Math.hypot(camera.position.x - q.mk.x, camera.position.z - q.mk.z) < NB_FULL); if (!n) return;
+    const n = nbMarks.find(q => !q.full && (Math.hypot(camera.position.x - q.mk.x, camera.position.z - q.mk.z) < NB_FULL || (preP && Math.hypot(preP.x - q.mk.x, preP.z - q.mk.z) < NB_FULL * 1.3))); if (!n) return;
     n.full = true; let o; try { o = nbBuild(n.mk, true); } catch (e) { return; } nbPlace(o, n.mk); n.old = n.o; n.oldT = 2.5; n.o = o; }
 
   // ---------- Kamera: ein Finger dreht, zwei Finger zoomen und verschieben, Rad zoomt ----------
   const cam = { tx: 0, ty: 20, tz: 30, dist: 520, az: .35, pol: .95 };
-  let fly = null;
+  let fly = null, runde = null, preP = null;
   function placeCam() { const s = Math.sin(cam.pol); camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), cam.ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, cam.ty, cam.tz); }
-  function flyTo(x, y, z, dist, pol, az, dur = 1.6) { const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
-    return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1 }, k: 0, dur: reduce ? .01 : dur, hop: Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
+  function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop) { const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
+    return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1 }, k: 0, dur: reduce ? .01 : dur, hop: hop ?? Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
   const ptrs = new Map(); let pinch0 = 0, mid0 = null, downAt = null;
   const cv = renderer.domElement;
   cv.addEventListener("pointerdown", () => audioStart(), { once: true });
@@ -3050,7 +3199,7 @@ async function openCity(cityUrl, root, api) {
   // ---------- Wort am Haus (David 17.12.2026): nah trägt jedes eigene Haus sein französisches Wort als Ladenschild; antippen = vorlesen + Haus ----------
   const signs = new Map(), SIGN_N = lite ? 4 : small ? 7 : 10; let signT = 0;
   function stepSigns(dt) { if ((signT -= dt) > 0) return; signT = .4; const want = new Set();
-    if (!inRoom && !tour && cam.dist < 330) { const list = []; for (let k = 0; k < built; k++) { const i = W.built[k].b, m = meta[i], d = Math.hypot(m.x - cam.tx, m.z - cam.tz); if (d < 170) list.push([d, i]); }
+    if (!inRoom && !tour && cam.dist < 330) { const list = []; for (let k = 0; k < built; k++) { const i = W.built[k].b, m = meta[i], d = Math.hypot(m.x - cam.tx, m.z - cam.tz); if (d < 170 && !(runde && runde.stops.some(s => s.id === W.built[k].id))) list.push([d, i]); }
       list.sort((a, b) => a[0] - b[0]).slice(0, SIGN_N).forEach(q => want.add(q[1])); }
     for (const [i, Lb] of signs) { const grau = (shownTier[i] ?? 1) === 0; if (!want.has(i)) { Lb.d.remove(); const j = labels.indexOf(Lb); if (j >= 0) labels.splice(j, 1); signs.delete(i); } else Lb.d.classList.toggle("grau", grau); }
     for (const i of want) if (!signs.has(i)) { const w = W.built[owner[i]], m = meta[i]; if (!w) continue;
@@ -3152,6 +3301,11 @@ async function openCity(cityUrl, root, api) {
   $("#s-fix").onclick = () => { hideSheet(); startWalk(); };
   $("#s-ppl").onclick = () => { showPeople = !showPeople; for (const k in ppl) ppl[k].visible = showPeople; for (const k in tx) tx[k].visible = showPeople; pplBtn();
     try { localStorage.setItem("vokabelkasten.welt.menschen", showPeople ? "1" : "0"); } catch (e) {} };
+  // Aussehen „Modell + Licht“ (nur auf diesem Gerät, Spielstand unverändert): Paris weiß wie ein Architektenmodell, jedes gebaute Wort färbt seine Umgebung,
+  // fertige Wahrzeichen sind bunt und nachts von Scheinwerfern angestrahlt. Bauen bei richtigen Wörtern bleibt genau wie bisher.
+  const lookBtn = () => { $("#s-look").style.opacity = modellLook ? "" : ".45"; $("#s-look").setAttribute("aria-pressed", modellLook ? "true" : "false"); };
+  $("#s-look").onclick = () => { modellAn(!modellLook); try { localStorage.setItem("vokabelkasten.welt.look", modellLook ? "modell" : "normal"); } catch (e) {}
+    banner(modellLook ? "Modell + Licht" : "Normale Farben", modellLook ? "Deine Wörter bringen die Farbe" : "", 1600); };
   $("#s-home").onclick = () => { hideSheet(); cam.frei = false; flyTo(overviewTarget().x, 15, overviewTarget().z, overviewDist(), .95, undefined, 1.4); };
   // api.teile + api.switchTeil (optional): Sprung in einen anderen Stadtteil, z. B. [{ key: "cite", name: "Île de la Cité" }]
   const others = api.switchTeil && api.teile ? api.teile().filter(t => t.name !== data.name) : [];
@@ -3211,10 +3365,10 @@ async function openCity(cityUrl, root, api) {
 
   // ---------- Bauen ----------
   const growing = [];
-  function grow(i, delay, fx = true) {
+  function grow(i, delay, fx = true, dur = .9, et = 0) {
     const m = meta[i], walls = Bag(), other = Bag(), gb = Bag(); house(i, walls, other, shownTier[i] ?? 1, [-m.x, -m.lo, -m.z], gb);
     const g = new THREE.Group(); g.add(meshOf(walls, (shownTier[i] ?? 1) >= 2 ? wallMatF : wallMat), meshOf(gb, groundMat), meshOf(other, flatMat)); g.position.set(m.x, m.lo, m.z); g.scale.y = .001; g.visible = false; scene.add(g);
-    growing.push({ i, g, t: -delay, fx });
+    growing.push({ i, g, t: -delay, fx, dur, et, k: -1 });
   }
   function stepGrow(dt) {
     let done = false;
@@ -3222,8 +3376,11 @@ async function openCity(cityUrl, root, api) {
       const gr = growing[k], before = gr.t; gr.t += dt; if (gr.t < 0) continue;
       const m = meta[gr.i];
       if (before < 0) { gr.g.visible = true; if (gr.fx) burst(m.x, m.g + 1, m.z, 40, "dust"); }
-      const p = Math.min(1, gr.t / .9); gr.g.scale.y = Math.max(.001, backOut(p));
-      if (p >= 1) { scene.remove(gr.g); gr.g.traverse(o => o.geometry && o.geometry.dispose()); growing.splice(k, 1); done = true; if (gr.fx) burst(m.x, m.top + 3, m.z, 60, "conf"); }
+      const p = Math.min(1, gr.t / gr.dur);
+      if (gr.et) { const f = p * gr.et, k = Math.min(gr.et - 1, Math.floor(f)); gr.g.scale.y = Math.max(.001, p >= 1 ? 1 : (k + backOut(Math.min(1, (f - k) * 1.5))) / gr.et);   // Stockwerk für Stockwerk, jedes mit Staub
+        if (k !== gr.k && p < 1) { gr.k = k; burst(m.x, m.lo + (k + 1) / gr.et * (m.top - m.lo), m.z, 22, "dust"); api.sound?.("tap"); } }
+      else gr.g.scale.y = Math.max(.001, backOut(p));
+      if (p >= 1) { scene.remove(gr.g); gr.g.traverse(o => o.geometry && o.geometry.dispose()); growing.splice(k, 1); done = true; if (gr.fx) burst(m.x, m.top + 3, m.z, 60, "conf"); if (gr.et) { burst(m.x, m.top + 12, m.z, 90, "fire"); setTimeout(() => alive && burst(m.x, m.top + 18, m.z, 70, "fire"), 450); } }
     }
     if (done) rebuild();
   }
@@ -3392,7 +3549,7 @@ async function openCity(cityUrl, root, api) {
 
   // ---------- Schleife ----------
   const clock = new THREE.Clock(); let raf = 0, alive = true, T = 0;
-  function resize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = rCam.aspect = w / h; rCam.fov = w < h ? 78 : 60; camera.updateProjectionMatrix(); rCam.updateProjectionMatrix(); }
+  function resize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = rCam.aspect = w / h; rCam.fov = w < h ? 78 : 60; if (runde) camera.setViewOffset(w, h, 0, Math.round(h * runde.unten), w, h); camera.updateProjectionMatrix(); rCam.updateProjectionMatrix(); }
   addEventListener("resize", resize); resize();
   const _sf = new THREE.Vector3(), _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _st = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   function frame() {
@@ -3411,12 +3568,12 @@ async function openCity(cityUrl, root, api) {
       return;
     }
     if (fly) { fly.k = Math.min(1, fly.k + dt / fly.dur); const e = ease(fly.k); for (const k of ["tx", "ty", "tz", "pol", "az"]) cam[k] = lerp(fly.f[k], fly.t[k], e); cam.dist = lerp(fly.f.dist, fly.t.dist, e) + Math.sin(Math.PI * fly.k) * fly.hop; if (fly.k >= 1) { const r = fly.res; fly = null; r(); } }
-    else if (!tour && !ptrs.size && !reduce) cam.az += dt * .01;
+    else if (!tour && !ptrs.size && !reduce && !STIL.nb) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
     const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
     placeCam();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); stepFix(dt); stepBonus(dt); stepTalk(dt); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(dt); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -3426,7 +3583,9 @@ async function openCity(cityUrl, root, api) {
       if (u.cabins) { const ph = clamp((Math.sin(T * .18) * 1.25 + 1) / 2, 0, 1); u.cabins.forEach((c, k) => { const path = u.paths[k], d = path.len * (6 + (path.len - 12) * ease(k ? ph : 1 - ph)) / path.len, p = at(path, d);
         c.position.set(p.x - u.base[0], hAt(p.x, p.z) + u.bed + .3 - u.base[1], p.z - u.base[2]); c.rotation.y = p.a; }); } });
     stepViewSwap();
+    baumLod(); ARTEN.zeit.value += dt;
     // Menschen
+    figurenStart();
     people.forEach(p => {
       if (p.stand) { placePerson(p, p.x, p.z, Math.sin(T * .3 + p.k) * .5, 0, 0); return; }
       p.d += p.sp * dt * p.dir; if (p.d > p.r.len || p.d < 0) { if (Math.random() < .5) { p.dir *= -1; p.d = clamp(p.d, 0, p.r.len); } else { p.r = pickWay(); p.d = Math.random() * p.r.len; } }
@@ -3435,8 +3594,9 @@ async function openCity(cityUrl, root, api) {
     });
     if (showPeople) { placeGroups(); tours.forEach(p => stepTourist(p, dt)); for (const k in tx) tx[k].instanceMatrix.needsUpdate = true; }
     for (const k in ppl) ppl[k].instanceMatrix.needsUpdate = true;
+    figurenEnde();
     // Verkehr
-    cars.forEach(c => stepCar(c, dt)); for (const k in car) car[k].instanceMatrix.needsUpdate = true; headGlow.geometry.attributes.position.needsUpdate = true;
+    autosStart(); cars.forEach(c => stepCar(c, dt)); autosEnde(); for (const k in car) car[k].instanceMatrix.needsUpdate = true; headGlow.geometry.attributes.position.needsUpdate = true;
     buses.forEach(b => { b.d += 6 * dt * b.dir; if (b.d > busPath.len) { b.d = busPath.len; b.dir = -1; } if (b.d < 0) { b.d = 0; b.dir = 1; } const p = at(busPath, b.d), yaw = p.a + (b.dir > 0 ? 0 : Math.PI), lane = 4;
       b.g.position.set(p.x - Math.cos(yaw) * lane, hAt(p.x, p.z), p.z + Math.sin(yaw) * lane); b.g.rotation.y = yaw; });
     // Tauben
@@ -3506,5 +3666,117 @@ async function openCity(cityUrl, root, api) {
   }
   $("#s-close").onclick = close;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
-  return { close, _probe: { nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
+  // ---------- Lernrunde in Paris (Probe 17.12.): die App fragt wie immer, die Stadt ist nur die Bühne ----------
+  // Gezählt und bewertet wird nur in der App (gleiche Auswahl, Reihenfolge, Karten). Die Stadt fliegt zum Haus des Wortes, lädt den nächsten Halt vor und zeigt das Ergebnis.
+  const FC = ["#FFFFFF", "#D9534F", "#E8913A", "#E3C53B", "#A9C94A", "#7CB85A", "#3F9C8A", "#4F8FC9"], FCT = ["#1B2A6B", "#fff", "#fff", "#1B2A3B", "#1B2A3B", "#fff", "#fff", "#fff"];
+  const kxR = Math.cos(LAT * Math.PI / 180) * 111320;
+  function rPos(s) { const k = W.built.findIndex(b => b.id === s.id);
+    if (k >= 0 && W.built[k].b != null && W.built[k].b >= 0) { const i = W.built[k].b, m = meta[i]; return { x: m.x, z: m.z, y: m.top, i }; }
+    if (s.bauen) { if (s.plot == null || (owner[s.plot] >= 0 && owner[s.plot] !== 1e9)) { s.plot = s.art ? echtesHaus(s.art) : nextSlot(); if (s.plot >= 0) owner[s.plot] = 1e9; } if (s.plot >= 0) { const m = meta[s.plot]; return { x: m.x, z: m.z, y: m.g + 2, i: null, plot: s.plot }; } }   // Wort ohne Haus: sein künftiger Bauplatz
+    const x = s.lon != null ? (s.lon - LON) * kxR : 0, z = s.lat != null ? -(s.lat - LAT) * 110540 : 0; return { x, z, y: hAt(x, z) + (s.h || 22), i: null }; }
+  // Wort passt zu einem echten Gebäude (z. B. Bäckerei = echte Bäckerei aus OpenStreetMap): das nächste freie davon wird sein Bauplatz
+  function echtesHaus(art) { let best = -1, bd = 1e9; for (let i = 0; i < N; i++) { const m = meta[i]; if (m.shop !== art || owner[i] >= 0 || m.d > openD()) continue; const d = Math.hypot(m.x - home.x, m.z - home.z); if (d < bd) { bd = d; best = i; } } return best >= 0 ? best : nextSlot(); }
+  function rSchild(Lb, s, lv, auf) { Lb.d.textContent = auf ? `${s.en} · ${lv || "neu"}` : `? · ${lv ? "Fach " + lv : "neues Wort"}`; Object.assign(Lb.d.style, { background: FC[lv] || FC[0], borderColor: lv ? FC[lv] : "#1B2A6B", color: FCT[lv] || "#1B2A6B" }); }
+  // Zeiger über dem Haus des Wortes (Fachfarbe), schwebt leicht
+  const rPin = new THREE.Mesh(new THREE.ConeGeometry(2.6, 6, 18).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: "#fff", fog: false })); rPin.visible = false; rPin.renderOrder = 5; scene.add(rPin);
+  function rPinAn(p, lv) { rPin.material.color.set(lv ? FC[lv] : "#FFFFFF"); rPin.userData.y = p.y + 9; rPin.position.set(p.x, p.y + 9, p.z); rPin.visible = true; }
+  function rVor(k) { const s = runde?.stops[k]; if (!s) { preP = null; kach?.pre(null); return; } const p = rPos(s); preP = p; kach?.pre(p.x, p.z); }
+  // ---------- Fotoreihen-Probe (17.12.): Nebel wie echter Bodennebel (Höhennebel mit Schwaden), der um gebaute Häuser aufreißt ----------
+  const NB = { uNebel: { value: 0 }, uFall: { value: 1 / 9 }, uBase: { value: 0 }, uMask: { value: null }, uMaskR: { value: 1200 }, uT: { value: 0 }, uFarbe: { value: C("#E4E7EA") }, uWeiss: { value: 0 }, uHell: { value: 1 } };
+  { const cv = document.createElement("canvas"); cv.width = cv.height = 512; NB.cv = cv; NB.uMask.value = new THREE.CanvasTexture(cv); }
+  function nebelPatch(mat) { if (mat.userData.nebel || mat.isShaderMaterial || mat.fog === false || mat.isLineBasicMaterial || mat.isPointsMaterial || mat.isSpriteMaterial) return; mat.userData.nebel = 1;
+    const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); Object.assign(sh.uniforms, NB);
+      sh.vertexShader = "varying vec3 vNW;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 nw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nnw = instanceMatrix * nw;\n#endif\nvNW = (modelMatrix * nw).xyz; }");
+      sh.fragmentShader = "varying vec3 vNW; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
+        sh.fragmentShader.replace("#include <fog_fragment>", `if (uWeiss > 0.0) { vec2 mq = vNW.xz / (2.0 * uMaskR) + 0.5; float cm = texture2D(uMask, mq).g; float wn = 0.6 * nbN(vNW.xz * 0.045) + 0.4 * nbN(vNW.xz * 0.13 + 7.3);
+          cm = smoothstep(0.22, 0.62, cm + (wn - 0.5) * 0.45); float gr = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
+          vec3 gips = vec3(0.97, 0.955, 0.93) * clamp(gr * 1.25 + 0.3 * uHell, 0.0, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, gips, uWeiss * (1.0 - cm)); }
+        #include <fog_fragment>
+        if (uNebel > 0.0) { vec3 rd = vNW - cameraPosition; float dist = length(rd); float ch = cameraPosition.y - uBase, fh = vNW.y - uBase, dy = fh - ch;
+          float I = abs(dy) < 0.05 ? exp(-uFall * ch) * dist : dist * (exp(-uFall * ch) - exp(-uFall * fh)) / (uFall * dy);
+          vec2 q = vNW.xz * 0.011 + vec2(uT * 0.015, uT * 0.006); float sw = 0.45 + 0.9 * (0.6 * nbN(q) + 0.4 * nbN(q * 2.7 + 3.1));
+          float clr = texture2D(uMask, vNW.xz / (2.0 * uMaskR) + 0.5).r;
+          float fo = 1.0 - exp(-uNebel * I * sw * (1.0 - 0.9 * clr)); gl_FragColor.rgb = mix(gl_FragColor.rgb, uFarbe, clamp(fo, 0.0, 0.97)); }`); };
+    const pk = mat.customProgramCacheKey.call(mat); mat.customProgramCacheKey = () => "nebel|" + pk; mat.needsUpdate = true; }
+  function nebelAlle() { scene.traverse(o => { if ((o.isMesh || o.isInstancedMesh) && o.material && !o.userData.noNebel) [].concat(o.material).forEach(nebelPatch); }); }
+  function nebelMaske() { const g = NB.cv.getContext("2d"), R = NB.uMaskR.value, px = v => (v / (2 * R) + .5) * 512; g.fillStyle = "#000"; g.fillRect(0, 0, 512, 512);
+    const KR = [0, .5, .78, 1], fleck = (x, z, r, k) => { const gr = g.createRadialGradient(px(x), px(z), 0, px(x), px(z), r / (2 * R) * 512); gr.addColorStop(0, `rgba(0,${Math.round(255 * k)},0,1)`); gr.addColorStop(.5, `rgba(0,${Math.round(200 * k)},0,1)`); gr.addColorStop(1, "rgba(0,0,0,1)"); g.fillStyle = gr; g.beginPath(); g.arc(px(x), px(z), r / (2 * R) * 512, 0, 7); g.fill(); };
+    const hole = (x, z, r) => { const gr = g.createRadialGradient(px(x), px(z), 0, px(x), px(z), r / (2 * R) * 512); gr.addColorStop(0, "rgba(255,0,0,1)"); gr.addColorStop(.55, "rgba(217,0,0,1)"); gr.addColorStop(1, "rgba(0,0,0,1)"); g.fillStyle = gr; g.beginPath(); g.arc(px(x), px(z), r / (2 * R) * 512, 0, 7); g.fill(); };
+    g.globalCompositeOperation = "lighter"; for (let k = 0; k < built; k++) { const m = meta[W.built[k].b]; hole(m.x, m.z, 26 + m.r); fleck(m.x, m.z, 34 + m.r * 1.3, KR[shownTier[W.built[k].b] || 1]); }
+    if (STIL.wz) marks.forEach(o => { const mk = o.userData.mk; if (o.parent && o.visible) { hole(mk.x, mk.z, (VIEWD[mk.type] || 90) * .9); fleck(mk.x, mk.z, (VIEWD[mk.type] || 90) * .8, 1); } });
+    g.globalCompositeOperation = "source-over"; NB.uMask.value.needsUpdate = true; }
+  const marksAus = [];
+  function modellAn(an) { modellLook = an; NB.uWeiss.value = an ? 1 : 0; STIL.wz = an; NB.uHell.value = 1 - NIGHT; ML.t = 0;
+    if (!an && ML.sp.length) { ML.sp.forEach(l => scene.remove(l, l.target)); ML.sp = []; ML.m = null; scene.traverse(x => { if (x.material) [].concat(x.material).forEach(mm => mm.needsUpdate = true); }); }
+    lookBtn?.(); }
+  // Scheinwerfer: feste 4 Lichter (kein Neuübersetzen der Shader), sie wandern zum nächsten fertigen Wahrzeichen; Sparmodus ohne
+  function strahlerStep() { if (lite) return;
+    if (!ML.sp.length) { for (let k = 0; k < 4; k++) { const l = new THREE.SpotLight("#FFD9A0", 0, 1, .62, .55, 0); scene.add(l, l.target); ML.sp.push(l); } scene.traverse(x => { if (x.material) [].concat(x.material).forEach(mm => mm.needsUpdate = true); }); }
+    let best = null, bd = 1e9; marks.forEach(o => { if (!o.parent || !o.visible) return; const mk = o.userData.mk, d = Math.hypot(mk.x - cam.tx, mk.z - cam.tz); if (d < bd) { bd = d; best = o; } });
+    if (best !== ML.m) { ML.m = best; ML.ok = false; if (best) { const bb = new THREE.Box3().setFromObject(best), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), rr = Math.max(sz.x, sz.z) * .5 + 8, hh = sz.y;
+      if (isFinite(hh) && hh >= 6 && rr <= 400) { ML.ok = true; ML.sp.forEach((l, k) => { const a = k * Math.PI / 2 + .6; l.distance = rr * 3.2; l.position.set(c.x + Math.cos(a) * rr * 1.05, bb.min.y + 1.5, c.z + Math.sin(a) * rr * 1.05); l.target.position.set(c.x, bb.min.y + hh * .62, c.z); l.target.updateMatrixWorld(); }); } } }
+    ML.sp.forEach(l => l.intensity = ML.ok && NIGHT > .05 ? NIGHT * 3.2 : 0); }
+  function modellStep(dt) { if (!modellLook || !ML.bereit || (ML.t -= dt) > 0) return; ML.t = 1.5; NB.uHell.value = 1 - NIGHT; nebelAlle(); nebelMaske(); strahlerStep(); }
+  const stilApi = {
+    // o: { look: "leer"|"normal"|"modell"|"skizze", anteil: 0..1, stufen: true, wz: bool, bau: 0..1, nebel: Dichte, fall, farbe, stunde, licht: bool }
+    set(o = {}) { STIL.nb = true;
+      if (o.look) STIL.look = o.look;
+      if (o.alle && W.dist.length < DIST.length - 1) { while (W.dist.length < DIST.length - 1) W.dist.push("foto:" + W.dist.length); shownD = W.dSeen = openD(); clouds.forEach((g, d) => { if (g) { scene.remove(g); clouds[d] = null; } }); }
+      if (o.anteil != null) { const all = []; for (let d = 0; d <= shownD; d++) all.push(...order[d]); const k = Math.round(all.length * o.anteil), rnd = i => (Math.sin(i * 12.9898) * 43758.5453) % 1;
+        const dm = Math.max(1, ...all.map(i => Math.hypot(meta[i].x - home.x, meta[i].z - home.z))), key = i => .7 * Math.abs(rnd(i)) + .3 * Math.hypot(meta[i].x - home.x, meta[i].z - home.z) / dm; const pick = all.slice().sort((a, b) => key(a) - key(b)).slice(0, k);
+        owner.fill(-1); cnt.fill(0); W.built = []; pick.forEach((b, n) => { place(b, n); W.built.push({ id: "s" + b, en: "", b }); const r = Math.abs(rnd(b + 7)); shownTier[b] = r < .05 * o.anteil + .02 ? 3 : r < .4 ? 2 : 1; }); built = W.seen = W.built.length; }
+      if (o.wz != null) { STIL.wz = o.wz; marks.forEach(m => { if (!o.wz && m.parent) { scene.remove(m); marksAus.push(m); } }); if (o.wz) marksAus.splice(0).forEach(m => scene.add(m)); }
+      if (o.bau != null) sites.forEach(x => { x.force = o.bau; if (o.bau < 1) { x.finished = false; x.fall = 0; x.g.visible = true; x.g.position.y = 0; x.g.scale.setScalar(1); x.p = x.pGoal = x.pRes = o.bau; siteLevel(x, o.bau); } });
+      if (o.stunde != null) { hourOverride = o.stunde; applyTime(); }
+      if (o.licht != null) STIL.licht = o.licht;
+      STIL.matDunkel.emissiveIntensity = 0;
+      NB.uHell.value = 1 - NIGHT; if (o.weiss != null) NB.uWeiss.value = o.weiss;
+      if (o.strahler != null) { (STIL.sp || []).forEach(l => { scene.remove(l); scene.remove(l.target); }); STIL.sp = [];
+        if (o.strahler > 0) marks.forEach(m => { if (!m.parent) return; const bb = new THREE.Box3().setFromObject(m), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.z) * .5 + 8, h = sz.y;
+          if (!isFinite(h) || h < 6 || r > 400) return;
+          for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .6, l = new THREE.SpotLight("#FFD9A0", o.strahler * 3.2, r * 3.2, .62, .55, 0);
+            l.position.set(c.x + Math.cos(a) * r * 1.05, bb.min.y + 1.5, c.z + Math.sin(a) * r * 1.05); l.target.position.set(c.x, bb.min.y + h * .62, c.z); scene.add(l, l.target); STIL.sp.push(l); } });
+        scene.traverse(x => { if (x.material) [].concat(x.material).forEach(mm => mm.needsUpdate = true); }); }
+      if (o.nebel != null) NB.uNebel.value = o.nebel; if (o.fall != null) NB.uFall.value = o.fall; if (o.farbe) NB.uFarbe.value.set(o.farbe);
+      NB.uBase.value = hAt(home.x, home.z);
+      rebuild(); hud(); nebelAlle(); nebelMaske(); },
+    nebelAlle, cam: (x, y, z, dist, pol, az) => { if (fly) { const r = fly.res; fly = null; r?.(); } cam.tx = x; cam.ty = y; cam.tz = z; cam.dist = dist; cam.pol = pol; cam.az = az; cam.frei = true; placeCam(); },
+    marks: () => marks.map(o => ({ name: o.userData.mk.name, x: o.userData.mk.x, z: o.userData.mk.z })), home: () => ({ ...home }), NB, _S: STIL
+  };
+  const rundeApi = {
+    start(stops, unten = .28) { runde = { stops, lb: null, blick: false, unten }; resize(); el.classList.add("runde"); hideSheet?.(); cam.frei = true; rVor(0); },
+    zu(id, lv) { if (!runde) return; const k = runde.stops.findIndex(s => s.id === id); if (k < 0) return; const s = runde.stops[k], p = rPos(s); runde.blick = false;
+      if (runde.lb) { runde.lb.d.remove(); labels.splice(labels.indexOf(runde.lb), 1); runde.lb = null; }
+      const d = Math.hypot(p.x - cam.tx, p.z - cam.tz), dur = clamp(1 + d / 900, 1.2, 2.8), t0 = performance.now();
+      flyTo(p.x, p.y - 4, p.z, s.dist || 240, s.pol || .9, cam.az + .5, dur, Math.min(650, 120 + d * .35)).then(() => { if (!runde) return; const near = kach ? kach.tiles.filter(t => Math.hypot(t.cx - p.x, t.cz - p.z) < 400) : [];
+        rundeApi.mess.push({ wort: s.en, flugS: +((performance.now() - t0) / 1000).toFixed(1), kachelnFertig: `${near.filter(t => t.lv.near || t.lv.mid).length}/${near.length}` }); });
+      const Lb = label("", p.x, p.y + 14, p.z, "s-rw"); rSchild(Lb, s, lv, false); rPinAn(p, lv); runde.lb = Lb; runde.k = k;
+      setTimeout(() => rVor(k + 1), dur * 1000 * .6); return dur; },
+    antwort(id, ok, lv) { if (!runde?.lb) return; const s = runde.stops[runde.k], p = rPos(s); rSchild(runde.lb, s, lv, true); runde.lb.d.classList.add(ok ? "ok" : "nein"); rPin.material.color.set(lv ? FC[lv] : "#FFFFFF");
+      runde.warte = 0; runde.bau = null; if (!ok) { api.sound?.("bad"); return; }
+      api.sound?.("good"); burst(p.x, p.y + 3, p.z, 50, "conf");
+      // Haus entsteht erst nach „Weiter“ (David 17.12.): hier nur merken, gebaut wird in bauJetzt()
+      if ((p.i != null && (shownTier[p.i] ?? 1) !== tierOf(lv)) || (p.i == null && p.plot != null && lv >= SIT)) runde.bau = { s, p, lv }; },
+    // baut das gemerkte Haus: neues Haus auf dem Bauplatz (ab Fach 3) oder das Haus wächst in die neue Stufe; gibt die Dauer in ms zurück
+    neuesHaus() { if (!runde?.bau || runde.bau.p.i != null) return null; const m = meta[runde.bau.p.plot]; return { name: m?.name || "", echt: !!runde.bau.s.art && m?.shop === runde.bau.s.art }; },
+    bauJetzt() { const B = runde?.bau; if (!B) return 0; runde.bau = null; const { s, p, lv } = B, t = tierOf(lv);
+      let i = p.i; if (i == null) { i = p.plot; place(i, W.built.length); W.built.push({ id: s.id, en: s.en, de: s.de || "", t: Date.now(), b: i }); built = W.seen = W.built.length; s.bauen = false; }
+      const m = meta[i]; shownTier[i] = t; W.tier[s.id] = t; if (runde.lb) runde.lb.y = m.top + 14; rPin.userData.y = m.top + 9;
+      // eindrucksvoller (David 17.12. 21:12): Haus in der Bildmitte, tiefe Kamera, die langsam ums Haus kreist; Bau Stockwerk für Stockwerk
+      const u0 = runde.unten; runde.unten = 0; resize();
+      flyTo(m.x, m.lo + (m.top - m.lo) * .5, m.z, clamp((m.top - m.lo) * 3 + m.r * 4, 75, 170), 1.12, cam.az + .4, 1.2);
+      const et = clamp(Math.round((m.top - m.lo) / 3.2), 3, 9), D = 4.8;
+      setTimeout(() => { if (!runde) return; runde.orbit = .16; grow(i, 0, true, D, et); rebuild(); hud(); api.sound?.("up"); }, 1200);
+      setTimeout(() => { if (!runde) return; runde.orbit = 0; runde.unten = u0; resize(); }, 1200 + D * 1000 + 3000);
+      return 1200 + D * 1000 + 3000; },   // Flug, Bau, dann 3 s ansehen
+    warte() { return runde?.warte || 0; },
+    unten(v) { if (runde) { runde.unten = v; resize(); } },
+    grammatik() { if (!runde) return; if (runde.lb) { runde.lb.d.remove(); labels.splice(labels.indexOf(runde.lb), 1); runde.lb = null; } runde.blick = true; rPin.visible = false; flyTo(cam.tx, 30, cam.tz, 620, .78, cam.az, 2, 200); },
+    ende() { if (!runde) return; if (runde.lb) { runde.lb.d.remove(); labels.splice(labels.indexOf(runde.lb), 1); } runde = null; preP = null; rPin.visible = false; kach?.pre(null); el.classList.remove("runde"); camera.clearViewOffset(); resize(); flyTo(0, 20, 0, overviewDist(), .9, cam.az, 2.2); },
+    mess: [], fertig: () => !!kach?.preFertig?.(),
+    bereit: () => !tour
+  };
+  ML.bereit = true; lookBtn(); if (modellLook) modellAn(true);
+  return { close, runde: rundeApi, stil: stilApi, _probe: { gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+      treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }

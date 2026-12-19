@@ -1,0 +1,23 @@
+<!doctype html><body><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from "three"; import {GLTFLoader} from "./vendor/GLTFLoader.js";
+const q=new URLSearchParams(location.search), f=q.get("f"), anim=q.get("a");
+const g=await new GLTFLoader().loadAsync(f); const sc=g.scene; sc.updateMatrixWorld(true);
+if(anim!=null){ const mixer=new THREE.AnimationMixer(sc); const clip=g.animations.find(c=>c.name==anim)||g.animations[+anim]; mixer.clipAction(clip).play(); mixer.setTime(+(q.get("t")||0)); sc.updateMatrixWorld(true);}
+const out={tris:[],bones:{},mats:[]}; let skinned=[];
+sc.traverse(o=>{ if(o.isSkinnedMesh) skinned.push(o); });
+const sk=skinned[0].skeleton; sk.update();
+sk.bones.forEach(b=>{ const v=new THREE.Vector3(); b.getWorldPosition(v); out.bones[b.name]=v.toArray(); });
+// texture canvas
+const texData={};
+function sampler(mat){ if(!mat.map) return null; if(texData[mat.uuid]) return texData[mat.uuid]; const im=mat.map.image; const cv=document.createElement('canvas'); cv.width=im.width; cv.height=im.height; const c=cv.getContext('2d'); c.drawImage(im,0,0); const d=c.getImageData(0,0,im.width,im.height); return texData[mat.uuid]={d,w:im.width,h:im.height,flipY:mat.map.flipY}; }
+for(const m of skinned){ const geo=m.geometry, pos=geo.attributes.position, uv=geo.attributes.uv, si=geo.attributes.skinIndex, sw=geo.attributes.skinWeight; const idx=geo.index?geo.index.array:[...Array(pos.count).keys()];
+  const mats=[].concat(m.material); const groups=geo.groups.length?geo.groups:[{start:0,count:idx.length,materialIndex:0}];
+  for(const gr of groups){ const mat=mats[gr.materialIndex]; const S=sampler(mat); const mname=mat.name; const mcol=mat.color.getHexString();
+    for(let t=gr.start;t<gr.start+gr.count;t+=3){ const tri={p:[],b:[],c:null,m:mname,mc:mcol}; let u=0,v=0;
+      for(let k=0;k<3;k++){ const i=idx[t+k]; const vv=new THREE.Vector3(); m.getVertexPosition(i,vv); vv.applyMatrix4(m.matrixWorld); tri.p.push(...vv.toArray().map(x=>+x.toFixed(4)));
+        let bi=0,bw=-1; for(let j=0;j<4;j++){ const w=sw.getComponent(i,j); if(w>bw){bw=w;bi=si.getComponent(i,j);} } tri.b.push(sk.bones[bi].name); if(uv){u+=uv.getX(i)/3; v+=uv.getY(i)/3;} }
+      if(S){ const x=Math.min(S.w-1,Math.max(0,Math.floor((u%1+1)%1*S.w))), y=Math.min(S.h-1,Math.max(0,Math.floor(((v%1+1)%1)*S.h))); const o=(y*S.w+x)*4; tri.c=[S.d.data[o],S.d.data[o+1],S.d.data[o+2]]; }
+      out.tris.push(tri);} } }
+window.OUT=out; window.OK=1;
+</script>
