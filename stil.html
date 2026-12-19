@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css"><title>Stil-Probe</title>
+<style>html,body{margin:0;height:100%;background:#cfe3f3}#pw{position:fixed;inset:0}
+body.foto .s-lbl,body.foto .s-top,body.foto .s-bottom,body.foto #s-banner,body.foto .s-skip,body.foto #s-fix,body.foto #s-sheet,body.foto .s-btn{display:none!important}</style></head><body class="foto">
+<div id="pw"></div>
+<script type="module">
+const m = await import("./welt/paris.js");
+const state = { frei: 7 };
+const api = { cards: () => [], state, save: () => {}, units: () => [], teil: new URLSearchParams(location.search).get("teil") || "cite", jahreszeit: new URLSearchParams(location.search).get("jz") || "herbst", streak: () => 3,
+  treasure: { claim: () => {} }, sound: () => {}, confetti: () => {}, onClose: () => {}, say: null };
+window.WORLD = await m.open(document.getElementById("pw"), api);
+const t0 = Date.now(); const iv = setInterval(() => { document.querySelector(".s-skip")?.click(); if (Date.now() - t0 > 3000 && WORLD.runde.bereit()) { clearInterval(iv); window.BEREIT = true; } }, 400);
+</script></body></html>

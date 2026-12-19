@@ -1009,6 +1009,7 @@ function renderCard() {
   if (R.queue[0].startsWith("s|")) return renderSpot(R.queue[0].slice(2));
   const card = S.cards.find(c => c.id === R.queue[0]);
   if (!card) { R.queue.shift(); return renderCard(); }
+  window.PARIS_RUNDE?.karte?.(card);   // Lernrunde in Paris: Stadt zeigt nur, die Runde bleibt unverändert
   const fv = frVerbOf(card); if (fv) return renderFrVerb(card, fv);
   const vf = verbOf(card);
   R.seen = R.seen || {}; R.known = R.known || {}; R.helped = false; R.mode = null;
@@ -1442,6 +1443,7 @@ function answered(card, result, sol, dir, typed) {
   const mix = result === "bad" && typed && dir !== "verb" ? cardsL().find(c => c.id !== card.id && c[side] && check(typed, c[side]) === "good") : null;
   if (mix) { card.cf = mix.id; mix.cf = card.id; if (!R.practice && mix.level > 0 && !R.queue.includes(mix.id) && !R.done.has(mix.id)) { R.queue.splice(Math.min(R.queue.length, 1), 0, mix.id); R.total++; } }
   // Beim freien Üben: falsch rutscht zwei Fächer zurück, richtig bleibt im Fach und die Wartezeit beginnt von vorn.
+  window.PARIS_RUNDE?.antwort?.(card, result);
   const to = card.level, moved = firstTime && !R.practice, slipped = firstTime && R.practice && to < from, rested = firstTime && R.practice && result === "good" && to > 0;
   R.queue.shift();
   const ex = exam();
@@ -1501,6 +1503,7 @@ function nextButton(auto) {
   $(".feedback").addEventListener("click", () => { clearTimeout(R.timer); nx.classList.remove("auto"); });
 }
 function renderRoundTask() {
+  window.PARIS_RUNDE?.grammatik?.();
   const item = R.queue[0], [, id, ti] = item.split("|"), d = gData(), t = d && d.topics.find(x => x.id === id), task = t && t.tasks[+ti];
   if (!task) { R.queue.shift(); R.total--; return renderCard(); }
   app.replaceChildren(h(`${roundHead()}
@@ -1533,6 +1536,7 @@ function renderRoundTask() {
   });
 }
 function renderSummary() {
+  window.PARIS_RUNDE?.ende?.();
   tick();
   R.finished = true;
   const gl = Object.entries(R.gram).map(([id, err]) => { const d = gData(), t = d && d.topics.find(x => x.id === id);
