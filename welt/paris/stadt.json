@@ -763,7 +763,7 @@
       ]
     },
     "cafe": {
-      "titel": "Le café",
+      "titel": "Le café", "modell": "cafe",
       "fertig": "Du kennst jetzt das ganze Café.",
       "tafel": ["Menu", "café 2,00", "chocolat 3,00", "croissant 1,50"],
       "woerter": [

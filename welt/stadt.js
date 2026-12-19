@@ -3304,8 +3304,8 @@ async function openCity(cityUrl, root, api) {
   let room = null, inRoom = false, rYaw = 0, rPitch = -.08;
   const rCam = new THREE.PerspectiveCamera(60, 1, .05, 60);
   function buildRoom(kind) {
-    const def = city.raeume[kind], sc = new THREE.Scene(), objs = [], anim = {};
-    const add = (geo, mat, x, y, z, w, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; sc.add(m); if (w != null) { m.userData.w = w; objs.push(m); } return m; };
+    const def = city.raeume[kind], sc = new THREE.Scene(), objs = [], anim = {}, statics = [];
+    const add = (geo, mat, x, y, z, w, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; sc.add(m); statics.push(m); if (w != null) { m.userData.w = w; objs.push(m); } return m; };
     const tiles = canvasTex(256, 256, g => { for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { g.fillStyle = (i + j) % 2 ? (kind === "cafe" ? "#7A3B2E" : "#1E2430") : "#F1ECE2"; g.fillRect(i * 32, j * 32, 32, 32); } });
     tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(3, 3);
     const wallT = canvasTex(256, 256, g => { g.fillStyle = kind === "cafe" ? "#E8C9A0" : "#F3DDB0"; g.fillRect(0, 0, 256, 256); g.fillStyle = kind === "cafe" ? "#5B3A22" : "#E9F1F0"; g.fillRect(0, 150, 256, 106);
@@ -3331,7 +3331,7 @@ async function openCity(cityUrl, root, api) {
     const pet = new THREE.Group(), fur = L(kind === "cafe" ? "#8A6A4F" : "#E07A2F"), wp = W_("tier");
     [[new THREE.SphereGeometry(.2, 10, 8).scale(1.5, .8, 1), 0, 0, 0], [new THREE.SphereGeometry(.13, 10, 8), .26, .06, .05], [new THREE.ConeGeometry(.05, .09, 4), .3, .19, .1], [new THREE.ConeGeometry(.05, .09, 4), .3, .19, -.02], [new THREE.CylinderGeometry(.035, .03, .45, 6).rotateZ(1.2), -.38, -.02, .1]]
       .forEach(([g, x, y, z]) => { const m = new THREE.Mesh(g, fur); m.position.set(x, y, z); m.castShadow = true; m.userData.w = wp; objs.push(m); pet.add(m); });
-    if (kind === "cafe") { pet.position.set(-2.6, .2, .8); pet.rotation.y = .4; } else { pet.position.set(3.75, 1.17, -.5); pet.rotation.y = Math.PI / 2 + .3; }
+    if (kind === "cafe") { if (def.modell) { pet.position.set(.1, .2, -.95); pet.rotation.y = .3; } else { pet.position.set(-2.6, .2, .8); pet.rotation.y = .4; } } else { pet.position.set(3.75, 1.17, -.5); pet.rotation.y = Math.PI / 2 + .3; }
     sc.add(pet); anim.pet = pet; anim.petY = pet.position.y;
     const board = canvasTex(256, 160, g => { g.fillStyle = "#1F2A26"; g.fillRect(0, 0, 256, 160); g.strokeStyle = "#8A5A34"; g.lineWidth = 10; g.strokeRect(0, 0, 256, 160); g.fillStyle = "#F4EFE6"; g.font = "bold 22px Georgia"; g.fillText(def.tafel?.[0] || "", 26, 38); g.font = "17px Georgia"; (def.tafel || []).slice(1).forEach((t, k) => g.fillText(t, 22, 76 + k * 28)); });
     anim.tex.push(board);
@@ -3343,7 +3343,7 @@ async function openCity(cityUrl, root, api) {
     if (kind !== "cafe") { bp(new THREE.CylinderGeometry(.16, .17, .2, 12), white, 0, 1.92, 0); bp(new THREE.SphereGeometry(.2, 12, 8).scale(1, .6, 1), white, 0, 2.03, 0); } else bp(new THREE.SphereGeometry(.18, 12, 8, 0, 6.3, 0, 1.6), L("#2B1D14"), 0, 1.76, -.02);
     const arm = new THREE.Group(); arm.position.set(.3, 1.45, 0); who.add(arm); const ar = new THREE.Mesh(new THREE.BoxGeometry(.11, .55, .13).translate(0, -.27, 0), cloth); ar.userData.w = wh; objs.push(ar); arm.add(ar);
     bp(new THREE.BoxGeometry(.11, .55, .13), cloth, -.3, 1.2, 0);
-    if (kind === "cafe") who.position.set(-.9, 0, -2.75); else who.position.set(-.6, 0, -1.6); sc.add(who); anim.who = who; anim.arm = arm;   // Café: hinter der Theke, nicht in ihr
+    if (kind === "cafe") who.position.set(-.9, 0, def.modell ? -2.5 : -2.75); else who.position.set(-.6, 0, -1.6); sc.add(who); anim.who = who; anim.arm = arm;   // Café: hinter der Theke, nicht in ihr
     if (kind === "cafe") {
       add(new THREE.BoxGeometry(4.6, 1.1, .8), dark, .3, .55, -1.9, W_("theke")); add(new THREE.BoxGeometry(4.7, .06, .9), L("#C9B79C"), .3, 1.13, -1.9, W_("theke"));
       add(new THREE.BoxGeometry(3.2, 1.3, .05), L("#BFD4DC"), .3, 2.2, -3.17, W_("spiegel")); add(new THREE.BoxGeometry(3.4, 1.5, .03), L("#C9A227"), .3, 2.2, -3.18);
@@ -3378,7 +3378,26 @@ async function openCity(cityUrl, root, api) {
     // Wortschilder
     const lbls = def.woerter.map(([fr, de], i) => { const d = document.createElement("div"); d.className = "s-rl"; d.innerHTML = `${esc(fr)}<small hidden>${esc(de)}</small>`; d.onclick = e => { e.stopPropagation(); hitWord(i); }; d.hidden = true; $("#s-rlabels").append(d); return d; });
     objs.forEach(o => { if (o.userData.w < 0) o.userData.w = null; });
-    return { sc, objs: objs.filter(o => o.userData.w != null), lbls, def, anim, found: new Set(W.raum?.[kind] || []) };
+    const R = { sc, objs: objs.filter(o => o.userData.w != null), lbls, def, anim, found: new Set(W.raum?.[kind] || []) };
+    if (def.modell) roomModel(R, def.modell, statics, W_).catch(e => console.warn("Laden-Modell", e));   // bis es da ist (oder falls es fehlt), bleibt der einfache Raum
+    return R;
+  }
+  // Laden als fertiges Modell aus Blender (welt/paris/raeume/<name>.glb): Licht ist in die Bilder eingebrannt, daher unbeleuchtete Materialien.
+  // Jedes Teil trägt in userData.w den Gegenstand ("tisch", "theke" …), userData.own sein eigenes Bild (sonst der gemeinsame Atlas).
+  async function roomModel(R, name, statics, W_) {
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+    const base = new URL("raeume/" + name, cityUrl).href, tl = new THREE.TextureLoader(), tex = {};
+    const TX_ = k => tex[k] || (tex[k] = tl.loadAsync(`${base}-${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; }));
+    const gl = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + ".glb"); if (!alive) return;
+    const meshes = []; gl.scene.traverse(c => { if (c.isMesh) meshes.push(c); });
+    for (const c of meshes) { const om = c.material.map, map = (await TX_((c.material.name || "").replace(/^m_/, "") || "atlas")).clone();   // gepackte UV: Verschiebung/Skalierung aus dem Platzhalter übernehmen
+      if (om) { map.offset.copy(om.offset); map.repeat.copy(om.repeat); map.rotation = om.rotation; map.center.copy(om.center); om.dispose(); } map.needsUpdate = true;
+      c.material.dispose(); c.material = new THREE.MeshBasicMaterial({ map }); c.matrixAutoUpdate = false; c.updateMatrix(); }
+    if (!alive) return;
+    statics.forEach(m => { m.removeFromParent(); m.geometry.dispose(); });
+    R.sc.add(gl.scene); gl.scene.updateMatrixWorld(true);
+    R.objs = R.objs.filter(o => !statics.includes(o));
+    for (const c of meshes) { let u = c; while (u && !u.userData.w && u !== gl.scene) u = u.parent; const w = u && u.userData.w ? W_(u.userData.w) : -1; if (w >= 0) { c.userData.w = w; R.objs.push(c); } }   // gltfpack hängt die Angaben an den Elternknoten
   }
   function hitWord(i) {
     if (i == null || i < 0 || !room) return;
