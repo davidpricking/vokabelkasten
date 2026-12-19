@@ -671,6 +671,13 @@ async function openCity(cityUrl, root, api) {
     treeF.count = trunkF.count = treePts.length; treeF.castShadow = true; scene.add(treeF, trunkF); [treeI, trunkI, treeF, trunkF].forEach(m => m.frustumCulled = false); BAUM.near = new Uint8Array(treePts.length).fill(2); }
   // Echte Baumarten in der Nähe (Blender-Baumgenerator, welt/baeume.json): Äste + Blätterkarten, Blätter im Browser gemalt, Wind im Shader
   const ARTEN = { an: false, liste: [], zeit: { value: 0 }, R: lite ? 90 : 150, RM: lite ? 160 : 450 };   // echte Arten bis 150 m, Zwischenstufe (gleiche Art, einfacher) bis 450 m (Handy-Sparmodus 90 m), dahinter die Büschel-Kronen
+  // Übergang Kugelkrone ⇄ Blätter: in einem Streifen vor ARTEN.RM stehen beide, ein Punktraster blendet weich über (nah mehr Blätter, fern mehr Kugel)
+  const DZ = { uRM: { value: 0 }, uBand: { value: lite ? 40 : 70 } };
+  function ditherPatch(mat, s) { const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
+    mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); sh.uniforms.uRM = DZ.uRM; sh.uniforms.uBand = DZ.uBand;
+      sh.vertexShader = "varying float vBD;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\n{ vec4 o0 = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); vBD = distance(o0.xz, cameraPosition.xz); }\n#else\nvBD = 1e6;\n#endif");
+      sh.fragmentShader = "varying float vBD; uniform float uRM, uBand;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n{ float bf = smoothstep(uRM - uBand, uRM, vBD), bh = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453); if (" + (s > 0 ? "bh >= bf" : "bh < bf") + ") discard; }"); };
+    mat.customProgramCacheKey = () => pk + "|dz" + s; mat.needsUpdate = true; }
   const ARTW = [["platane", .34], ["kastanie", .16], ["linde", .15], ["ahorn", .15], ["schnurbaum", .1], ["kirsche", .1]];
   const artVon = i => { let h = hash(i * 5.37 + 1.1), k = 0; for (; k < ARTW.length - 1; k++) { if ((h -= ARTW[k][1]) < 0) break; } return k; };
   (async () => { try { const d = await (await fetch(new URL("./baeume.json", import.meta.url))).json(); if (!alive || !treePts.length) return;
@@ -694,13 +701,16 @@ async function openCity(cityUrl, root, api) {
       const gbM = new THREE.BufferGeometry(); gbM.setAttribute("position", new THREE.Float32BufferAttribute(pm, 3)); gbM.setAttribute("uv", new THREE.Float32BufferAttribute(um, 2)); gbM.setAttribute("normal", new THREE.Float32BufferAttribute(nm, 3));
       const astM = new THREE.InstancedMesh(gaM, ast.material, cap), blM = new THREE.InstancedMesh(gbM, bm, cap);
       for (const m of [ast, bl, astM, blM]) { m.count = 0; m.frustumCulled = false; m.castShadow = m === ast || m === bl; scene.add(m); } bl.setColorAt(0, _fcB); blM.setColorAt(0, _fcB);
+      ditherPatch(bm, -1);
+      if (!ast.material.userData.dz) { ditherPatch(ast.material, -1); ast.material.userData.dz = 1; }
       ARTEN.liste.push({ art, ast, bl, astM, blM }); });
+    if (ARTEN.liste.length) { ditherPatch(treeI.material, 1); DZ.uRM.value = ARTEN.RM; }
     ARTEN.an = true; baumLod(true); } catch (e) { console.warn("Baumarten nicht geladen", e); } })();
   const _bq = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bv = new THREE.Vector3(), _bs = new THREE.Vector3();
   function baumLod(force) { if (!treePts.length) return; const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - BAUM.x, cz - BAUM.z) < 25) return; BAUM.x = cx; BAUM.z = cz;
     let ch = false; for (let i = 0; i < treePts.length; i++) { const nr = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz) < BAUM.R ? 1 : 0; if (nr === BAUM.near[i]) continue; BAUM.near[i] = nr; ch = true;
       treeI.setMatrixAt(i, nr ? BAUM.M[i] : ZERO4); trunkI.setMatrixAt(i, nr ? BAUM.S[i] : ZERO4); treeF.setMatrixAt(i, nr ? ZERO4 : BAUM.M[i]); trunkF.setMatrixAt(i, nr ? ZERO4 : BAUM.S[i]); }
-    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { treeI.setMatrixAt(i, BAUM.M[i]); trunkI.setMatrixAt(i, BAUM.S[i]); } continue; } treeI.setMatrixAt(i, ZERO4); trunkI.setMatrixAt(i, ZERO4);
+    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { treeI.setMatrixAt(i, BAUM.M[i]); trunkI.setMatrixAt(i, BAUM.S[i]); } continue; } treeI.setMatrixAt(i, d > ARTEN.RM - DZ.uBand.value ? BAUM.M[i] : ZERO4); trunkI.setMatrixAt(i, ZERO4);
         const A = ARTEN.liste[artVon(i) % ARTEN.liste.length], voll = d <= ARTEN.R, n = voll ? A.n++ : A.m++, ma = voll ? A.ast : A.astM, mb = voll ? A.bl : A.blM; BAUM.M[i].decompose(_bv, _bq, _bs); const [x, z] = treePts[i], y = hAt(x, z), sc = _bs.x;
         _bm.compose(_bv.set(x, y, z), _bq, _bs.set(sc, sc * (.92 + hash(i * 2.1) * .16), sc)); ma.setMatrixAt(n, _bm); mb.setMatrixAt(n, _bm); treeI.getColorAt(i, _fcB); mb.setColorAt(n, _fcB.multiplyScalar(1.3)); }
       ARTEN.liste.forEach(A => { A.ast.count = A.n; A.astM.count = A.m; A.bl.count = A.n; A.blM.count = A.m;   // Blätter immer, auch im Winter (David 19.12.: sonst Krone in der Ferne, nah nur Stöckchen)
@@ -3573,7 +3583,7 @@ async function openCity(cityUrl, root, api) {
     placeCam();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(dt); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -3685,20 +3695,26 @@ async function openCity(cityUrl, root, api) {
   const NB = { uNebel: { value: 0 }, uFall: { value: 1 / 9 }, uBase: { value: 0 }, uMask: { value: null }, uMaskR: { value: 1200 }, uT: { value: 0 }, uFarbe: { value: C("#E4E7EA") }, uWeiss: { value: 0 }, uHell: { value: 1 } };
   { const cv = document.createElement("canvas"); cv.width = cv.height = 512; NB.cv = cv; NB.uMask.value = new THREE.CanvasTexture(cv); }
   function nebelPatch(mat) { if (mat.userData.nebel || mat.isShaderMaterial || mat.fog === false || mat.isLineBasicMaterial || mat.isPointsMaterial || mat.isSpriteMaterial) return; mat.userData.nebel = 1;
-    const prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); Object.assign(sh.uniforms, NB);
-      sh.vertexShader = "varying vec3 vNW;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 nw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nnw = instanceMatrix * nw;\n#endif\nvNW = (modelMatrix * nw).xyz; }");
-      sh.fragmentShader = "varying vec3 vNW; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
-        sh.fragmentShader.replace("#include <fog_fragment>", `if (uWeiss > 0.0) { vec2 mq = vNW.xz / (2.0 * uMaskR) + 0.5; float cm = texture2D(uMask, mq).g; float wn = 0.6 * nbN(vNW.xz * 0.045) + 0.4 * nbN(vNW.xz * 0.13 + 7.3);
+    // ganz: kleine Dinge (Bäume, Autos, Menschen) nehmen die Farbe an ihrem Fußpunkt, damit nie ein Baum halb weiß, halb grün ist
+    const ganz = !!mat.userData.ganz, prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); Object.assign(sh.uniforms, NB);
+      sh.vertexShader = "varying vec3 vNW; varying vec2 vMQ;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 nw = vec4(transformed, 1.0), n0 = vec4(0.0, 0.0, 0.0, 1.0);\n#ifdef USE_INSTANCING\nnw = instanceMatrix * nw; n0 = instanceMatrix * n0;\n#endif\nvNW = (modelMatrix * nw).xyz; vMQ = " + (ganz ? "(modelMatrix * n0).xz" : "vNW.xz") + "; }");
+      sh.fragmentShader = "varying vec3 vNW; varying vec2 vMQ; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
+        sh.fragmentShader.replace("#include <fog_fragment>", `if (uWeiss > 0.0) { vec2 mq = vMQ / (2.0 * uMaskR) + 0.5; float cm = texture2D(uMask, mq).g; float wn = 0.6 * nbN(vMQ * 0.045) + 0.4 * nbN(vMQ * 0.13 + 7.3);
           cm = smoothstep(0.22, 0.62, cm + (wn - 0.5) * 0.45); float gr = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
-          vec3 gips = vec3(0.97, 0.955, 0.93) * clamp(gr * 1.25 + 0.3 * uHell, 0.0, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, gips, uWeiss * (1.0 - cm)); }
+          vec3 gips = vec3(0.97, 0.955, 0.93) * clamp(gr * 1.25 + 0.3 * uHell + ${ganz ? "0.22 * uHell" : "0.0"}, 0.0, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, gips, uWeiss * (1.0 - cm)); }
         #include <fog_fragment>
         if (uNebel > 0.0) { vec3 rd = vNW - cameraPosition; float dist = length(rd); float ch = cameraPosition.y - uBase, fh = vNW.y - uBase, dy = fh - ch;
           float I = abs(dy) < 0.05 ? exp(-uFall * ch) * dist : dist * (exp(-uFall * ch) - exp(-uFall * fh)) / (uFall * dy);
           vec2 q = vNW.xz * 0.011 + vec2(uT * 0.015, uT * 0.006); float sw = 0.45 + 0.9 * (0.6 * nbN(q) + 0.4 * nbN(q * 2.7 + 3.1));
           float clr = texture2D(uMask, vNW.xz / (2.0 * uMaskR) + 0.5).r;
           float fo = 1.0 - exp(-uNebel * I * sw * (1.0 - 0.9 * clr)); gl_FragColor.rgb = mix(gl_FragColor.rgb, uFarbe, clamp(fo, 0.0, 0.97)); }`); };
-    const pk = mat.customProgramCacheKey.call(mat); mat.customProgramCacheKey = () => "nebel|" + pk; mat.needsUpdate = true; }
-  function nebelAlle() { scene.traverse(o => { if ((o.isMesh || o.isInstancedMesh) && o.material && !o.userData.noNebel) [].concat(o.material).forEach(nebelPatch); }); }
+    const pk = mat.customProgramCacheKey.call(mat); mat.customProgramCacheKey = () => (ganz ? "nebelg|" : "nebel|") + pk; mat.needsUpdate = true; }
+  // Bäume, Autos und Menschen: Farbe je Stück (siehe nebelPatch „ganz“)
+  function kleinSet() { const k = new Set([treeI, trunkI, AUTO.taxi]); ARTEN.liste.forEach(A => [A.ast, A.bl, A.astM, A.blM].forEach(x => k.add(x)));
+    AUTO.typen.forEach(t => Object.values(t.teile).forEach(x => k.add(x))); FIG.slots.forEach(f => Object.values(f.teile).forEach(x => k.add(x))); return k; }
+  function nebelAlle() { scene.traverse(o => { if (!(o.isMesh || o.isInstancedMesh) || !o.material || o.userData.noNebel) return;
+    if (o.isInstancedMesh && o.userData.klein == null) o.userData.klein = kleinSet().has(o);
+    [].concat(o.material).forEach(m => { if (o.userData.klein && !m.userData.nebel) m.userData.ganz = 1; nebelPatch(m); }); }); }
   function nebelMaske() { const g = NB.cv.getContext("2d"), R = NB.uMaskR.value, px = v => (v / (2 * R) + .5) * 512; g.fillStyle = "#000"; g.fillRect(0, 0, 512, 512);
     const KR = [0, .5, .78, 1], fleck = (x, z, r, k) => { const gr = g.createRadialGradient(px(x), px(z), 0, px(x), px(z), r / (2 * R) * 512); gr.addColorStop(0, `rgba(0,${Math.round(255 * k)},0,1)`); gr.addColorStop(.5, `rgba(0,${Math.round(200 * k)},0,1)`); gr.addColorStop(1, "rgba(0,0,0,1)"); g.fillStyle = gr; g.beginPath(); g.arc(px(x), px(z), r / (2 * R) * 512, 0, 7); g.fill(); };
     const hole = (x, z, r) => { const gr = g.createRadialGradient(px(x), px(z), 0, px(x), px(z), r / (2 * R) * 512); gr.addColorStop(0, "rgba(255,0,0,1)"); gr.addColorStop(.55, "rgba(217,0,0,1)"); gr.addColorStop(1, "rgba(0,0,0,1)"); g.fillStyle = gr; g.beginPath(); g.arc(px(x), px(z), r / (2 * R) * 512, 0, 7); g.fill(); };
@@ -3716,7 +3732,7 @@ async function openCity(cityUrl, root, api) {
     if (best !== ML.m) { ML.m = best; ML.ok = false; if (best) { const bb = new THREE.Box3().setFromObject(best), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), rr = Math.max(sz.x, sz.z) * .5 + 8, hh = sz.y;
       if (isFinite(hh) && hh >= 6 && rr <= 400) { ML.ok = true; ML.sp.forEach((l, k) => { const a = k * Math.PI / 2 + .6; l.distance = rr * 3.2; l.position.set(c.x + Math.cos(a) * rr * 1.05, bb.min.y + 1.5, c.z + Math.sin(a) * rr * 1.05); l.target.position.set(c.x, bb.min.y + hh * .62, c.z); l.target.updateMatrixWorld(); }); } } }
     ML.sp.forEach(l => l.intensity = ML.ok && NIGHT > .05 ? NIGHT * 3.2 : 0); }
-  function modellStep(dt) { if (!modellLook || !ML.bereit || (ML.t -= dt) > 0) return; ML.t = 1.5; NB.uHell.value = 1 - NIGHT; nebelAlle(); nebelMaske(); strahlerStep(); }
+  function modellStep() { const now = performance.now(); if (!modellLook || !ML.bereit || now < ML.t) return; ML.t = now + 1500; NB.uHell.value = 1 - NIGHT; nebelAlle(); nebelMaske(); strahlerStep(); }
   const stilApi = {
     // o: { look: "leer"|"normal"|"modell"|"skizze", anteil: 0..1, stufen: true, wz: bool, bau: 0..1, nebel: Dichte, fall, farbe, stunde, licht: bool }
     set(o = {}) { STIL.nb = true;
@@ -3777,6 +3793,6 @@ async function openCity(cityUrl, root, api) {
     bereit: () => !tour
   };
   ML.bereit = true; lookBtn(); if (modellLook) modellAn(true);
-  return { close, runde: rundeApi, stil: stilApi, _probe: { gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, _probe: { gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
