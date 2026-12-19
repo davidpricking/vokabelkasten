@@ -1,11 +1,30 @@
 (() => {
 "use strict";
 
+// ---------- Fehlerprotokoll: bleibt nur auf diesem Gerät, ohne Namen und ohne Wörter ----------
+// Die letzten 20 Fehler mit Zeit, Meldung und Stelle im Code. Eltern können es in den Einstellungen kopieren und weitergeben.
+const ERR_KEY = "vokabelkasten.fehler";
+function logError(msg, src) {
+  try {
+    const list = JSON.parse(localStorage.getItem(ERR_KEY) || "[]");
+    const m = String(msg || "Unbekannter Fehler").slice(0, 160), w = String(src || "").replace(/^.*\//, "").slice(0, 60);
+    const last = list[list.length - 1];
+    if (last && last.m === m && last.w === w) last.n = (last.n || 1) + 1;   // gleicher Fehler hintereinander: nur zählen
+    else list.push({ t: new Date().toISOString().slice(0, 16), m, w });
+    localStorage.setItem(ERR_KEY, JSON.stringify(list.slice(-20)));
+  } catch (e) {}
+}
+window.addEventListener("error", e => { if (e && e.message) logError(e.message, `${e.filename || ""}:${e.lineno || 0}`); });
+window.addEventListener("unhandledrejection", e => { const r = e && e.reason; logError(r && r.message ? r.message : r, r && r.stack ? String(r.stack).split("\n")[1] : ""); });
+function errList() { try { return JSON.parse(localStorage.getItem(ERR_KEY) || "[]"); } catch (e) { return []; } }
+
 // ---------- Einstellungen des Kastens ----------
-const DAY = 864e5;
-const INTERVAL = [0, 1, 2, 4, 8, 16, 30, 180];          // Grammatik-Kasten: Tage bis zur nächsten Abfrage, je Fach
+// Lernlogik (FSRS, Fächer, Fälligkeit) liegt in lernlogik.js, mit Unit-Tests in tests/einheit.mjs.
+const LERN = window.LERN;
+const DAY = LERN.DAY;
+const INTERVAL = LERN.INTERVAL;                          // Grammatik-Kasten: Tage bis zur nächsten Abfrage, je Fach
 // Vokabeln: FSRS rechnet für jedes Wort einzeln, wann es wiederkommt. Das Fach zeigt grob, wie weit der Abstand schon ist.
-const FACH_MAX = [0, 2, 5, 10, 21, 45, 120, Infinity];  // Abstand in Tagen bis einschließlich dieses Fachs
+const FACH_MAX = LERN.FACH_MAX;                          // Abstand in Tagen bis einschließlich dieses Fachs
 const FACH_LABEL = ["neu", "1–2 Tage", "3–5 Tage", "1 Woche", "2–3 Wochen", "1 Monat", "2–4 Monate", "½ Jahr"];
 const FACH_IN = ["", "morgen", "in 2 Tagen", "in 4 Tagen", "in 8 Tagen", "in 16 Tagen", "in 1 Monat", "in ½ Jahr"];
 const VERB_DUE = 15, VERB_NEW = 5, VERB_NEW_MAX = 10;  // Verben: Zusatz-Kasten mit eigenem Limit, das mit dem Kind mitwächst
@@ -104,7 +123,7 @@ const BOTS = {
 };
 
 // ---------- Speicher (nur auf diesem Gerät) ----------
-function today() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function today() { return LERN.dayStart(Date.now()); }
 function defaults() {
   return {
     name: "", onboarded: false, langs: [], cur: null, cards: [], log: {}, gram: {},
@@ -142,6 +161,7 @@ function storeLoad(id) {
 }
 function save() {
   if (!S || !LANG_ID) return;
+  S.schema = SPEICHER.SCHEMA;
   try { localStorage.setItem(langKey(LANG_ID), JSON.stringify(S)); saveWarn(false); } catch (e) { saveWarn(true); }
   if (HUB && HUB.name !== S.name) { HUB.name = S.name; hubSave(); }
 }
@@ -277,7 +297,7 @@ function check(input, solution) {
 
 // ---------- Kasten ----------
 // Fällig, niedrigste Fächer zuerst, dann die am längsten wartenden
-function dueCards() { const now = Date.now(); return cardsL().filter(c => c.level > 0 && c.due <= now).sort((a, b) => a.level - b.level || a.due - b.due); }
+function dueCards() { const now = Date.now(); return cardsL().filter(c => LERN.isDue(c, now)).sort(LERN.dueOrder); }
 // Tagesbudget: höchstens DUE_SHOW Wiederholungen am Tag; was darüber liegt, wartet unsichtbar auf morgen
 // Jeder Kasten (Sprache, Verben) hat sein eigenes Limit, damit viele fällige Verben keine Englisch-Wörter verdrängen
 function perLang(k) { const d = dayLog(); return (d[k] || (d[k] = {})); }
@@ -298,38 +318,7 @@ function newAllowed() { const l = L(), extra = l.kind === "verbs" && l.extraDay 
 function newLeft() { const l = L(); if (l.newDay !== today()) { l.newDay = today(); l.newCount = 0; if (l.kind === "verbs") verbDayRoll(l); }
   return Math.max(0, (l.kind === "verbs" ? verbNewLimit(l) + (l.extra || 0) : S.newPerDay) - l.newCount); }
 function levelCounts() { const n = Array(8).fill(0); cardsL().forEach(c => { if (c.level || !isPaused(c)) n[c.level]++; }); return n; }
-// ---------- FSRS (Free Spaced Repetition Scheduler, Version 5, Standardgewichte) ----------
-const FW = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
-const F_DECAY = -0.5, F_FACTOR = 19 / 81, F_RETAIN = 0.9, F_MAXIVL = 365;
-const fClampD = d => Math.min(10, Math.max(1, d));
-const fInitD = g => fClampD(FW[4] - Math.exp(FW[5] * (g - 1)) + 1);
-function fRecall(t, st) { return Math.pow(1 + F_FACTOR * t / st, F_DECAY); }
-function fIvl(st) { return Math.min(F_MAXIVL, Math.max(1, Math.round(st / F_FACTOR * (Math.pow(F_RETAIN, 1 / F_DECAY) - 1)))); }
-// Ältere Karten ohne FSRS-Werte: Stabilität aus dem bisherigen Fach schätzen
-function fInit(card) {
-  if (card.st) return;
-  if (!card.level) return;
-  const iv = INTERVAL[card.level] || 1;
-  card.st = iv; card.df = 5; card.seen = card.due ? card.due - iv * DAY : Date.now();
-}
-// g: 1 = falsch, 2 = fast (Tippfehler), 3 = richtig
-function fsrs(card, g) {
-  fInit(card);
-  const now = Date.now();
-  if (!card.st) { card.st = FW[g - 1]; card.df = fInitD(g); }
-  else {
-    const t = Math.max(0, (now - (card.seen || now)) / DAY), r = fRecall(t, card.st), d = card.df;
-    if (t < 1) card.st = Math.max(0.1, card.st * Math.exp(FW[17] * (g - 3 + FW[18])));
-    else if (g === 1) card.st = Math.min(card.st, FW[11] * Math.pow(d, -FW[12]) * (Math.pow(card.st + 1, FW[13]) - 1) * Math.exp(FW[14] * (1 - r)));
-    else card.st = card.st * (Math.exp(FW[8]) * (11 - d) * Math.pow(card.st, -FW[9]) * (Math.exp(FW[10] * (1 - r)) - 1) * (g === 2 ? FW[15] : 1) + 1);
-    const d1 = d - FW[6] * (g - 3) * (10 - d) / 9;
-    card.df = fClampD(FW[7] * fInitD(4) + (1 - FW[7]) * d1);
-  }
-  card.seen = now;
-  card.ivl = g === 1 ? 1 : fIvl(card.st);
-  return card.ivl;
-}
-function fachFor(days) { let f = 1; while (days > FACH_MAX[f]) f++; return f; }
+// ---------- FSRS: siehe lernlogik.js ----------
 // Wann kommt die Karte wieder, in Worten
 function whenText(card) {
   const n = Math.round((card.due - today()) / DAY);
@@ -337,21 +326,15 @@ function whenText(card) {
 }
 // Richtig: mindestens ein Fach weiter (leichte Wörter springen weiter). Fast: bleibt. Falsch: zwei Fächer zurück, kommt morgen.
 function grade(card, result) {
-  const wasNew = card.level === 0;
-  let iv = fsrs(card, result === "good" ? 3 : result === "near" ? 2 : 1);
-  // Neues Wort: Am ersten Tag zählt nur das Kurzzeitgedächtnis. Es kommt immer morgen wieder, erst dann entscheidet sich das Fach.
-  if (wasNew) { iv = 1; card.ivl = 1; }
-  if (result === "good") card.level = wasNew ? 1 : Math.min(7, Math.max(card.level + 1, fachFor(iv)));
-  else if (result === "bad") card.level = Math.max(1, card.level - 2);
-  else card.level = Math.max(1, card.level);
-  card.due = today() + iv * DAY;
+  // Fach, Fälligkeit und FSRS-Werte: lernlogik.js (gradeCard). Hier nur Zähler und Tagebuch.
+  const { wasNew } = LERN.gradeCard(card, result, Date.now(), today());
   // Alte Wörter (frühere Units) zählen bis zur Menge von „Altes nachholen“ zusätzlich, nicht gegen das Tageslimit der aktuellen Unit
   const pu0 = L().pos && L().pos.u, isOld = wasNew && L().kind !== "verbs" && pu0 && card.unit !== pu0, freeOld = isOld && oldQuota() > 0;
   if (wasNew) { newLeft(); if (!freeOld) L().newCount++; dayLog().learned++;
     if (L().kind === "verbs") { const v = L().vstat || (L().vstat = { ok: 0, n: 0 }); v.n++; if (result === "good") v.ok++; } const pu = L().pos && L().pos.u; if (pu && card.unit !== pu) { const ob = perLang("oldBy"); ob[S.cur] = (ob[S.cur] || 0) + 1; } } else { const dl = dayLog(), rb = perLang("revBy"); dl.rev = (dl.rev || 0) + 1; rb[S.cur] = (rb[S.cur] || 0) + 1; }
 }
 // Freies Üben, richtig: Wort bleibt im Fach, seine Wartezeit beginnt von vorn
-function rest(card) { fInit(card); card.due = today() + (card.ivl || INTERVAL[card.level] || 1) * DAY; card.seen = Date.now(); }
+function rest(card) { LERN.restCard(card, Date.now(), today()); }
 
 // ---------- Übungstagebuch: pro Tag Übungszeit, Antworten und neue Wörter ----------
 function dayKey(t = Date.now()) { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
@@ -737,6 +720,7 @@ function renderHomeView() {
     </section>
     ${exam() ? examCard() : ""}
     ${backupCard()}
+    ${installCard()}
     ${posCard()}
     ${catchupCard()}
     ${all.length ? `<section>
@@ -780,21 +764,44 @@ function renderHomeView() {
 }
 // ---------- Lernstand sichern: einmal pro Woche freundlich erinnern ----------
 const BACKUP_EVERY = 7 * 864e5;
+function backupName() { return `vokabelkasten-${String(L().name).toLowerCase().replace(/[^a-zäöüß0-9]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`; }
 function exportBackup() {
   S.backupAt = Date.now(); save();
   const blob = new Blob([JSON.stringify(S, null, 1)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-  a.download = `vokabelkasten-${String(L().name).toLowerCase().replace(/[^a-zäöüß0-9]+/g, "-")}-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove();
+  a.download = backupName(); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+// Sicherung über das Teilen-Menü verschicken (z. B. per WhatsApp oder Mail an die Eltern). Ein Download landet bei Kindern oft im Nirgendwo.
+// Ohne Teilen-Menü (oder wenn es keine Dateien kann): normaler Download.
+function canShareFile() { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["{}"], "x.json", { type: "application/json" })] })); } catch (e) { return false; } }
+async function shareBackup() {
+  S.backupAt = Date.now(); save();
+  const file = new File([JSON.stringify(S, null, 1)], backupName(), { type: "application/json" });
+  try { await navigator.share({ files: [file], title: "Vokabelkasten-Sicherung", text: "Sicherung vom Vokabelkasten. Gut aufheben!" }); return true; }
+  catch (e) { if (e && e.name === "AbortError") return false; exportBackup(); return true; }
 }
 function backupCard() {
   if (S.cards.filter(c => c.level > 0).length < 20 || Date.now() - (S.backupAt || 0) < BACKUP_EVERY) return "";
   return `<section class="panel backup"><b>💾 Zeit für eine Sicherung</b>
     <p class="muted small">Dein Lernstand ist nur auf diesem Handy. Speicher ihn als Datei, dann geht nichts verloren, wenn das Handy kaputtgeht oder du ein neues bekommst.</p>
-    <div class="row"><button class="btn small" id="bkNow">Jetzt sichern</button><button class="link" id="bkLater">Später</button></div></section>`;
+    <div class="row">${canShareFile() ? `<button class="btn small" id="bkShare">An die Eltern schicken</button>` : ""}<button class="btn small${canShareFile() ? " ghost" : ""}" id="bkNow">Als Datei sichern</button><button class="link" id="bkLater">Später</button></div></section>`;
+}
+// Hinweis auf der Startseite, solange die App nicht auf dem Startbildschirm liegt: Dort ist der Lernstand sicherer
+// (iPhone-Safari löscht Daten von Webseiten, die 7 Tage nicht benutzt wurden). „Später“ blendet ihn 14 Tage aus.
+function isStandalone() { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
+function installCard() {
+  if (isStandalone() || Date.now() < (HUB.installLater || 0) || !S.cards.some(c => c.level > 0)) return "";
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  return `<section class="panel backup"><b>📲 Auf den Startbildschirm legen</b>
+    <p class="muted small">Dann startet der Vokabelkasten wie eine App und dein Lernstand ist sicherer aufgehoben.${ios ? " Tipp in Safari unten auf <b>Teilen</b> und dann auf <b>Zum Home-Bildschirm</b>. Wichtig: Sichere vorher deinen Lernstand und lade ihn dort wieder, denn die App auf dem Startbildschirm fängt beim iPhone leer an." : deferredInstall ? "" : " Öffne das Browser-Menü (⋮) und wähle <b>App installieren</b>."}</p>
+    <div class="row">${deferredInstall ? `<button class="btn small" id="instNow">Jetzt hinlegen</button>` : ""}<button class="link" id="instLater">Später</button></div></section>`;
 }
 function bindBackup() {
   if ($("#bkNow")) $("#bkNow").onclick = () => { exportBackup(); toast("Gesichert. Die Datei liegt bei deinen Downloads."); keepScroll(renderHome); };
+  if ($("#bkShare")) $("#bkShare").onclick = async () => { if (await shareBackup()) { toast("Gesichert und verschickt."); keepScroll(renderHome); } };
+  if ($("#instNow")) $("#instNow").onclick = async () => { const d = deferredInstall; deferredInstall = null; if (d) { d.prompt(); try { await d.userChoice; } catch (e) {} } keepScroll(renderHome); };
+  if ($("#instLater")) $("#instLater").onclick = () => { HUB.installLater = Date.now() + 14 * 864e5; hubSave(); keepScroll(renderHome); };
   if ($("#bkLater")) $("#bkLater").onclick = () => { S.backupAt = Date.now() - BACKUP_EVERY + 3 * 864e5; save(); keepScroll(renderHome); };   // in 3 Tagen wieder
 }
 // ---------- Meine Wörter: Units verwalten und Abfrage einstellen (eigene Seite, damit die Startseite kurz bleibt) ----------
@@ -3520,10 +3527,15 @@ function renderSettings(msg) {
     <section class="panel">
       <h3>Lernstand sichern</h3>
       <p class="muted small">Der Lernstand liegt nur in diesem Browser. Sichere ihn ab und zu als Datei, zum Beispiel bevor du das Handy wechselst.</p>
-      <div class="row"><button class="btn ghost small" id="export">Als Datei sichern</button>
+      <div class="row">${canShareFile() ? `<button class="btn ghost small" id="shareBk">Sicherung verschicken</button>` : ""}<button class="btn ghost small" id="export">Als Datei sichern</button>
         <label class="btn ghost small" for="importFile">Aus Datei laden</label><input type="file" id="importFile" accept="application/json,.json" hidden></div>
       ${msg ? `<p class="status">${esc(msg)}</p>` : ""}
     </section>
+    <details class="panel"><summary><b>Für Eltern: Fehlerprotokoll</b> <span class="muted small">(${errList().length ? errList().length + " Einträge" : "leer"})</span></summary>
+      <p class="muted small">Hier merkt sich die App, wenn etwas schiefgeht. Es bleibt nur auf diesem Gerät und enthält keinen Namen und keine Wörter. Zum Melden kopieren und weitergeben.</p>
+      ${errList().length ? `<pre class="errlog">${esc(errList().slice().reverse().map(x => `${x.t}  ${x.m}${x.n ? ` (${x.n}×)` : ""}  ${x.w}`).join("\n"))}</pre>
+      <div class="row"><button class="btn ghost small" id="errCopy">Kopieren</button><button class="link" id="errClear">Leeren</button></div>` : ""}
+    </details>
     <section class="panel" id="datenschutz">
       <h3>Datenschutz</h3>
       <p class="small">Der Vokabelkasten braucht keine Anmeldung. Dein Name, alle Vokabeln und der Lernstand bleiben in deinem Browser auf diesem Gerät. Die App schickt nichts an einen Server. Sie lädt keine Schriften, Werbung oder Statistik-Dienste von anderen Anbietern.</p>
@@ -3553,18 +3565,56 @@ function renderSettings(msg) {
   $$("[data-goal]").forEach(b => b.onclick = () => { S.goal = +b.dataset.goal; save(); keepScroll(renderSettings); });
   $("#sound").onchange = e => { S.sound = e.target.checked; save(); if (S.sound) sound("good"); };
   $("#bot").onchange = e => { S.bot = e.target.value; save(); };
+  if ($("#errCopy")) $("#errCopy").onclick = async () => {
+    const ver = ((await caches.keys().catch(() => [])).filter(k => /^v\d+$/.test(k)).sort((a, b) => b.slice(1) - a.slice(1))[0]) || "?";
+    const txt = `Vokabelkasten ${ver}, ${navigator.userAgent}\n` + errList().map(x => `${x.t} ${x.m}${x.n ? ` (${x.n}x)` : ""} ${x.w}`).join("\n");
+    toast(await copyText(txt) ? "Kopiert" : "Kopieren ging nicht");
+  };
+  if ($("#errClear")) $("#errClear").onclick = () => { localStorage.removeItem(ERR_KEY); keepScroll(() => renderSettings()); };
+  if ($("#shareBk")) $("#shareBk").onclick = async () => { if (await shareBackup()) keepScroll(() => renderSettings("Gesichert und verschickt.")); };
   $("#export").onclick = () => { exportBackup(); keepScroll(() => renderSettings("Gesichert. Die Datei liegt bei deinen Downloads.")); };
   $("#importFile").onchange = async e => {
     const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    let data = null; try { data = JSON.parse(await f.text()); } catch (err) {}
+    // Streng prüfen (speicher.js), dann erst nachfragen: nie ohne Rückfrage über den jetzigen Stand legen
+    const chk = SPEICHER.checkBackup(data);
+    if (!chk.ok) { renderSettings(chk.text); return; }
+    confirmRestore(chk);
+  };
+}
+// Rückfrage vor dem Einspielen: Was steckt in der Datei, was ist jetzt auf dem Gerät? Vorher wird der jetzige Stand als Datei gesichert.
+function confirmRestore(chk) {
+  const day = k => k ? new Date(k + "T12:00").toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "noch nie";
+  const a = chk.summary, b = SPEICHER.summary(S);
+  app.replaceChildren(h(`
+    <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Sicherung einspielen?</h2></div>
+    <section class="panel">
+      <p><b>In der Datei:</b> ${a.words} Wörter, davon ${a.inBox} im Kasten. Zuletzt geübt: ${esc(day(a.lastDay))}.</p>
+      <p><b>Jetzt auf diesem Gerät:</b> ${b.words} Wörter, davon ${b.inBox} im Kasten. Zuletzt geübt: ${esc(day(b.lastDay))}.</p>
+      ${chk.fixed ? `<p class="muted small">${chk.fixed} kleine Fehler in der Datei wurden repariert.</p>` : ""}
+      ${b.lastDay > a.lastDay ? `<p class="status"><b>Achtung:</b> Auf diesem Gerät wurde später geübt als in der Sicherung. Was seitdem gelernt wurde, wäre weg.</p>` : ""}
+      <p class="muted small">Bevor die Sicherung eingespielt wird, speichert die App deinen jetzigen Stand als Datei bei deinen Downloads.</p>
+      <div class="row"><button class="btn" id="rsYes">Ja, einspielen</button><button class="btn ghost" id="rsNo">Abbrechen</button></div>
+    </section>`));
+  $("#back").onclick = $("#rsNo").onclick = () => renderSettings();
+  $("#rsYes").onclick = () => {
+    if (b.words) exportBackup();
     try {
-      const data = JSON.parse(await f.text());
-      if (!data || !Array.isArray(data.cards)) throw new Error("format");
+      const data = chk.data;
       // Eine Sicherung kann eine Sprache oder (von früher) mehrere enthalten: jede kommt in ihren eigenen Kasten
       const parts = splitState(data);
       if (!parts.length) throw new Error("leer");
       if (!writeParts(parts)) { renderSettings("Der Speicher ist voll. Die Sicherung konnte nicht geladen werden."); return; }
-      const next = (parts.find(x => x.app.id === LANG_ID) || parts[0]).app.id;
-      history.replaceState(null, "", location.pathname + location.search + "#l=" + encodeURIComponent(next)); location.reload();
+      // Neues Handy: Dort gibt es oft schon einen (fast leeren) Kasten derselben Sprache mit anderer Kennung.
+      // Die Sicherung ersetzt den gerade offenen Kasten (er wurde oben als Datei gesichert), sonst gäbe es zwei Kacheln „Englisch“.
+      const same = parts.find(x => x.app.id !== LANG_ID && String(x.app.name).toLowerCase() === String(L().name).toLowerCase());
+      if (same && !parts.some(x => x.app.id === LANG_ID)) {
+        HUB.apps = HUB.apps.filter(a => a.id !== LANG_ID); hubSave();
+        try { localStorage.removeItem(langKey(LANG_ID)); } catch (e) {}
+      }
+      const next = (parts.find(x => x.app.id === LANG_ID) || same || parts[0]).app.id;
+      LANG_ID = null;   // ab jetzt nichts mehr speichern, sonst überschreibt der alte Stand die eingespielte Sicherung vor dem Neuladen
+      history.replaceState(null, "", location.pathname + location.search + "#l=" + encodeURIComponent(next)); setTimeout(() => location.reload(), b.words ? 800 : 0);
     } catch (err) { renderSettings("Diese Datei ist keine Sicherung des Vokabelkastens."); }
   };
 }

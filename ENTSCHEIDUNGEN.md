@@ -1,0 +1,24 @@
+# Entscheidungen
+
+Nummeriert, mit Datum und Grund. Nummern bleiben stabil; eine geänderte Entscheidung wird ergänzt, nicht neu nummeriert.
+„Gilt“ heißt: heutiger Stand, mit Grund. Wer entschieden hat: der Projektinhaber (David), außer anders vermerkt.
+
+1. **Keine Server, keine Konten, Lernstand nur auf dem Gerät** (2026-10). Grund: Kinder unter 13, Datenschutz, keine Betriebskosten. Folge: Sicherung als Datei ist der einzige Weg zum Gerätewechsel.
+2. **PWA ohne Build-Schritt, GitHub Pages aus `main`** (2026-10). Grund: so einfach wie möglich, ein Familienprojekt. Kein Framework.
+3. **Karteikasten bleibt sichtbar, FSRS rechnet im Hintergrund** (2026-10-23). Grund: Das Kastengefühl motiviert, FSRS plant genauer. Richtig = mindestens ein Fach weiter, falsch = zwei zurück.
+4. **Tagesbudget**: höchstens 30 Wiederholungen am Tag sichtbar, neue Wörter nur bei weniger als 20 offenen und unter 15 Minuten Übungszeit (2026-10-23). Grund: kein Berg, der Kinder abschreckt.
+5. **„Wir sind bei“**: Abgefragt wird nur, was in der Schule schon dran war; das Kind schaltet selbst frei (2026-10-23).
+6. **Keine Buchinhalte in der App oder im Repo** (2026-11-28). Grund: Urheberrecht. Wörter kommen über Import (Einfügen, Foto + eigene KI, Teilen-Link). Grammatik nutzt Satzvorlagen mit freigeschalteten Wörtern.
+7. **Englisch und Französisch sind getrennte Kästen**, nur die Didaktik ist gemeinsam (2026-11-28). Eigener Speicher je Sprache (`vokabelkasten.sprache.<id>`), Startkacheln zur Wahl.
+8. **Keine KI-Chatbot-Funktion in der App** (2026-10). Grund: Kinder unter 13. KI nur außerhalb der App, z. B. per kopiertem Prompt im Eltern-Bereich.
+9. **Abnehmende Hilfe**: Auswahl, dann Buchstabenkacheln, ab Fach 4 Tippen; Hilfe zählt als „fast“ (2026-11-28, Thread APP-DIDAKTIK).
+10. **Alle Videos mit Männer- und Frauenstimme**, das Kind wählt (2026-10-28).
+11. **Eselsbrücken-Filme nicht als MP4**, sondern als Drehbuch + Modell + Kulisse + Ton, abgespielt in der App; Filmdaten dürfen mit der App öffentlich sein, wenn Urheber genannt sind (2026-12-19).
+12. **Neue Fassung übernimmt erst auf der Startseite**, nie mitten in einer Runde (2026-12-19, PR #80).
+13. **3D-Welten werden erst beim Öffnen geladen** und liegen in einem eigenen Offline-Speicher (`WELT`) (2026-12-19, PR #80).
+14. **Speicherfehler werden sofort gezeigt**, mit Knopf zum Sichern (2026-12-19, PR #80).
+15. **Spielstand hat eine Schema-Nummer**; Sicherungen werden vor dem Einspielen streng geprüft und nie über einen neueren Stand gelegt, ohne zu fragen (2026-12-19).
+16. **Fehlerprotokoll bleibt auf dem Gerät**, ohne Namen und ohne Wortlisten, nur zum Kopieren im Eltern-Bereich (2026-12-19). Grund: Datenschutz.
+17. **Tests**: Rauchtest im Browser und Unit-Tests der Lernlogik laufen bei jedem PR; rot wird nicht gemergt (2026-12-19).
+18. **Bewusst nicht**: eigener Server, Datenbank, Konten, Framework-Umbau, Rollout-Skript (2026-12-19). Grund: teuer, bringt bei wenigen Nutzern ohne Server nichts.
+19. **Paris-Aussehen „Modell + Licht“ ist ein Schalter (🎨), Standard aus**; gespeichert nur auf dem Gerät, nicht im Spielstand. Bauen bei richtigen Wörtern bleibt wie bisher (2026-12-19). Grund: David will beide Looks ausprobieren und jederzeit zurück können.

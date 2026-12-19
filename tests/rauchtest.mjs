@@ -117,6 +117,26 @@ await test("Speichern scheitert: Warnung erscheint und geht wieder weg", async (
   ok(!(await page.isVisible("#saveWarn")), "Warnband weg, sobald Speichern wieder klappt");
 });
 
+await test("Sicherung einspielen: prüfen, nachfragen, vorher sichern", async ({ page }) => {
+  await onboard(page, 0);
+  await page.click("#settings");
+  await page.setInputFiles("#importFile", { name: "kaputt.json", mimeType: "application/json", buffer: Buffer.from('{"cards":[') });
+  await page.waitForSelector(".status", { timeout: 3000 });
+  ok(/keine Sicherung/.test(await page.textContent(".status")), "kaputte Datei wird abgelehnt");
+  const backup = { schema: 2, name: "Testkind", onboarded: true, cards: [...Array(30)].map((_, i) => ({ id: "k" + i, en: "word" + i, de: "Wort " + i, unit: "Unit 1", level: 2, due: 0 })), log: { "2026-09-01": { sec: 300, ans: 20 } }, xp: 77 };
+  await page.setInputFiles("#importFile", { name: "sicherung.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.waitForSelector("#rsYes", { timeout: 3000 });
+  ok(/30 Wörter/.test(await page.textContent("#app")), "Rückfrage zeigt, was in der Datei steckt");
+  const dl = page.waitForEvent("download", { timeout: 3000 }).catch(() => null);
+  await page.click("#rsYes");
+  ok(!!(await dl), "jetziger Stand wird vorher als Datei gesichert");
+  await page.waitForSelector("#go, .hero", { timeout: 8000 });
+  await page.waitForTimeout(300);
+  const s = JSON.parse((await store(page))["vokabelkasten.sprache.en"] || "null");
+  ok(s && s.cards.length === 30 && s.xp === 77 && s.schema === 2, "Sicherung ist eingespielt, mit Schema-Nummer");
+  ok(/HALLO, TESTKIND/i.test(await page.textContent("#app")), "App öffnet den eingespielten Stand");
+});
+
 await browser.close();
 server.close();
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : "\nAlles in Ordnung");
