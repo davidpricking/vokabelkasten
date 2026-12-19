@@ -2823,7 +2823,17 @@ async function openCity(cityUrl, root, api) {
       for (const [k, t] of Object.entries(a.teile)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(t.p))).map(v => v / 1000), 3));
         const c = new Uint8Array(u8(t.c)), col = new Float32Array(c.length * 3); for (let n = 0; n < c.length / 3; n++) for (let v = 0; v < 3; v++) for (let q = 0; q < 3; q++) col[(n * 3 + v) * 3 + q] = Math.pow(c[n * 3 + q] / 255, 2.2);
         geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-        const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), AUTO.N); im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
+        let mat;
+        if (k === "glas") mat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 90, specular: C("#9FB0C2") });   // Scheiben glänzen
+        else if (k === "licht") mat = AUTO.lichtMat || (AUTO.lichtMat = new THREE.MeshBasicMaterial({ vertexColors: true }));   // Lampen leuchten nachts (Stärke im Takt)
+        else mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+        const im = new THREE.InstancedMesh(geo, mat, AUTO.N);
+        if (k === "rad" && a.achsen?.length) {   // Räder drehen sich um ihre Achse: je Ecke Achsmitte (y, z), je Auto Drehwinkel
+          const P = geo.attributes.position, ax = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { const z = P.getZ(i), A = a.achsen.reduce((b, q) => Math.abs(q[1] - z) < Math.abs(b[1] - z) ? q : b); ax[2 * i] = A[0]; ax[2 * i + 1] = A[1]; }
+          geo.setAttribute("achse", new THREE.BufferAttribute(ax, 2)); const roll = new THREE.InstancedBufferAttribute(new Float32Array(AUTO.N), 1); geo.setAttribute("roll", roll); ty.roll = roll;
+          mat.onBeforeCompile = sh => { sh.vertexShader = "attribute vec2 achse; attribute float roll;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec2 d = transformed.yz - achse; float cr = cos(roll), sr = sin(roll); transformed.yz = achse + vec2(d.x * cr + d.y * sr, -d.x * sr + d.y * cr); }"); };
+          mat.customProgramCacheKey = () => "rad"; }
+        im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
       AUTO.typen.push(ty); }
     AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26).translate(0, 0, 0), new THREE.MeshLambertMaterial({ color: "#F4F1E4", emissive: C("#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
     AUTO.an = true; } catch (e) { console.warn("Autos nicht geladen", e); } })();
@@ -2831,11 +2841,12 @@ async function openCity(cityUrl, root, api) {
   function autoModell(c) {
     if (!AUTO.an || c.scooter || !c.r || Math.hypot(_v.x - camera.position.x, _v.z - camera.position.z) > AUTO.R) return;
     const taxi = c.k % 6 === 2, ty = AUTO.typen[taxi ? 2 : c.k % AUTO.typen.length]; if (ty.n >= AUTO.N) return; const n = ty.n++;
+    if (ty.roll) { let dd = c.d - (c.ld ?? c.d); if (dd < 0) dd = c.d; c.ld = c.d; c.rl = ((c.rl || 0) + dd / .34) % 6.2832; ty.roll.array[n] = c.rl; }
     for (const [k, im] of Object.entries(ty.teile)) { im.setMatrixAt(n, pM); if (k === "lack") { car.body.getColorAt(c.k, _ac); im.setColorAt(n, taxi ? TAXI : _ac); } }
     if (taxi && AUTO.tn < AUTO.N) { const top = ty.name === "stufenheck" ? 1.42 : 1.5; _tm.makeTranslation(0, top, -.15).premultiply(pM); AUTO.taxi.setMatrixAt(AUTO.tn++, _tm); }
     for (const k of ["body", "cab", "glass"]) car[k].setMatrixAt(c.k, ZERO); for (let i = 0; i < 4; i++) car.wheel.setMatrixAt(c.k * 4 + i, ZERO); }
   function autosStart() { AUTO.typen.forEach(t => t.n = 0); AUTO.tn = 0; }
-  function autosEnde() { if (!AUTO.an) return; AUTO.typen.forEach(t => { for (const im of Object.values(t.teile)) { im.count = t.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }); AUTO.taxi.count = AUTO.tn; AUTO.taxi.instanceMatrix.needsUpdate = true; }
+  function autosEnde() { if (!AUTO.an) return; AUTO.typen.forEach(t => { for (const im of Object.values(t.teile)) { im.count = t.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }); AUTO.taxi.count = AUTO.tn; AUTO.taxi.instanceMatrix.needsUpdate = true; AUTO.typen.forEach(t => { if (t.roll) t.roll.needsUpdate = true; }); AUTO.lichtMat?.color.setScalar(.85 + NIGHT * 1.6); }
   function stepCar(c, dt) {
     c.d += c.v * dt;
     if (c.d > c.r.len) {         // am Ende: in eine anschließende Straße einbiegen, sonst wenden
