@@ -761,12 +761,17 @@ async function openCity(cityUrl, root, api) {
     post.castShadow = true; scene.add(post, head, cap); lampHead = head.material; }
   // Café-Terrassen: vor jedem Café runde Tischchen mit zwei Stühlen auf der Seite zur nächsten Straße
   { const segs = []; data.roads.forEach(r => { if (r[1] === 4) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
+    // Raster 25 m: jede Strecke liegt in allen Zellen, die sie mit 25 m Rand berührt (vorher jede Strecke für jede Café-Kante: auf dem Handy viele Sekunden)
+    const SG = new Map(), sk = (x, z) => Math.floor(x / 25) + "," + Math.floor(z / 25);
+    for (let s2 = 0; s2 < segs.length; s2 += 2) { const A = segs[s2], B = segs[s2 + 1];
+      for (let gx = Math.floor((Math.min(A[0], B[0]) - 25) / 25); gx <= Math.floor((Math.max(A[0], B[0]) + 25) / 25); gx++)
+        for (let gz = Math.floor((Math.min(A[1], B[1]) - 25) / 25); gz <= Math.floor((Math.max(A[1], B[1]) + 25) / 25); gz++) { const k = gx + "," + gz; (SG.get(k) || SG.set(k, []).get(k)).push(s2); } }
     const tables = [], chairs = [];
     for (let i = 0; i < N; i++) { const m = meta[i]; if (m.shop !== 2 || m.d > 5) continue; let best = null, bd = 25;
       for (let k = 0; k < m.pts.length; k++) { const a = m.pts[k], b = m.pts[(k + 1) % m.pts.length], ex = b[0] - a[0], ez = b[1] - a[1], el = Math.hypot(ex, ez); if (el < 3) continue;
         const nx = ez / el, nz = -ex / el, mx = (a[0] + b[0]) / 2 + nx * 2.2, mz = (a[1] + b[1]) / 2 + nz * 2.2;
         if (Math.hypot(mx - m.x, mz - m.z) < Math.hypot((a[0] + b[0]) / 2 - m.x, (a[1] + b[1]) / 2 - m.z)) continue;                   // nur Außenseite
-        for (let s2 = 0; s2 < segs.length; s2 += 2) { const A = segs[s2], B = segs[s2 + 1], dx = B[0] - A[0], dz = B[1] - A[1], l2 = dx * dx + dz * dz || 1, t = clamp(((mx - A[0]) * dx + (mz - A[1]) * dz) / l2, 0, 1), d = Math.hypot(mx - A[0] - t * dx, mz - A[1] - t * dz);
+        for (const s2 of SG.get(sk(mx, mz)) || []) { const A = segs[s2], B = segs[s2 + 1], dx = B[0] - A[0], dz = B[1] - A[1], l2 = dx * dx + dz * dz || 1, t = clamp(((mx - A[0]) * dx + (mz - A[1]) * dz) / l2, 0, 1), d = Math.hypot(mx - A[0] - t * dx, mz - A[1] - t * dz);
           if (d < bd) { bd = d; best = { a, ex, ez, el, nx, nz }; } } }
       if (!best) continue; const n = Math.min(4, Math.floor(best.el / 2.6));
       for (let j = 0; j < n; j++) { const f = (j + .5) / n, x = best.a[0] + best.ex * f + best.nx * 1.9, z = best.a[1] + best.ez * f + best.nz * 1.9, y = hAt(x, z);
