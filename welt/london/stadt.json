@@ -217,7 +217,8 @@
  "quellen": [
   "Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0",
   "Gelände und Höhen: enthält Daten der Environment Agency © Environment Agency copyright and/or database right 2022, Open Government Licence v3.0",
-  "Vorbilder für die Greenwich-Wahrzeichen (nur angesehen, nicht eingebaut), Wikimedia Commons / Geograph: „Cutty Sark Hull“ (JoannaLouise, CC BY-SA 3.0), „Sunlit dome, Old Royal Naval College“ (Christine Johnstone, CC BY-SA 2.0), „Old Royal Naval College and Queen's House“ (Peter Trimming, CC BY-SA 2.0), „Grand Square, King William Court Dome“ und „Royal Observatory, View NNW on Queen's House“ (Txllxt TxllxT, CC BY-SA 4.0)"
+  "Vorbilder für die Greenwich-Wahrzeichen (nur angesehen, nicht eingebaut), Wikimedia Commons / Geograph: „Cutty Sark Hull“ (JoannaLouise, CC BY-SA 3.0), „Sunlit dome, Old Royal Naval College“ (Christine Johnstone, CC BY-SA 2.0), „Old Royal Naval College and Queen's House“ (Peter Trimming, CC BY-SA 2.0), „Grand Square, King William Court Dome“ und „Royal Observatory, View NNW on Queen's House“ (Txllxt TxllxT, CC BY-SA 4.0)",
+  "Vorbilder für Royal Observatory und Zeitball (nur angesehen, nicht eingebaut): 136 Fotos von Wikimedia Commons (CC0, gemeinfrei, CC BY, CC BY-SA), Urheber und Lizenzen je Foto in tools/staedte/fotos-greenwich-observatory-quellen.tsv im Repo"
  ],
  "wahrzeichen": {},
  "steckbriefe": {}

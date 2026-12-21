@@ -3633,7 +3633,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
       if (u.cabins) { const ph = clamp((Math.sin(T * .18) * 1.25 + 1) / 2, 0, 1); u.cabins.forEach((c, k) => { const path = u.paths[k], d = path.len * (6 + (path.len - 12) * ease(k ? ph : 1 - ph)) / path.len, p = at(path, d);
         c.position.set(p.x - u.base[0], hAt(p.x, p.z) + u.bed + .3 - u.base[1], p.z - u.base[2]); c.rotation.y = p.a; }); } });
-    stepViewSwap(); for (const o of marks) if (o.visible && o.userData.tick) o.userData.tick(T, NIGHT);   // bewegte Teile an Wahrzeichen (Zeitball, Laser)
+    stepViewSwap(); const uhr = new Date(), STD = hourOverride ?? uhr.getHours() + uhr.getMinutes() / 60 + uhr.getSeconds() / 3600;
+    for (const o of marks) if (o.visible && o.userData.tick) o.userData.tick(T, NIGHT, STD);   // bewegte Teile an Wahrzeichen (Zeitball, Laser)
     baumLod(); ARTEN.zeit.value += dt;
     // Menschen
     figurenStart();
