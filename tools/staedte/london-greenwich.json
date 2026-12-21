@@ -2,25 +2,119 @@
   "name": "Greenwich",
   "stadt": "London",
   "out": "welt/london/greenwich.json",
-  "origin": [51.4800, -0.0050],
+  "origin": [
+    51.48,
+    -0.005
+  ],
   "radius": 800,
   "fineStep": 2,
-  "mainRoads": ["Greenwich High Road", "Greenwich Church Street", "King William Walk", "Nelson Road", "Romney Road", "Trafalgar Road", "Creek Road", "Blackheath Road", "Crooms Hill", "Park Row", "Shooters Hill Road", "Maze Hill"],
-  "busRoads": ["Greenwich High Road", "Romney Road", "Trafalgar Road", "Creek Road", "Greenwich Church Street", "Nelson Road"],
+  "mainRoads": [
+    "Greenwich High Road",
+    "Greenwich Church Street",
+    "King William Walk",
+    "Nelson Road",
+    "Romney Road",
+    "Trafalgar Road",
+    "Creek Road",
+    "Blackheath Road",
+    "Crooms Hill",
+    "Park Row",
+    "Shooters Hill Road",
+    "Maze Hill"
+  ],
+  "busRoads": [
+    "Greenwich High Road",
+    "Romney Road",
+    "Trafalgar Road",
+    "Creek Road",
+    "Greenwich Church Street",
+    "Nelson Road"
+  ],
   "districts": [
-    ["Cutty Sark", 51.4826, -0.0096, 90],
-    ["Greenwich Market", 51.4813, -0.0090, 0],
-    ["Old Royal Naval College", 51.4828, -0.0055, 0],
-    ["Queen's House", 51.4810, -0.0036, 0],
-    ["Royal Observatory", 51.4769, -0.0005, 0],
-    ["Greenwich Park", 51.4760, 0.0020, 0]
+    [
+      "Cutty Sark",
+      51.4826,
+      -0.0096,
+      90
+    ],
+    [
+      "Greenwich Market",
+      51.4813,
+      -0.009,
+      0
+    ],
+    [
+      "Old Royal Naval College",
+      51.4828,
+      -0.0055,
+      0
+    ],
+    [
+      "Queen's House",
+      51.481,
+      -0.0036,
+      0
+    ],
+    [
+      "Royal Observatory",
+      51.4769,
+      -0.0005,
+      0
+    ],
+    [
+      "Greenwich Park",
+      51.476,
+      0.002,
+      0
+    ]
   ],
   "landmarks": [
-    {"name": "Cutty Sark", "type": "label", "lat": 51.48264, "lon": -0.00961, "d": 0, "at": 8, "clear": 0},
-    {"name": "Royal Observatory", "type": "label", "lat": 51.47688, "lon": -0.00053, "d": 0, "at": 8, "clear": 0},
-    {"name": "Old Royal Naval College", "type": "label", "lat": 51.48298, "lon": -0.00547, "d": 0, "at": 8, "clear": 0},
-    {"name": "Queen's House", "type": "label", "lat": 51.48100, "lon": -0.00366, "d": 0, "at": 8, "clear": 0},
-    {"name": "Greenwich Market", "type": "label", "lat": 51.48130, "lon": -0.00903, "d": 0, "at": 4, "clear": 0}
+    {
+      "name": "Cutty Sark",
+      "type": "label",
+      "lat": 51.48264,
+      "lon": -0.00961,
+      "d": 0,
+      "at": 8,
+      "clear": 0
+    },
+    {
+      "name": "Royal Observatory",
+      "type": "label",
+      "lat": 51.47688,
+      "lon": -0.00053,
+      "d": 0,
+      "at": 8,
+      "clear": 0
+    },
+    {
+      "name": "Old Royal Naval College",
+      "type": "label",
+      "lat": 51.48298,
+      "lon": -0.00547,
+      "d": 0,
+      "at": 8,
+      "clear": 0
+    },
+    {
+      "name": "Queen's House",
+      "type": "label",
+      "lat": 51.481,
+      "lon": -0.00366,
+      "d": 0,
+      "at": 8,
+      "clear": 0
+    },
+    {
+      "name": "Greenwich Market",
+      "type": "label",
+      "lat": 51.4813,
+      "lon": -0.00903,
+      "d": 0,
+      "at": 4,
+      "clear": 0
+    }
   ],
-  "river": true
+  "river": true,
+  "waterLevelM": 0.5
 }

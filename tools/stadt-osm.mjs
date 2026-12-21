@@ -83,6 +83,7 @@ const SHOPS = [];
 const shopKind = t => t.shop === "bakery" || t.shop === "pastry" || t.shop === "confectionery" ? 1 : /^(cafe|restaurant|bar)$/.test(t.amenity) ? 2 : t.shop === "art" ? 3 : t.shop ? 4 : 0;
 
 const plazas = [], water = [], buildings = [], roads = [], green = [], rail = [], funi = [], trees = [], lamps = [], names = [], walls = [], benches = [], fountains = [], street = [], river = [], bridges = [];
+const flussRinge = [];   // Ringe von Fluss und Hafenbecken in Metern (nur für cfg.waterLevelM: Gelände dort unter den Wasserspiegel legen)
 // Mauern, Stützmauern, Zäune/Geländer, Hecken: [Art (0 Mauer, 1 Stützmauer, 2 Zaun/Geländer, 3 Hecke), Höhe dm (0 = Regel), x0, z0, …]
 const WALL = { wall: 0, city_wall: 0, retaining_wall: 1, fence: 2, railing: 2, handrail: 2, guard_rail: 2, hedge: 3 };
 const nameIdx = n => { let i = names.indexOf(n); if (i < 0) { i = names.length; names.push(n); } return i; };
@@ -106,8 +107,10 @@ for (const el of osm.elements) {
   if (t.natural === "water" || t.waterway === "riverbank") {
     const parts = el.type === "way" ? (el.geometry ? [{ role: "outer", geometry: el.geometry }] : []) : (el.members || []).filter(m => m.geometry && /^(outer|inner)$/.test(m.role));
     for (const role of ["outer", "inner"]) for (const g of stitch(parts.filter(m => m.role === role).map(m => m.geometry))) {
-      const pts = simplify(g.map(xy), .8); if (pts.length < 3 || !pts.some(p => Math.hypot(...p) < R + 300)) continue;
-      river.push([role === "inner" ? 1 : 0, ...flat(pts)]); }
+      const offen = g.length > 3 && g[0].lat === g.at(-1).lat && g[0].lon === g.at(-1).lon ? g.slice(0, -1) : g;   // geschlossene Wege offen vereinfachen (sonst fällt der Ring zusammen)
+      const pts = simplify(offen.map(xy), .8); if (pts.length < 3 || !pts.some(p => Math.hypot(...p) < R + 300)) continue;
+      river.push([role === "inner" ? 1 : 0, ...flat(pts)]);
+      if (t.water === "river" || t.tidal === "yes" || t.waterway === "riverbank" || t.water === "dock" || t.waterway === "dock") flussRinge.push(pts); }
     continue;
   }
   const outers = el.type === "way" ? (el.geometry ? [el.geometry] : [])
@@ -185,13 +188,24 @@ if (demFile) {
     return (a * (1 - u) + b * u) * (1 - v) + (cc2 * (1 - u) + d * u) * v; }; };
   const D = JSON.parse(strip(readFileSync(demFile, "utf8"))), at = sampler(D), STEP = 4, EXT = R + 260, N = Math.round(2 * EXT / STEP) + 1;
   const hs = []; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) hs.push(at(-EXT + i * STEP, -EXT + j * STEP));
+  // cfg.waterLevelM (London): fester Wasserspiegel in m. Im LiDAR liegt die Themse nicht immer am tiefsten Punkt (Gezeiten, gefüllte Wasserflächen),
+  // darum wird das Gelände in den OSM-Flussflächen unter den Spiegel gelegt und Land außerhalb knapp darüber (sonst stünde Land unter Wasser).
+  const nass = (x0, z0, st, nx, nz) => { const m = new Uint8Array(nx * nz);
+    for (let j = 0; j < nz; j++) { const z = z0 + j * st, xs = [];
+      for (const R2 of flussRinge) for (let k = 0, l = R2.length - 1; k < R2.length; l = k++) { const [ax, az] = R2[l], [bx, bz] = R2[k];
+        if ((az > z) !== (bz > z)) xs.push(ax + (z - az) / (bz - az) * (bx - ax)); }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.max(0, Math.ceil((xs[k] - x0) / st)); i < nx && x0 + i * st <= xs[k + 1]; i++) m[j * nx + i] = 1; }
+    return m; };
+  const WLM = cfg.waterLevelM, setzen = (arr, m) => { for (let k = 0; k < arr.length; k++) arr[k] = m[k] ? Math.min(arr[k], WLM - 2) : Math.max(arr[k], WLM + .6); };
+  if (WLM != null) setzen(hs, nass(-EXT, -EXT, STEP, N, N));
   const base = Math.floor(hs.reduce((m, h) => Math.min(m, h), Infinity));
   out.dem = { quelle: D.quelle, x0: -EXT, z0: -EXT, step: STEP, n: N, base, h: hs.map(h => Math.round((h - base) * 10)) };
   out.hill = null;
   if (cfg.river) {      // Fluss aus dem Gelände: die Wasserfläche ist im LiDAR der tiefste, ganz flache Teil (Seine in Paris ca. 26,5 m)
     const hist = new Map(); hs.forEach(h => { const k = Math.round(h * 2) / 2; hist.set(k, (hist.get(k) || 0) + 1); });
     const lows = [...hist.entries()].filter(([, c]) => c > hs.length * .01).sort((a, b) => a[0] - b[0]);
-    const wl = lows[0][0] + .6; out.waterLevel = Math.round((wl - base) * 10);
+    const wl = WLM != null ? WLM : lows[0][0] + .6; out.waterLevel = Math.round((wl - base) * 10);
     console.log(`Wasserspiegel ${wl.toFixed(1)} m (${hs.filter(h => h < wl).length} Rasterpunkte Wasser)`);
   }
   if (fineFile) {       // feines Raster (1 m) im eigenen Ausschnitt, gleiche Grundhöhe
@@ -199,7 +213,9 @@ if (demFile) {
     const [xa, za] = ll(F.nord, F.west), [xb, zb] = ll(F.nord - (F.zeilen - 1) * F.dLat, F.west + (F.spalten - 1) * F.dLon);
     const SF = cfg.fineStep || 1;   // Rasterweite in m (größer = kleinere Datei)
     const x0 = Math.ceil(xa) + 1, z0 = Math.ceil(za) + 1, nx = Math.floor((xb - x0) / SF) - 1, nz = Math.floor((zb - z0) / SF) - 1, h = [];
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) h.push(Math.round((atF(x0 + i * SF, z0 + j * SF) - base) * 10));
+    const hf = []; for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) hf.push(atF(x0 + i * SF, z0 + j * SF));
+    if (WLM != null) setzen(hf, nass(x0, z0, SF, nx + 1, nz + 1));
+    hf.forEach(v => h.push(Math.round((Math.max(v, base) - base) * 10)));
     out.demf = { x0, z0, step: SF, nx: nx + 1, nz: nz + 1, h };
     console.log(`Feines Gelände ${nx + 1}×${nz + 1} m ab (${x0}, ${z0})`);
   }
