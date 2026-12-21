@@ -2066,10 +2066,10 @@ function bindPlay() {
   if ($("#tPlace")) $("#tPlace").onclick = () => { const [, why] = placeInfo(); why ? toast(why) : startPlace(null); };
   if ($("#tDuel")) $("#tDuel").onclick = renderDuelSetup;
 }
-// Paris-Welt im Hintergrund vorladen (einmal je Start, nur WLAN, siehe welt/stadt.js vorladen), damit sie beim Öffnen schneller da ist
+// Paris- und London-Welt im Hintergrund vorladen (einmal je Start, nur WLAN, siehe welt/stadt.js vorladen), damit sie beim Öffnen schneller da ist
 let weltVor = false;
-function weltVorladen() { if (weltVor || !PROFIL || PROFIL.welt !== "paris") return; weltVor = true;
-  setTimeout(() => import("./welt/paris.js").then(m => m.vorladen?.(S.welt || {})).catch(() => {}), 4000); }
+function weltVorladen() { if (weltVor || !PROFIL || !["paris", "london"].includes(PROFIL.welt)) return; weltVor = true;
+  setTimeout(() => import(`./welt/${PROFIL.welt}.js`).then(m => m.vorladen?.(S.welt || {})).catch(() => {}), 4000); }
 function renderWelt() {
   document.body.classList.add("weltopen");
   import(PROFIL.welt === "camden" ? "./welt/welt.js" : `./welt/${PROFIL.welt}.js`).then(m => m.open(document.body, {

@@ -1,12 +1,14 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v109";
-// 3D-Welten (Camden und Paris): große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
+const VERSION = "v110";
+// 3D-Welten (London und Paris): große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // So lädt niemand three.js, Karten und Fotos vorab, der die Welt nie öffnet.
-// Nur erhöhen, wenn sich etwas unter welt/ (welt.js, camden.json, fotos/, stadt.js, paris*) oder vendor/ (three und Zusätze) ändert.
-const WELT = "welt-paris-w21";
+// Nur erhöhen, wenn sich etwas unter welt/ (welt.js, camden.json, fotos/, stadt.js, paris*, london*) oder vendor/ (three und Zusätze) ändert.
+const WELT = "welt-paris-w22";
 // Ganz-Paris-Kacheln (welt/paris/kacheln/, Bodenbilder): eigener Speicher, bleibt bei neuer Welt-Fassung erhalten. Nur erhöhen, wenn sich die Kacheln ändern.
 const KACHELN = "paris-kacheln-1", KACH = /\/welt\/paris\/(kacheln\/|boden-)/;
+// Ganz-London-Kacheln (welt/london/kacheln/, Bodenbilder): genauso, eigener Speicher
+const KACHELN_L = "london-kacheln-1", KACH_L = /\/welt\/london\/(kacheln\/|boden-)/;
 const LAZY = /\/(welt\/|vendor\/(three\.module|OrbitControls|MapControls|GLTFLoader|meshopt_decoder|BufferGeometryUtils))/;
 const FILES = [
   "./", "index.html", "style.css", "grammar.js", "grammatik-fr.js", "verbs.js", "verbes-fr.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "lernlogik.js", "speicher.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
@@ -26,7 +28,7 @@ self.addEventListener("message", e => { if (e.data === "skip") self.skipWaiting(
 
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== WELT && k !== KACHELN).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== WELT && k !== KACHELN && k !== KACHELN_L).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -36,7 +38,7 @@ self.addEventListener("fetch", e => {
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(r => {
       // Welt-Dateien beim ersten Laden ablegen: danach läuft die Welt auch ohne Internet
-      if (lazy && r.ok) { const c = r.clone(); caches.open(KACH.test(new URL(e.request.url).pathname) ? KACHELN : WELT).then(ca => ca.put(e.request, c)); }
+      if (lazy && r.ok) { const c = r.clone(); caches.open((pa => KACH.test(pa) ? KACHELN : KACH_L.test(pa) ? KACHELN_L : WELT)(new URL(e.request.url).pathname)).then(ca => ca.put(e.request, c)); }
       // Sticker-Bilder werden beim ersten Anzeigen gespeichert, danach gehen sie auch offline
       if (r.ok && e.request.url.includes("/stickers/")) { const c = r.clone(); caches.open(VERSION).then(k => k.put(e.request, c)); }
       return r;

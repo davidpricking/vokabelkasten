@@ -2,10 +2,10 @@
 #  - welt/paris/kacheln/<i>_<j>.json  Häuser einer 500-m-Kachel (nur geladen, wenn sie in Sicht kommt, dann offline gespeichert)
 #  - welt/paris/kacheln/index.json    Liste der Kacheln
 #  - welt/paris/boden-<teil>.webp     Bodenbild rund um jeden Stadtteil: Straßen (auch über die Seine = Brücken), Parks, Wasser
-# Aufruf: python3 tools/paris-kacheln.py daten.json
+# Aufruf: python3 tools/paris-kacheln.py daten.json [stadt]   (stadt = Ordner unter welt/, ohne Angabe paris; London: london)
 import json, math, os, sys
 from PIL import Image, ImageDraw
-D = json.load(open(sys.argv[1])); R = os.path.join(os.path.dirname(__file__), '..', 'welt', 'paris')
+D = json.load(open(sys.argv[1])); R = os.path.join(os.path.dirname(__file__), '..', 'welt', sys.argv[2] if len(sys.argv) > 2 else 'paris')
 LAT0, LON0 = D['o']; TILE = D['tile']; KX0 = math.cos(LAT0 * math.pi / 180) * 111320
 os.makedirs(os.path.join(R, 'kacheln'), exist_ok=True)
 idx = {}

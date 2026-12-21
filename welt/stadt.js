@@ -384,6 +384,12 @@ async function openCity(cityUrl, root, api) {
   const dispose = [];                                          // Texturen zum Aufräumen
 
   // Fassaden: eine Fensterachse je 3,6 m, ein Stockwerk je 3,1 m; Balkongitter und Fensterläden; nachts manche Fenster hell
+  // Sätze der Stadt in ihrer Sprache: ohne Angabe in stadt.json Französisch (Paris), London setzt sie in city.saetze auf Englisch
+  const SAETZE = Object.assign({ rufe: ["Attention !", "On y va !", "Bravo !", "Encore une pierre !", "Doucement !", "C'est lourd !", "Super !", "À droite !"],
+    satzN: [["Regarde, {w} !", "Schau, {d}!"], ["J'adore {w} !", "Ich liebe {d}!", 1], ["Où est {w} ?", "Wo ist {d}?"], ["Tu vois {w} ?", "Siehst du {d}?", 1], ["Voilà {w} !", "Da ist {d}!"], ["Il me faut {w}.", "Ich brauche {d}.", 1]],
+    satz0: [["Bonjour !", "Guten Tag!"], ["Il fait beau aujourd'hui.", "Heute ist schönes Wetter."], ["On va au café ?", "Gehen wir ins Café?"], ["Paris est magnifique !", "Paris ist wunderschön!"], ["Bonne journée !", "Einen schönen Tag!"], ["À bientôt !", "Bis bald!"]],
+    voila: "Voilà {w} !", trouve: "Trouve {w} !", bravoVoila: "Bravo ! Voilà {w}.", bravoCest: "Bravo ! C'est {w}.", oui: "Oui, {w} !", toutBrille: "Bravo ! Tout brille !", bienJoue: "Bien joué !",
+    hoehen: "Höhen © IGN" }, city.saetze || {}), SZ_ = (k, w) => SAETZE[k].replace("{w}", w);
   const FAC = city.fassade || {};
   const facade = (night, flowers) => canvasTex(256, 256, g => {
     g.fillStyle = night ? "#000" : "#FFFFFF"; g.fillRect(0, 0, 256, 256);
@@ -2473,7 +2479,7 @@ async function openCity(cityUrl, root, api) {
     floodMat = new THREE.MeshBasicMaterial({ color: "#FFF1C2", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     lampMat = new THREE.MeshBasicMaterial({ color: "#FFF6D8" });
   const BAU_WORTE = [["le chantier", "die Baustelle"], ["la grue", "der Kran"], ["l'ouvrier", "der Bauarbeiter"], ["l'échafaudage", "das Gerüst"], ["la pierre", "der Stein"], ["le casque", "der Helm"]],
-    RUFE = ["Attention !", "On y va !", "Bravo !", "Encore une pierre !", "Doucement !", "C'est lourd !", "Super !", "À droite !"];
+    RUFE = SAETZE.rufe;
   function signTex(name) { const c = document.createElement("canvas"); c.width = 512; c.height = 320; const x = c.getContext("2d");
     x.fillStyle = "#F7F3E8"; x.fillRect(0, 0, 512, 320); x.fillStyle = "#F2B233"; x.fillRect(0, 0, 512, 70); for (let i = -2; i < 14; i++) { x.fillStyle = i % 2 ? "#F2B233" : "#222"; x.beginPath(); x.moveTo(i * 40, 320); x.lineTo(i * 40 + 20, 300); x.lineTo(i * 40 + 60, 300); x.lineTo(i * 40 + 40, 320); x.fill(); }
     x.fillStyle = "#1C1C1C"; x.font = "bold 46px sans-serif"; x.textAlign = "center"; x.fillText("🏗️ LE CHANTIER", 256, 52); x.fillStyle = "#1C3F94"; x.font = "bold 30px sans-serif"; x.fillText(name, 256, 112, 490);
@@ -2944,11 +2950,11 @@ async function openCity(cityUrl, root, api) {
     g.userData = { a: hash(k + 3) * 6.28, r: 160 + k * 90, y: 150 + k * 35, sp: .012 + k * .004, eM }; scene.add(g); balloons.push(g); }
   let fwT = 2;
   // Leute auf der Straße sagen kurze französische Sätze mit gelernten Wörtern (antippen = vorlesen)
-  const NOUN = /^(le |la |les |l'|l’|un |une |des )/i;
+  const NOUN = city.saetze?.nomen ? new RegExp(city.saetze.nomen, "i") : /^(le |la |les |l'|l’|un |une |des )/i;
   // [französisch, deutsch, Akkusativ?]: gesagt wird nur, was der Spieler schon kann (eigene Wörter) plus feste Wendungen; antippen zeigt erst den Satz, auf Wunsch die Bedeutung
-  const SATZ_N = [["Regarde, {w} !", "Schau, {d}!"], ["J'adore {w} !", "Ich liebe {d}!", 1], ["Où est {w} ?", "Wo ist {d}?"], ["Tu vois {w} ?", "Siehst du {d}?", 1], ["Voilà {w} !", "Da ist {d}!"], ["Il me faut {w}.", "Ich brauche {d}.", 1]],
-    SATZ_X = [["« {w} » – je connais ce mot !", "„{w}“ – das Wort kenne ich!"], ["Tu sais dire « {w} » ?", "Kannst du „{w}“ sagen?"], ["« {w} », c'est facile !", "„{w}“, das ist leicht!"]],
-    SATZ_0 = [["Bonjour !", "Guten Tag!"], ["Il fait beau aujourd'hui.", "Heute ist schönes Wetter."], ["On va au café ?", "Gehen wir ins Café?"], ["Paris est magnifique !", "Paris ist wunderschön!"], ["Bonne journée !", "Einen schönen Tag!"], ["À bientôt !", "Bis bald!"]];
+  const SATZ_N = SAETZE.satzN,
+    SATZ_X = SAETZE.satzX || [["« {w} » – je connais ce mot !", "„{w}“ – das Wort kenne ich!"], ["Tu sais dire « {w} » ?", "Kannst du „{w}“ sagen?"], ["« {w} », c'est facile !", "„{w}“, das ist leicht!"]],
+    SATZ_0 = SAETZE.satz0;
   const deAkk = (d, akk) => akk ? d.replace(/^der /, "den ").replace(/^ein /, "einen ") : d;
   const satzSheet = (fr, de) => { sheet(`<div class="s-h">Jemand sagt:</div><div class="s-en" style="font-size:24px">${esc(fr)}</div><div class="s-de" id="s-sde" hidden>${esc(de)}</div><div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-ssay">🔊 Noch mal</button>` : ""}<button class="s-btn" id="s-sde-b">Was heißt das?</button></div>`);
     api.say?.(fr); if ($("#s-ssay")) $("#s-ssay").onclick = () => api.say(fr); $("#s-sde-b").onclick = () => { $("#s-sde").hidden = false; $("#s-sde-b").hidden = true; }; };
@@ -3044,7 +3050,7 @@ async function openCity(cityUrl, root, api) {
       <button class="s-btn" id="s-find" aria-label="Suchauftrag auf Französisch">🔎</button>
       <button class="s-btn" id="s-home" aria-label="Zur Übersicht">⌂</button>
     </div>
-    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · Höhen © IGN" : ""}${city.modelle || city.quellen ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
+    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · " + SAETZE.hoehen : ""}${city.modelle || city.quellen ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
     <div class="s-bottom" id="s-bottom">
       <button class="s-btn s-hint" id="s-hint" hidden></button>
       <button class="s-btn s-hint" id="s-fix" hidden></button>
@@ -3085,7 +3091,7 @@ async function openCity(cityUrl, root, api) {
     api.sound?.("tap"); if ($("#s-fsay")) $("#s-fsay").onclick = () => api.say(f.fr || f.name); api.say?.(f.fr || f.name);
     if ($("#s-ffly")) $("#s-ffly").onclick = () => { hideSheet(); cam.frei = true; flyTo(p.x, p.y * .45, p.z, clamp(p.y * 3, 180, 420), 1.1, undefined, 3.2).then(() => arrive(f)); }; };
   // Ankunft (David 17.12.2026): ein kurzer Satz zum Bauwerk, gesprochen und als Banner (deutsch klein darunter)
-  const arrive = f => { const nm = (f.fr || f.name).replace(/^(Le|La|Les|L')\b/, m => m.toLowerCase()), fr = `Voilà ${nm} !`, de = (f.de || "").split(/(?<=\.)\s/)[0];
+  const arrive = f => { const nm = (f.fr || f.name).replace(/^(Le|La|Les|L'|The)\b/, m => m.toLowerCase()), fr = SZ_("voila", nm), de = (f.de || "").split(/(?<=\.)\s/)[0];
     api.say?.(fr); api.sound?.("up"); banner(fr, de, 3200); };
   const fernAll = fernPos.slice(); if (eiffel && city.horizont) fernAll.push({ f: city.horizont, x: eiffel.x, y: eiffel.top, z: eiffel.z });
   fernPos.forEach(p => p.lb = label(p.f.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(p.f, p)));
@@ -3228,7 +3234,7 @@ async function openCity(cityUrl, root, api) {
     const box = $("#s-task");
     if (!cand.length) { box.hidden = false; box.innerHTML = `<div style="flex:1">Bau erst ein paar Häuser, dann gibt es Suchaufträge.</div><button class="s-btn" id="s-tx">✕</button>`; $("#s-tx").onclick = () => { box.hidden = true; }; task = null; return; }
     task = cand[Math.floor(Math.random() * cand.length)];
-    const fr = `Trouve ${task.fr} !`;
+    const fr = SZ_("trouve", task.fr);
     box.hidden = false; box.innerHTML = `<div style="flex:1">🔎 ${esc(fr)}${task.de ? `<small>Finde ${esc(task.de)} und tipp darauf.</small>` : `<small>${task.word ? "Such das Haus mit diesem Wort-Schild und tipp darauf." : task.fern ? "Finde das Schild am berühmten Gebäude und tipp darauf." : "Finde das Wahrzeichen und tipp darauf."}</small>`}</div>${api.say ? `<button class="s-btn" id="s-tsay" aria-label="Anhören">🔊</button>` : ""}<button class="s-btn" id="s-tx" aria-label="Beenden">✕</button>`;
     if ($("#s-tsay")) $("#s-tsay").onclick = () => api.say(fr); api.say?.(fr);
     $("#s-tx").onclick = () => { box.hidden = true; task = null; };
@@ -3237,7 +3243,7 @@ async function openCity(cityUrl, root, api) {
     if (!task) return false; const fq = fernAll.find(q => q.f === task.fern), hit = task.word ? i != null && owner[i] >= 0 && W.built[owner[i]].en === task.word.en : task.fern ? mk && mk.fern === task.fern : task.mk ? mk === task.mk : i != null && meta[i].shop === task.shop; if (!hit) return false;
     const x = fq ? fq.x : mk ? mk.x : meta[i].x, z = fq ? fq.z : mk ? mk.z : meta[i].z, y = fq ? fq.y : mk ? hAt(mk.x, mk.z) + 20 : meta[i].top + 3;
     burst(x, y, z, 120, "conf"); api.sound?.("up"); W.funde = (W.funde || 0) + 1; api.save();
-    const msg = task.mk || task.fern || task.word ? `Bravo ! Voilà ${task.fr}.` : `Bravo ! C'est ${task.fr}.`; api.say?.(msg);
+    const msg = task.mk || task.fern || task.word ? SZ_("bravoVoila", task.fr) : SZ_("bravoCest", task.fr); api.say?.(msg);
     banner(msg, `${W.funde}. Fund · gleich kommt der nächste Auftrag`, 1800).then(() => { if (task) newTask(); }); return true; }
   // ---------- Wort am Haus (David 17.12.2026): nah trägt jedes eigene Haus sein französisches Wort als Ladenschild; antippen = vorlesen + Haus ----------
   const signs = new Map(), SIGN_N = lite ? 4 : small ? 7 : 10; let signT = 0;
@@ -3265,7 +3271,7 @@ async function openCity(cityUrl, root, api) {
     let fertig = false;
     const done = (ok, gesagt) => { if (fertig) return; fertig = true; el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(x => { x.disabled = true; if (opts[+x.dataset.k] === sol) x.classList.add("ok"); }); if ($("#s-mic")) $("#s-mic").disabled = true;
       const { lv } = reviewWord(w, ok); W.antw = (W.antw || 0) + (ok ? 1 : 0); api.save();
-      api.sound?.(ok ? "good" : "bad"); api.say?.(ok ? `Oui, ${w.en} !` : w.en); if (ok) { const m = meta[w.b]; burst(m.x, m.top + 3, m.z, 60, "conf"); }
+      api.sound?.(ok ? "good" : "bad"); api.say?.(ok ? SZ_("oui", w.en) : w.en); if (ok) { const m = meta[w.b]; burst(m.x, m.top + 3, m.z, 60, "conf"); }
       const r = $("#s-qres"); r.hidden = false; r.innerHTML = ok ? `${gesagt ? "Super ausgesprochen! " : "Richtig! "}${esc(w.en)} = ${esc(w.de)}${lv != null ? ` · Fach ${lv}` : ""}` : `„${esc(w.de)}“ heißt <b>${esc(w.en)}</b>.`; };
     el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(b => b.onclick = () => { const ok = opts[+b.dataset.k] === sol; if (!ok) b.classList.add("no"); done(ok, false); });
     if ($("#s-mic")) $("#s-mic").onclick = () => { const btn = $("#s-mic"), r = $("#s-qres"); let rec; try { rec = new SRC(); } catch (e) { btn.hidden = true; return; }
@@ -3288,7 +3294,7 @@ async function openCity(cityUrl, root, api) {
     walk = { list, k: 0, ok: 0 }; $("#s-fix").hidden = true; walkNext(); }
   function walkNext() { if (!walk) return; if (walk.k >= walk.list.length) { const w0 = walk; walk = null; hideSheet();
       w0.list.forEach(i => { if ((shownTier[i] ?? 1) > 0) burst(meta[i].x, meta[i].top + 3, meta[i].z, 50, "conf"); });
-      api.say?.(w0.ok === w0.list.length ? "Bravo ! Tout brille !" : "Bien joué !"); banner(w0.ok === w0.list.length ? "Tout brille ! Alles leuchtet wieder" : `${w0.ok} von ${w0.list.length} gerettet`, w0.ok === w0.list.length ? "Deine Straße strahlt" : "Die grauen kommen beim nächsten Spaziergang dran", 2600); return; }
+      api.say?.(w0.ok === w0.list.length ? SAETZE.toutBrille : SAETZE.bienJoue); banner(w0.ok === w0.list.length ? "Tout brille ! Alles leuchtet wieder" : `${w0.ok} von ${w0.list.length} gerettet`, w0.ok === w0.list.length ? "Deine Straße strahlt" : "Die grauen kommen beim nächsten Spaziergang dran", 2600); return; }
     const i = walk.list[walk.k++]; select(i, false); quizHouse(i); }
 
   // Haus antippen → „Abfrage“: Wie heißt das deutsche Wort auf Französisch? 4 Antworten aus den eigenen Häusern.
