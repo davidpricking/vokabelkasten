@@ -505,7 +505,7 @@ function renderHome() {
   if (!S.onboarded) return renderWelcome();
   if (!S.langs.length) return goStart();
   if (L().kind === "verbs") { const id = verbHome(); if (id) { S.cur = id; save(); return renderVerbMenu(); } }   // nach einer Verben-Runde zurück ins Verben-Menü
-  renderHomeView();
+  renderHomeView(); weltVorladen();
 }
 function renderWelcome() {
   app.replaceChildren(h(`
@@ -2066,6 +2066,10 @@ function bindPlay() {
   if ($("#tPlace")) $("#tPlace").onclick = () => { const [, why] = placeInfo(); why ? toast(why) : startPlace(null); };
   if ($("#tDuel")) $("#tDuel").onclick = renderDuelSetup;
 }
+// Paris-Welt im Hintergrund vorladen (einmal je Start, nur WLAN, siehe welt/stadt.js vorladen), damit sie beim Öffnen schneller da ist
+let weltVor = false;
+function weltVorladen() { if (weltVor || !PROFIL || PROFIL.welt !== "paris") return; weltVor = true;
+  setTimeout(() => import("./welt/paris.js").then(m => m.vorladen?.(S.welt || {})).catch(() => {}), 4000); }
 function renderWelt() {
   document.body.classList.add("weltopen");
   import(PROFIL.welt === "camden" ? "./welt/welt.js" : `./welt/${PROFIL.welt}.js`).then(m => m.open(document.body, {
