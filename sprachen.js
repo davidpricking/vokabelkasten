@@ -96,7 +96,7 @@ const MEILEN = {
 // Bild-Sticker liegen in stickers/<id>.webp (aus den ChatGPT-Bögen ausgeschnitten); Seiten ohne img zeigen Emojis
 ALBUM_EN.forEach(p => p.img = true);
 window.SPRACHEN = {
-  en: { id: "en", farbe: "#1F4E5F", album: ALBUM_EN, welt: "camden", weltName: "Camden-Welt", weltOrt: "in Camden", weltViertel: 7, weltSay: "en-GB", meilen: MEILEN },
+  en: { id: "en", farbe: "#1F4E5F", album: ALBUM_EN, welt: "london", weltName: "London-Welt", weltOrt: "in Greenwich", weltViertel: 6, weltSay: "en-GB", meilen: MEILEN },
   fr: { id: "fr", farbe: "#2338A0",
     album: [
     { name: "Paris", key: "paris", say: "fr-FR", img: true, bg: "#3A6FD8,#C8102E", st: [
