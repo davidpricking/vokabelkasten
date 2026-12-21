@@ -160,6 +160,7 @@ for (const el of osm.elements) {
 const marks = cfg.landmarks.map(m => ({ ...m, xz: ll(m.lat, m.lon) }));
 // clearKlein [Radius, Fläche]: nur kleine Bauten im weiteren Umkreis (z. B. die kleinen Pyramiden; der Louvre-Palast bleibt)
 const kept = buildings.filter(b => !marks.some(m => (m.clear && Math.hypot(b.c[0] - m.xz[0], b.c[1] - m.xz[1]) < m.clear) ||
+  (m.weg || []).some(([dx, dz, r]) => Math.hypot(b.c[0] - m.xz[0] - dx, b.c[1] - m.xz[1] - dz) < r) ||   // weitere Stellen, die das Modell selbst baut (Abstand zum Wahrzeichen in Metern)
   (m.clearKlein && b.a < m.clearKlein[1] && Math.hypot(b.c[0] - m.xz[0], b.c[1] - m.xz[1]) < m.clearKlein[0])));
 // Läden auf die Häuser verteilen, in denen sie liegen (nächstes Haus bis 12 m)
 for (const s of SHOPS) { let best = null, bd = 12; for (const b of kept) { const d = Math.hypot(b.c[0] - s.p[0], b.c[1] - s.p[1]) - Math.sqrt(b.a / Math.PI); if (d < bd) { bd = d; best = b; } } if (best && !best.shop) { best.shop = s.k; if (s.name && !best.name) best.name = s.name; } }

@@ -5,7 +5,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
   const b = await chromium.launch({ args: ['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 800, height: 600 } });
   p.on('pageerror', e => console.log('PERR', e.message.slice(0, 300)));
-  await p.goto('http://localhost:8765/test-welt.html?n=' + (process.env.N || 600) + (process.env.TEIL ? '&teil=' + process.env.TEIL : '') + '&u=10' + (process.env.FREI ? '&frei=' + process.env.FREI : ''));
+  await p.goto('http://localhost:8765/test-welt.html?stadt=' + (process.env.STADT || 'paris') + '&n=' + (process.env.N || 600) + (process.env.TEIL ? '&teil=' + process.env.TEIL : '') + '&u=10' + (process.env.FREI ? '&frei=' + process.env.FREI : ''));
   await p.waitForSelector('.s-skip', { timeout: 60000 }).catch(() => {}); await p.waitForTimeout(1500); await p.click('.s-skip', { force: true }).catch(() => {});
   await p.waitForTimeout(25000);
   const res = await p.evaluate(async (hits) => {

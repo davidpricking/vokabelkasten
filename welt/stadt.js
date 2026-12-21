@@ -199,8 +199,8 @@ export function pending(cards, state) {
   return cards.filter(c => c.level >= SIT && !have.has(c.id)).length + all.reduce((n, s) => n + Math.max(0, (s.built || []).length - (s.seen || 0)), 0);
 }
 
-export function makeWorld(cityUrl) {
-  return { open: (root, api) => openCity(cityUrl, root, api), pending, vorladen: st => vorladen(cityUrl, st) };
+export function makeWorld(cityUrl, opt = {}) {
+  return { open: (root, api) => openCity(cityUrl, root, api, opt), pending, vorladen: st => vorladen(cityUrl, st) };
 }
 
 // Vorladen (David 19.12.): Wer Französisch lernt, bekommt die Dateien seines Viertels schon im Hintergrund,
@@ -216,7 +216,7 @@ async function vorladen(cityUrl, state = {}) {
   return true;
 }
 
-async function openCity(cityUrl, root, api) {
+async function openCity(cityUrl, root, api, opt = {}) {
   const api0 = api;
   if (!document.getElementById("stadt-css")) { const st = document.createElement("style"); st.id = "stadt-css"; st.textContent = CSS; document.head.append(st); }
   const el = document.createElement("div"); el.className = "stw";
@@ -313,7 +313,7 @@ async function openCity(cityUrl, root, api) {
   (ROOT.tn = ROOT.tn || {})[tKey] = data.name;
   const elseIds = new Set(), elseDist = new Set(); city.teile.forEach((t, i) => { const s2 = i === tIdx ? null : stOf(i); if (s2) { (s2.built || []).forEach(b => elseIds.add(b.id)); (s2.dist || []).forEach(k => elseDist.add(k)); } });
   api = { ...api, teile: () => city.teile.slice(0, frei()).map(t => ({ key: TKEY(t), name: ROOT.tn[TKEY(t)] || (city.teilnamen || {})[TKEY(t)] || TKEY(t) })),
-    switchTeil: k => openCity(cityUrl, root, { ...api0, teil: undefined, _auf: k }) };
+    switchTeil: k => openCity(cityUrl, root, { ...api0, teil: undefined, _auf: k }, opt) };
   // Neuaufbau (David 04.12.2026): alte Spielstände einmal leeren, damit jeder die Stadt samt Baustellen neu entstehen sieht; der Lernstand bleibt, die Häuser kommen aus den sitzenden Wörtern zurück
   const NEUBAU = 1; if ((W.neubau || 0) < NEUBAU) { if (W.built?.length) { W.built = []; W.seen = 0; W.mk = []; W.tier = {}; } W.neubau = NEUBAU; }
   // Jahreszeit aus dem Datum (api.jahreszeit überschreibt, z. B. für Tests): Winter Schnee auf Dächern, Dezember Lichterketten, Frühling Blüten, Herbst buntes Laub
@@ -2455,6 +2455,8 @@ async function openCity(cityUrl, root, api) {
       g.userData = { cabins, paths: lines, base: [mk.x, by, mk.z], bed: BED, top: 14 }; return g;
     }
   };
+  // Wahrzeichen anderer Städte (z. B. welt/london/bauten.js) kommen als eigenes Modul dazu, mit den Helfern von hier
+  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt }));
   const marks = MARKS.map(mk => {
     const o = (BUILD[mk.type] || BUILD.label)(mk); if (mk.type !== "funicular" && !window.__noMerge) mergeStatic(o); o.rotation.y = mk.rot || 0;
     const ba = o.userData.baseAt, bp = ba ? new THREE.Vector3(ba[0], 0, ba[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), o.rotation.y) : null;   // Bauten auf Sockel: Höhe vom Vorplatz
@@ -3631,7 +3633,7 @@ async function openCity(cityUrl, root, api) {
       if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
       if (u.cabins) { const ph = clamp((Math.sin(T * .18) * 1.25 + 1) / 2, 0, 1); u.cabins.forEach((c, k) => { const path = u.paths[k], d = path.len * (6 + (path.len - 12) * ease(k ? ph : 1 - ph)) / path.len, p = at(path, d);
         c.position.set(p.x - u.base[0], hAt(p.x, p.z) + u.bed + .3 - u.base[1], p.z - u.base[2]); c.rotation.y = p.a; }); } });
-    stepViewSwap();
+    stepViewSwap(); for (const o of marks) if (o.visible && o.userData.tick) o.userData.tick(T, NIGHT);   // bewegte Teile an Wahrzeichen (Zeitball, Laser)
     baumLod(); ARTEN.zeit.value += dt;
     // Menschen
     figurenStart();
@@ -3700,7 +3702,7 @@ async function openCity(cityUrl, root, api) {
   function restart() {
     if (!alive) return;
     try { close(true); } catch (e) {}
-    if (relaunch === "lite") return openCity(cityUrl, root, api);
+    if (relaunch === "lite") return openCity(cityUrl, root, api, opt);
     const m = document.createElement("div"); m.className = "stw"; m.innerHTML = `<div class="s-load">Dein Gerät schafft die 3D-Welt leider nicht.</div>`;
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { m.remove(); api.onClose(); }; m.append(b); root.append(m);
   }
@@ -3832,6 +3834,6 @@ async function openCity(cityUrl, root, api) {
     bereit: () => !tour
   };
   ML.bereit = true; lookBtn(); if (modellLook) modellAn(true);
-  return { close, runde: rundeApi, stil: stilApi, _probe: { gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, _probe: { marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
