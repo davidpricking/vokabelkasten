@@ -191,6 +191,12 @@ details.panel>summary{cursor:pointer}
 .feedback{position:relative}
 .feedback .fbtext{display:flex;flex-direction:column;gap:4px}
 .fachinfo{font-size:.9rem;color:var(--ink);font-weight:700}
+/* Welt: Haus leuchtet beim Üben kurz auf (Farbe wie das Fach in der Welt) */
+.hauschip{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin-top:4px;padding:4px 10px 4px 6px;border-radius:999px;font-size:.85rem;font-weight:800;color:#1B2A3B;background:#FFF3C4;animation:hausauf 1s ease-out}
+.hauschip svg{width:20px;height:20px;color:#E3C53B;filter:drop-shadow(0 0 4px rgba(255,200,60,.9))}
+.hauschip.f5{background:#E3F2D3}.hauschip.f5 svg{color:#5E9E3E;filter:drop-shadow(0 0 4px rgba(124,184,90,.9))}
+.hauschip.f7{background:#FBE9B0}.hauschip.f7 svg{color:#C9A227;filter:drop-shadow(0 0 6px rgba(255,215,0,1))}
+@keyframes hausauf{0%{transform:scale(.6);opacity:0;box-shadow:0 0 0 0 rgba(255,210,80,.9)}35%{transform:scale(1.12);opacity:1;box-shadow:0 0 18px 6px rgba(255,210,80,.75)}100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,210,80,0)}}
 .xpfloat{position:absolute;right:14px;top:10px;font:600 1.2rem var(--display);color:var(--accent);animation:xpup 1.2s ease forwards;pointer-events:none}
 @keyframes xpup{from{transform:translateY(8px);opacity:0}25%{opacity:1}to{transform:translateY(-26px);opacity:0}}
 .mnemo{display:flex;gap:12px;align-items:center;background:var(--memo);color:var(--memo-ink);border-radius:12px;padding:10px 12px;border:2px dashed var(--marker);animation:pop .4s ease}
