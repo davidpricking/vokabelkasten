@@ -223,6 +223,39 @@
   "bienJoue": "Good job!",
   "hoehen": "Höhen: Environment Agency (OGL v3)"
  },
+ "gespraeche": {
+  "anrede": ["Excuse me!", "Hello!", "Hi there!"],
+  "anredeDe": "Jemand spricht dich an:",
+  "dialoge": [
+   {"z": [["Morning! Lovely day, isn't it?", "Morgen! Schöner Tag, oder?"], ["Yes, it is! Are you going to the market?", "Ja! Gehst du zum Markt?"], ["Yes, I need some bread and cheese.", "Ja, ich brauche Brot und Käse."]]},
+   {"z": [["Hi Sam! How are you?", "Hallo Sam! Wie geht's?"], ["I'm fine, thanks. And you?", "Gut, danke. Und dir?"], ["Not bad! See you later!", "Nicht schlecht! Bis später!"]]},
+   {"z": [["Excuse me, what time is it?", "Entschuldigung, wie spät ist es?"], ["It's half past two.", "Es ist halb drei."], ["Thank you!", "Danke!"]]},
+   {"z": [["Look! A squirrel!", "Schau! Ein Eichhörnchen!"], ["Oh, it's so cute!", "Oh, ist das süß!"], ["Have you got a nut for it?", "Hast du eine Nuss dafür?"], ["No, sorry!", "Nein, tut mir leid!"]]},
+   {"z": [["Do you want an ice cream?", "Möchtest du ein Eis?"], ["Yes, please! Chocolate, please.", "Ja, bitte! Schokolade, bitte."], ["Here you are.", "Bitte schön."]]},
+   {"z": [["Where's the bus stop?", "Wo ist die Bushaltestelle?"], ["It's over there, next to the shop.", "Da drüben, neben dem Laden."], ["Great, thanks!", "Super, danke!"]]},
+   {"z": [["I love this old ship!", "Ich liebe dieses alte Schiff!"], ["Me too. It's very fast, they say.", "Ich auch. Es soll sehr schnell sein."], ["Let's go inside!", "Lass uns reingehen!"]]},
+   {"z": [["Hurry up! We're late for school!", "Beeil dich! Wir sind zu spät für die Schule!"], ["Wait for me!", "Warte auf mich!"]]},
+   {"z": [["What are you doing on Saturday?", "Was machst du am Samstag?"], ["I'm playing football in the park.", "Ich spiele Fußball im Park."], ["Cool! Can I come too?", "Cool! Darf ich mitkommen?"], ["Of course!", "Klar!"]]},
+   {"z": [["Is this your dog?", "Ist das dein Hund?"], ["Yes, his name is Toby.", "Ja, er heißt Toby."], ["He's really friendly!", "Er ist echt freundlich!"]]},
+   {"z": [["I'm hungry. Let's get some fish and chips.", "Ich habe Hunger. Holen wir Fish and Chips."], ["Good idea!", "Gute Idee!"]]},
+   {"z": [["Can you see the time ball up there?", "Siehst du die Zeitkugel da oben?"], ["Yes! It drops at one o'clock.", "Ja! Sie fällt um ein Uhr."], ["Let's wait and watch!", "Lass uns warten und zuschauen!"]]},
+   {"z": [["Oh no, it's raining again!", "Oh nein, es regnet schon wieder!"], ["Typical London weather!", "Typisches Londoner Wetter!"], ["Have you got an umbrella?", "Hast du einen Regenschirm?"], ["No, let's go into a café.", "Nein, lass uns in ein Café gehen."]], "wetter": "niesel"},
+   {"z": [["It's so grey today.", "Heute ist es so grau."], ["Yes, but it's not cold.", "Ja, aber es ist nicht kalt."]], "wetter": "wolkig"},
+   {"z": [["What a beautiful sunny day!", "Was für ein schöner Sonnentag!"], ["Let's have a picnic in the park!", "Lass uns im Park picknicken!"]], "wetter": "klar"}
+  ],
+  "fragen": [
+   {"f": ["Excuse me, where is the Cutty Sark?", "Entschuldigung, wo ist die Cutty Sark?"], "a": [["It's over there, by the river.", "Da drüben, am Fluss.", 1], ["I'm eleven years old.", "Ich bin elf Jahre alt.", 0], ["Yes, I like it.", "Ja, ich mag es.", 0]], "dank": ["Thank you so much!", "Vielen Dank!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["Hello! What's your name?", "Hallo! Wie heißt du?"], "a": [["My name is Alex.", "Ich heiße Alex.", 1], ["It's three o'clock.", "Es ist drei Uhr.", 0], ["Over there.", "Da drüben.", 0]], "dank": ["Nice to meet you, Alex!", "Schön, dich kennenzulernen, Alex!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["How old are you?", "Wie alt bist du?"], "a": [["I'm twelve.", "Ich bin zwölf.", 1], ["I'm from Germany.", "Ich komme aus Deutschland.", 0], ["It's blue.", "Es ist blau.", 0]], "dank": ["Oh, really? Me too!", "Ach, wirklich? Ich auch!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["Where are you from?", "Woher kommst du?"], "a": [["I'm from Germany.", "Ich komme aus Deutschland.", 1], ["I'm fine, thanks.", "Mir geht's gut, danke.", 0], ["At eight o'clock.", "Um acht Uhr.", 0]], "dank": ["Welcome to London!", "Willkommen in London!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["Can you help me? Where is the park?", "Kannst du mir helfen? Wo ist der Park?"], "a": [["Go straight on, then turn left.", "Geh geradeaus, dann links.", 1], ["I've got a sister.", "Ich habe eine Schwester.", 0], ["No, thank you.", "Nein, danke.", 0]], "dank": ["Thanks a lot!", "Danke schön!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["Would you like a cup of tea?", "Möchtest du eine Tasse Tee?"], "a": [["Yes, please!", "Ja, bitte!", 1], ["Go straight on.", "Geh geradeaus.", 0], ["My name is Alex.", "Ich heiße Alex.", 0]], "dank": ["Here you are. Milk?", "Bitte schön. Mit Milch?"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["What's your favourite colour?", "Was ist deine Lieblingsfarbe?"], "a": [["I like green.", "Ich mag Grün.", 1], ["It's half past two.", "Es ist halb drei.", 0], ["Over there, by the river.", "Da drüben, am Fluss.", 0]], "dank": ["Green? Like the park!", "Grün? Wie der Park!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["Do you like London?", "Gefällt dir London?"], "a": [["Yes, it's great!", "Ja, es ist toll!", 1], ["I'm twelve.", "Ich bin zwölf.", 0], ["Turn left.", "Bieg links ab.", 0]], "dank": ["I'm happy to hear that!", "Das freut mich!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["Sorry, have you got the time?", "Entschuldigung, weißt du, wie spät es ist?"], "a": [["Yes, it's four o'clock.", "Ja, es ist vier Uhr.", 1], ["Yes, I've got a dog.", "Ja, ich habe einen Hund.", 0], ["I like green.", "Ich mag Grün.", 0]], "dank": ["Thanks! I'm late!", "Danke! Ich bin spät dran!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]},
+   {"f": ["Is this the way to the market?", "Ist das der Weg zum Markt?"], "a": [["Yes, it's just around the corner.", "Ja, gleich um die Ecke.", 1], ["Yes, please. Chocolate.", "Ja, bitte. Schokolade.", 0], ["I'm from Germany.", "Ich komme aus Deutschland.", 0]], "dank": ["Lovely, thank you!", "Prima, danke!"], "nein": ["Sorry? I don't understand.", "Wie bitte? Das verstehe ich nicht."]}
+  ]
+ },
  "quellen": [
   "3D-Modell Grauhörnchen (Eichhörnchen in den Parks, vereinfacht): „Eastern gray squirrel“ von Fayer Wildlife 3D (faerbogdan99), Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/eastern-gray-squirrel-111eaa6a9868485bb2ae71a9b409fbb8",
   "3D-Modell Rothirsch (Hirsche im Greenwich Park, vereinfacht): „Red deer 3d“ von SnowCrow, Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/red-deer-3d-2aacd34e7c0e43908053f54851ef3190",
