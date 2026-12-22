@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>London-Welt: Vorschau</title>
+<style>
+html,body{margin:0;height:100%;background:#0B1E26;font-family:system-ui,sans-serif;color:#fff}
+#root{position:fixed;inset:0}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:linear-gradient(#1F4E5F,#0B1E26);z-index:10}
+#start h1{margin:0;font-size:26px}
+#start p{margin:0;max-width:440px;line-height:1.45;font-size:16px;opacity:.92}
+#start button{font-size:18px;padding:12px 22px;border-radius:14px;border:0;background:#F2B233;color:#222;font-weight:600;min-width:220px}
+#start .klein{font-size:13px;opacity:.7}
+#bau{position:fixed;right:10px;top:96px;z-index:5;background:rgba(20,40,48,.92);border-radius:14px;padding:10px 12px;width:min(330px,calc(100vw - 20px));box-sizing:border-box;display:none;font-size:14px}
+#bau.on{display:block}#bau .zeile{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap}
+#bau button,#bau select{font-size:14px;padding:7px 10px;border-radius:10px;border:0;background:#F2B233;color:#222}
+#bau select{background:#fff;max-width:190px}#bau input[type=range]{flex:1;accent-color:#F2B233}
+#bauKnopf{position:fixed;right:10px;top:96px;z-index:5;font-size:16px;padding:10px 14px;border-radius:14px;border:0;background:#F2B233;color:#222;font-weight:600;display:none}
+#bau .aus{position:absolute;right:8px;top:6px;background:none;color:#fff;font-size:18px;padding:2px 6px}
+</style></head>
+<body>
+<div id="root"></div>
+<button id="bauKnopf">🏗 Bauen zeigen</button>
+<div id="bau"><button class="aus" id="bauZu" aria-label="Schließen">✕</button><b>Bauabschnitte zeigen</b>
+  <div class="zeile"><button id="bHaus">🏠 Haus bauen</button><select id="bMark"></select></div>
+  <div class="zeile"><input type="range" id="bRegler" min="0" max="100" value="0"><span id="bWert">0 %</span></div>
+  <div class="zeile"><button id="bPlay">▶ Abspielen</button><span id="bText" style="opacity:.85"></span></div>
+</div>
+<div id="start">
+  <h1>London-Welt</h1>
+  <p>So kann London aussehen, wenn jemand in der Vokabel-App schon sehr weit ist: jedes gelernte Wort hat ein Haus gebaut, alle Wahrzeichen sind fertig. Du kannst dich frei bewegen: wischen zum Drehen, zwei Finger zum Zoomen, Wahrzeichen und Häuser antippen.</p>
+  <button data-teil="greenwich">Greenwich ansehen</button>
+  <button data-teil="camden">Camden ansehen</button>
+  <p class="klein">Nur eine Vorschau: Hier wird nichts gespeichert. Die Wörter sind Beispiel-Wörter, nicht aus einem Schulbuch.</p>
+</div>
+<script type="module">
+// Vorschau der London-Welt mit vollem Ausbau (David 22.12.2026: „zeigen, wie London aussehen könnte, wenn jemand wirklich weit ist“).
+// Ein erfundener Spielstand mit allgemeinen Alltagswörtern; nichts wird gespeichert, nichts verlässt das Gerät.
+const WOERTER = `house Haus|street Straße|tree Baum|park Park|river Fluss|bridge Brücke|ship Schiff|boat Boot|bus Bus|car Auto|taxi Taxi|train Zug|station Bahnhof|shop Laden|market Markt|bread Brot|cheese Käse|apple Apfel|banana Banane|orange Orange|milk Milch|tea Tee|water Wasser|juice Saft|cake Kuchen|ice cream Eis|chocolate Schokolade|sandwich Sandwich|pizza Pizza|egg Ei|fish Fisch|chicken Hähnchen|potato Kartoffel|tomato Tomate|carrot Karotte|soup Suppe|breakfast Frühstück|lunch Mittagessen|dinner Abendessen|school Schule|teacher Lehrer|pupil Schüler|class Klasse|book Buch|pen Stift|pencil Bleistift|ruler Lineal|bag Tasche|desk Pult|chair Stuhl|table Tisch|door Tür|window Fenster|wall Wand|floor Boden|room Zimmer|kitchen Küche|bathroom Bad|bedroom Schlafzimmer|garden Garten|bed Bett|lamp Lampe|clock Uhr|phone Telefon|computer Computer|picture Bild|friend Freund|family Familie|mother Mutter|father Vater|sister Schwester|brother Bruder|grandma Oma|grandpa Opa|baby Baby|boy Junge|girl Mädchen|man Mann|woman Frau|child Kind|dog Hund|cat Katze|bird Vogel|horse Pferd|rabbit Kaninchen|mouse Maus|squirrel Eichhörnchen|deer Reh|duck Ente|swan Schwan|fox Fuchs|pig Schwein|cow Kuh|sheep Schaf|sun Sonne|rain Regen|snow Schnee|wind Wind|cloud Wolke|sky Himmel|weather Wetter|umbrella Regenschirm|coat Mantel|jacket Jacke|hat Hut|shoe Schuh|shirt Hemd|dress Kleid|trousers Hose|jumper Pullover|scarf Schal|red rot|blue blau|green grün|yellow gelb|black schwarz|white weiß|brown braun|grey grau|pink rosa|purple lila|big groß|small klein|old alt|new neu|young jung|happy glücklich|sad traurig|hungry hungrig|tired müde|cold kalt|hot heiß|warm warm|fast schnell|slow langsam|beautiful schön|funny lustig|friendly freundlich|quiet leise|loud laut|day Tag|night Nacht|morning Morgen|evening Abend|week Woche|month Monat|year Jahr|today heute|tomorrow morgen|yesterday gestern|Monday Montag|Tuesday Dienstag|Wednesday Mittwoch|Thursday Donnerstag|Friday Freitag|Saturday Samstag|Sunday Sonntag|spring Frühling|summer Sommer|autumn Herbst|winter Winter|birthday Geburtstag|present Geschenk|party Party|game Spiel|ball Ball|football Fußball|bike Fahrrad|music Musik|song Lied|film Film|holiday Ferien|beach Strand|sea Meer|island Insel|hill Hügel|city Stadt|village Dorf|country Land|map Karte|ticket Fahrkarte|money Geld|price Preis|museum Museum|church Kirche|castle Burg|tower Turm|palace Palast|queen Königin|king König|police Polizei|hospital Krankenhaus|doctor Arzt|library Bücherei|cinema Kino|restaurant Restaurant|hotel Hotel|post office Post|bank Bank|supermarket Supermarkt|bakery Bäckerei|bookshop Buchladen|playground Spielplatz|zoo Zoo|left links|right rechts|corner Ecke|here hier|there dort|to walk gehen|to run rennen|to swim schwimmen|to read lesen|to write schreiben|to sing singen|to dance tanzen|to play spielen|to eat essen|to drink trinken|to sleep schlafen|to buy kaufen|to help helfen|to listen zuhören|to look schauen|to talk reden|to laugh lachen|to cook kochen|to wait warten|to open öffnen|to close schließen|to ask fragen|to answer antworten|to learn lernen|to visit besuchen|to travel reisen|to like mögen|to love lieben|to know wissen|to think denken|to find finden|to give geben|to take nehmen|to come kommen|to see sehen|to hear hören|hello hallo|goodbye tschüss|please bitte|sorry Entschuldigung|yes ja|no nein|one eins|two zwei|three drei|four vier|five fünf|six sechs|seven sieben|eight acht|nine neun|ten zehn|twenty zwanzig|hundred hundert|head Kopf|hand Hand|foot Fuß|eye Auge|ear Ohr|nose Nase|mouth Mund|hair Haare|arm Arm|leg Bein`.split("|").map(s => { const i = s.lastIndexOf(" "); return [s.slice(0, i), s.slice(i + 1)]; });
+const N = 1400, FACH = [3, 4, 5, 5, 6, 6, 7, 7];   // gemischte Fächer: manche Häuser bunt, viele fertig
+const cards = Array.from({ length: N }, (_, i) => { const [en, de] = WOERTER[i % WOERTER.length]; return { id: "v" + i, en, de, level: FACH[i % FACH.length] }; });
+const units = Array.from({ length: 12 }, (_, i) => ({ key: "u" + i, done: true }));
+const MK = ["Cutty Sark", "Greenwich Market", "Old Royal Naval College", "Queen's House", "Royal Observatory", "Camden Lock", "Stables Market", "The Roundhouse", "Camden Town Station"];
+const canSpeak = "speechSynthesis" in window;
+const say = canSpeak ? t => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "en-GB"; u.rate = .9; speechSynthesis.speak(u); } catch (e) {} } : null;
+async function oeffne(teil) {
+  document.getElementById("start").remove();
+  const api = { cards: () => cards, units: () => units, state: { mk: MK, frei: 2 }, save: () => {}, treasure: { claim: () => {} }, say, sound: () => {}, confetti: () => {},
+    onClose: () => location.reload(), teil, streak: () => 30 };
+  const m = await import("./welt/london.js"); window.__w = await m.open(document.getElementById("root"), api);
+  baustelle(window.__w.bauVorschau);
+}
+function baustelle(bv) {
+  if (!bv) return; const $ = id => document.getElementById(id), knopf = $("bauKnopf"), feld = $("bau"), regler = $("bRegler"), sel = $("bMark");
+  knopf.style.display = "block"; knopf.onclick = () => { feld.classList.add("on"); knopf.style.display = "none"; };
+  $("bauZu").onclick = () => { stopp(); if (ziel?.art === "haus") bv.hausWeg(); else if (ziel) bv.stufe(ziel.name, 1); ziel = null; feld.classList.remove("on"); knopf.style.display = "block"; };
+  const wz = bv.wahrzeichen(); if (!wz.length) sel.style.display = "none";
+  sel.innerHTML = `<option value="">🏛 Wahrzeichen bauen …</option>` + wz.map(n => `<option>${n.replace(/</g, "&lt;")}</option>`).join("");
+  let ziel = null, lauf = null;
+  const ABSCHNITT = p => ziel?.art === "haus" ? (p < .08 ? "Baugrube, das Gerüst kommt" : p < .85 ? "Mauern, Stockwerk für Stockwerk" : p < .93 ? "Das Dach kommt drauf" : p < 1 ? "Gerüst und Kran kommen weg" : "Fertig!") : (p < .05 ? "Bauplatz mit Kränen" : p < .95 ? "Schicht für Schicht mit Gerüst" : p < 1 ? "Gleich fertig" : "Fertig!");
+  const setze = v => { const p = v / 100; regler.value = v; $("bWert").textContent = Math.round(v) + " %"; $("bText").textContent = ziel ? ABSCHNITT(p) : "Erst Haus oder Wahrzeichen wählen";
+    if (!ziel) return; if (ziel.art === "haus") bv.hausStufe(p); else bv.stufe(ziel.name, p); };
+  const stopp = () => { if (lauf) { clearInterval(lauf); lauf = null; $("bPlay").textContent = "▶ Abspielen"; } };
+  $("bHaus").onclick = () => { stopp(); if (ziel && ziel.art !== "haus") bv.stufe(ziel.name, 1); bv.hausWeg(); const n = bv.haus(); ziel = n ? { art: "haus" } : null; sel.value = ""; setze(0); };
+  sel.onchange = () => { stopp(); if (!sel.value) return; bv.hausWeg(); if (ziel && ziel.art !== "haus") bv.stufe(ziel.name, 1); ziel = { art: "mark", name: sel.value }; bv.zeige(sel.value); setze(0); };
+  regler.oninput = () => { stopp(); setze(+regler.value); };
+  $("bPlay").onclick = () => { if (lauf) return stopp(); if (!ziel) return; let v = +regler.value >= 100 ? 0 : +regler.value; $("bPlay").textContent = "⏸ Anhalten";
+    lauf = setInterval(() => { v = Math.min(100, v + .35); setze(v); if (v >= 100) stopp(); }, 50); };
+  setze(0);
+}
+document.querySelectorAll("#start button").forEach(b => b.onclick = () => oeffne(b.dataset.teil));
+</script>
+</body></html>

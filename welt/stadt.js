@@ -4015,6 +4015,63 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (isFinite(hh) && hh >= 6 && rr <= 400) { ML.ok = true; ML.sp.forEach((l, k) => { const a = k * Math.PI / 2 + .6; l.distance = rr * 3.2; l.position.set(c.x + Math.cos(a) * rr * 1.05, bb.min.y + 1.5, c.z + Math.sin(a) * rr * 1.05); l.target.position.set(c.x, bb.min.y + hh * .62, c.z); l.target.updateMatrixWorld(); }); } } }
     ML.sp.forEach(l => l.intensity = ML.ok && NIGHT > .05 ? NIGHT * 3.2 : 0); }
   function modellStep() { const now = performance.now(); if (!modellLook || !ML.bereit || now < ML.t) return; ML.t = now + 1500; NB.uHell.value = 1 - NIGHT; nebelAlle(); nebelMaske(); strahlerStep(); }
+  // ---------- Bau-Vorschau (David 22.12.2026): ein Haus oder ein Wahrzeichen per Regler in Bauabschnitten zeigen, mit Gerüst ----------
+  // Nur für Vorschau-Seiten (london-vorschau.html); im Spiel nicht benutzt. Ändert keinen Spielstand.
+  const BV = { haus: null };
+  function bvHausWeg() { const h = BV.haus; if (!h) return; scene.remove(h.g, h.ger); h.g.traverse(o => { o.geometry?.dispose(); }); h.ger.traverse(o => o.geometry?.dispose()); BV.haus = null; }
+  function bvHausNeu() {
+    bvHausWeg(); const tx = cam.tx, tz = cam.tz; let best = -1, bd = 1e9;
+    for (let i = 0; i < N; i++) { const m = meta[i]; if (owner[i] >= 0 || m.kind === 6 || m.a < 60 || m.a > 400) continue; const q = Math.hypot(m.x - tx, m.z - tz); if (q < bd) { bd = q; best = i; } }
+    if (best < 0) for (let i = 0; i < N; i++) { const q = Math.hypot(meta[i].x - tx, meta[i].z - tz); if (meta[i].a > 60 && q < bd) { bd = q; best = i; } }
+    if (best < 0) return null;
+    const i = best, m = meta[i], tier = 3, walls = Bag(), other = Bag(), gb = Bag(); house(i, walls, other, tier, [-m.x, -m.lo, -m.z], gb);
+    const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), m.lo), mit = mat => { const c = mat.clone(); c.clippingPlanes = [clip]; return c; };
+    const g = new THREE.Group(); g.add(meshOf(walls, mit(wallMatF)), meshOf(gb, mit(groundMat)), meshOf(other, mit(flatMat))); g.position.set(m.x, m.lo, m.z); scene.add(g);
+    // Gerüst: Stiele alle ~2,5 m rund um den Grundriss (1 m Abstand), Bohlen und Geländer je 2 m Höhe
+    const H = m.top - m.lo + 2, aus = [], n = m.pts.length;
+    for (let k = 0; k < n; k++) { const [x0, z0] = m.pts[k], [x1, z1] = m.pts[(k + 1) % n], L = Math.hypot(x1 - x0, z1 - z0); if (L < .5) continue;
+      const nx = (z1 - z0) / L, nz = -(x1 - x0) / L, st = Math.max(1, Math.round(L / 2.5)); aus.push({ x0: x0 + nx * 1.1, z0: z0 + nz * 1.1, x1: x1 + nx * 1.1, z1: z1 + nz * 1.1, L, st, nx, nz }); }
+    // Richtung nach außen prüfen (Grundriss gegen den Uhrzeigersinn oder mit): Stiel muss weiter von der Mitte weg sein als die Kante
+    aus.forEach(e => { const mx = (e.x0 + e.x1) / 2, mz = (e.z0 + e.z1) / 2; if (Math.hypot(mx - m.x, mz - m.z) < Math.hypot(mx - e.nx * 2.2 - m.x, mz - e.nz * 2.2 - m.z)) { e.x0 -= e.nx * 2.2; e.z0 -= e.nz * 2.2; e.x1 -= e.nx * 2.2; e.z1 -= e.nz * 2.2; } });
+    const lagen = Math.ceil(H / 2), stiele = [], bohlen = [], netz = [];
+    aus.forEach(e => { for (let s2 = 0; s2 <= e.st; s2++) { const f = s2 / e.st; stiele.push([e.x0 + (e.x1 - e.x0) * f, e.z0 + (e.z1 - e.z0) * f]); }
+      for (let l = 1; l <= lagen; l++) bohlen.push({ e, y: l * 2 }); });
+    const ger = new THREE.Group(), stahl = new THREE.MeshLambertMaterial({ color: "#9AA3A8" }), holz = new THREE.MeshLambertMaterial({ color: "#B8874E" }), grn = new THREE.MeshLambertMaterial({ color: "#2F7D4A", transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false });
+    const sG = new THREE.CylinderGeometry(.05, .05, 1, 5).translate(0, .5, 0), sI = new THREE.InstancedMesh(sG, stahl, stiele.length); ger.add(sI);
+    const bG = new THREE.BoxGeometry(1, .06, .7), bI = new THREE.InstancedMesh(bG, holz, bohlen.length); ger.add(bI);
+    const rG = new THREE.BoxGeometry(1, .05, .05), rI = new THREE.InstancedMesh(rG, stahl, bohlen.length); ger.add(rI);
+    const nG = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), nI = new THREE.InstancedMesh(nG, grn, aus.length); ger.add(nI);
+    // Kran neben dem Haus
+    const kr = new THREE.Group(), gelb = new THREE.MeshLambertMaterial({ color: "#F2B705" }), kh = H + 8;
+    kr.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, kh, 1.1).translate(0, kh / 2, 0), gelb)); const ausl = new THREE.Mesh(new THREE.BoxGeometry(m.r * 2 + 10, .9, .9).translate(m.r + 3, kh, 0), gelb); kr.add(ausl);
+    kr.add(new THREE.Mesh(new THREE.BoxGeometry(4, 1.6, 1.6).translate(-3, kh, 0), new THREE.MeshLambertMaterial({ color: "#666" })));
+    const seil = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 4).translate(0, -.5, 0), stahl), last = new THREE.Mesh(new THREE.BoxGeometry(1.6, .5, 1), holz); kr.add(seil, last);
+    const ka = Math.atan2(m.z - cam.tz, m.x - cam.tx) + Math.PI * .75, kx = m.x + Math.cos(ka) * (m.r + 5), kz = m.z + Math.sin(ka) * (m.r + 5); kr.position.set(kx, hAt(kx, kz), kz); ger.add(kr);
+    ger.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); scene.add(ger);
+    BV.haus = { i, m, g, ger, clip, stiele, bohlen, aus, sI, bI, rI, nI, kr, seil, last, ausl, H, kh, lagen };
+    flyTo(m.x, m.g + m.h * .4, m.z, clamp(m.h * 3 + m.r * 5, 40, 120), 1.1, undefined, 1.2); bvHaus(0); return m.name || "Haus";
+  }
+  const _hvM = new THREE.Matrix4(), _hvQ = new THREE.Quaternion(), _hvS = new THREE.Vector3(), _hvP = new THREE.Vector3(), _hvY = new THREE.Vector3(0, 1, 0);
+  function bvHaus(p) { const h = BV.haus; if (!h) return; const m = h.m, top = m.top - m.lo;
+    // Abschnitte: 0–.08 Baugrube/Gerüst kommt · .08–.85 Mauern Stockwerk für Stockwerk · .85–.93 Dach · .93–1 Gerüst und Kran weg
+    const wand = p < .08 ? .02 : p < .85 ? .02 + (p - .08) / .77 * (m.h * .82) : p < .93 ? m.h * .82 + (p - .85) / .08 * (top - m.h * .82 + .5) : top + 5;
+    h.clip.constant = m.lo + wand; const gh = p < .08 ? p / .08 * 2 : p < .93 ? Math.min(h.H, wand + 2.2) : Math.max(0, h.H * (1 - (p - .93) / .07)), weg = p >= .995;
+    h.ger.visible = !weg && gh > .05;
+    h.stiele.forEach(([x, z], k) => { const y = hAt(x, z); _hvM.compose(_hvP.set(x, y, z), _hvQ.identity(), _hvS.set(1, Math.max(.01, gh + m.lo - y + 1), 1)); h.sI.setMatrixAt(k, _hvM); }); h.sI.instanceMatrix.needsUpdate = true;
+    h.bohlen.forEach(({ e, y }, k) => { const vis = y <= gh, mx = (e.x0 + e.x1) / 2, mz = (e.z0 + e.z1) / 2, a = Math.atan2(e.z1 - e.z0, e.x1 - e.x0);
+      _hvQ.setFromAxisAngle(_hvY, -a); _hvM.compose(_hvP.set(mx, m.lo + y, mz), _hvQ, _hvS.set(vis ? e.L + 2.2 : 0, 1, vis ? 1 : 0)); h.bI.setMatrixAt(k, _hvM);
+      _hvM.compose(_hvP.set(mx + e.nx * .4, m.lo + y + 1, mz + e.nz * .4), _hvQ, _hvS.set(vis ? e.L + 2.2 : 0, 1, vis ? 1 : 0)); h.rI.setMatrixAt(k, _hvM); });
+    h.bI.instanceMatrix.needsUpdate = h.rI.instanceMatrix.needsUpdate = true;
+    h.aus.forEach((e, k) => { const a = Math.atan2(e.z1 - e.z0, e.x1 - e.x0); _hvQ.setFromAxisAngle(_hvY, -a); _hvM.compose(_hvP.set((e.x0 + e.x1) / 2 + e.nx * .45, m.lo + 1, (e.z0 + e.z1) / 2 + e.nz * .45), _hvQ, _hvS.set(e.L + 2.2, Math.max(.01, gh - 1), 1)); h.nI.setMatrixAt(k, _hvM); }); h.nI.instanceMatrix.needsUpdate = true;
+    const dx = m.x - h.kr.position.x, dz = m.z - h.kr.position.z, ab = Math.hypot(dx, dz) * (.75 + .25 * Math.sin(p * 40));   // Ausleger zeigt aufs Haus und schwenkt ein wenig
+    h.kr.visible = p < .97; h.kr.rotation.y = Math.atan2(-dz, dx) + Math.sin(p * 23) * .25; const lh = h.kh - (m.lo + wand + 1.5 - h.kr.position.y); h.seil.position.set(ab, h.kh, 0); h.seil.scale.y = Math.max(.5, lh); h.last.position.set(ab, h.kh - lh, 0); }
+  function bvMark(name, p) { const s2 = sites.find(x => x.mk.name === name); if (!s2) return false; sites.forEach(x => { if (x !== s2 && x.force != null) { x.force = null; } });
+    s2.force = p; if (p < 1) { s2.finished = false; s2.fall = 0; s2.g.visible = true; s2.g.position.y = 0; s2.g.scale.setScalar(1); s2.p = s2.pGoal = s2.pRes = p; siteLevel(s2, p); } return true; }
+  const bauVorschau = { haus: () => bvHausNeu(), hausStufe: p => bvHaus(p), hausWeg: bvHausWeg,
+    wahrzeichen: () => sites.map(x => x.mk.name),
+    zeige(name) { const o = marks.find(x => x.userData.mk.name === name); if (!o) return; const mk = o.userData.mk, b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+      flyTo(mk.x, b.min.y + sz.y * .35, mk.z, clamp(Math.max(sz.x, sz.z) * 1.6, 60, 380), 1.05, undefined, 1.4); },
+    stufe: (name, p) => bvMark(name, p) };
   const stilApi = {
     // o: { look: "leer"|"normal"|"modell"|"skizze", anteil: 0..1, stufen: true, wz: bool, bau: 0..1, nebel: Dichte, fall, farbe, stunde, licht: bool }
     set(o = {}) { STIL.nb = true;
@@ -4081,6 +4138,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, _probe: { tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
