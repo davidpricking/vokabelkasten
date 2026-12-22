@@ -3033,6 +3033,39 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const birds = Array.from({ length: BIRDS }, (_, k) => k < FLY ? { fly: 1, r: 26 + hash(k) * 30, a: hash(k + 1) * 6.28, y: homeY + 30 + hash(k + 2) * 18, v: .3 + hash(k + 3) * .2, scatter: 0, ph: hash(k + 4) * 6 }
     : { fly: 0, ...plaza(), yaw: hash(k) * 6.28, ph: hash(k + 5) * 6, up: 0 });
 
+  // ---------- Tiere im Park: Eichhörnchen hüpfen bei den Bäumen in Grünflächen nahe am Blickpunkt; Rehe grasen im Gehege (city.rehe je Teil: [x, z, r]) ----------
+  const TIERE = (() => { const inGruen = (x, z) => BD.green.some(a => a.k !== 2 && x > a.b[0] && x < a.b[2] && z > a.b[1] && z < a.b[3] && (() => { let c = false; const p = a.p; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; })());
+    const Lm = c => new THREE.MeshLambertMaterial({ color: c }), grauM = Lm("#8D8A86"), hellM = Lm("#D8D2C8"), braunM = Lm("#8A5E3C"), dunkelM = Lm("#3A2A20"), fellM = Lm("#A07048");
+    const teil = (g, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+    // Eichhörnchen (etwas größer als echt, damit man es sieht): Körper, Kopf, Ohren, buschiger Schwanz aus drei Kugeln
+    const eich = () => { const g = new THREE.Group(), k = new THREE.Group(); g.add(k); teil(k, new THREE.SphereGeometry(.16, 8, 6).scale(.8, .8, 1.3), grauM, 0, .17, 0); teil(k, new THREE.SphereGeometry(.1, 8, 6), grauM, 0, .3, .2);
+      teil(k, new THREE.SphereGeometry(.07, 6, 4).scale(.9, .7, 1), hellM, 0, .12, .1); for (const sx of [-.05, .05]) teil(k, new THREE.ConeGeometry(.025, .07, 4), grauM, sx, .41, .2);
+      teil(k, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, .14, -.16], [0, .2, -.34], [0, .42, -.4], [0, .56, -.28], [0, .58, -.16]].map(q => new THREE.Vector3(...q))), 10, .085, 6), grauM, 0, 0, 0);
+      for (const sx of [-.055, .055]) teil(k, new THREE.SphereGeometry(.022, 5, 4), dunkelM, sx, .33, .28); g.userData.k = k; g.scale.setScalar(1.5); scene.add(g); return g; };
+    // Damhirsch: Körper, Hals, Kopf, vier Beine, heller Spiegel hinten; Kopf senkt sich zum Grasen
+    const reh = (k) => { const g = new THREE.Group(); teil(g, new THREE.CapsuleGeometry(.32, .9, 4, 8).rotateX(Math.PI / 2), fellM, 0, .95, 0); teil(g, new THREE.SphereGeometry(.2, 6, 5), hellM, 0, .95, -.62);
+      for (const [x, z] of [[-.17, .42], [.17, .42], [-.17, -.42], [.17, -.42]]) teil(g, new THREE.CylinderGeometry(.045, .035, .8, 5), braunM, x, .42, z);
+      const hals = new THREE.Group(); hals.position.set(0, 1.12, .5); g.add(hals); teil(hals, new THREE.CylinderGeometry(.1, .14, .6, 6).rotateX(-.6), fellM, 0, .22, .14);
+      const kopf = teil(hals, new THREE.SphereGeometry(.15, 7, 5).scale(.8, .8, 1.4), fellM, 0, .48, .36); teil(hals, new THREE.SphereGeometry(.05, 5, 4), dunkelM, 0, .44, .56);
+      if (k % 3 === 0) for (const sx of [-1, 1]) { teil(hals, new THREE.CylinderGeometry(.02, .025, .45, 4).rotateZ(sx * .5), dunkelM, sx * .12, .74, .28); teil(hals, new THREE.BoxGeometry(.2, .03, .12).rotateZ(sx * .3), dunkelM, sx * .24, .94, .28); }
+      g.userData.hals = hals; scene.add(g); return g; };
+    const NE = lite ? 6 : 12, eh = Array.from({ length: NE }, () => ({ g: eich(), x: 0, z: 0, tx: 0, tz: 0, t: 0, ph: Math.random() * 6, ok: false })); let mitte = [1e9, 1e9];
+    const verteilen = () => { mitte = [cam.tx, cam.tz]; let rr = 0; const nah = treePts.filter(([x, z]) => Math.abs(x - cam.tx) < 70 && Math.abs(z - cam.tz) < 70 && inGruen(x, z)).sort((a, b) => Math.hypot(a[0] - cam.tx, a[1] - cam.tz) - Math.hypot(b[0] - cam.tx, b[1] - cam.tz)).slice(0, 8);
+      eh.forEach((e, i) => { const t = nah.length ? nah[rr++ % nah.length] : null; e.ok = !!t; e.g.visible = e.ok; if (!t) return; e.bx = t[0]; e.bz = t[1]; e.x = e.tx = t[0] + (Math.random() - .5) * 10; e.z = e.tz = t[1] + (Math.random() - .5) * 10; e.t = Math.random() * 3; }); };
+    const rd = city.rehe?.[teilFile], NR = rd ? (lite ? 3 : 6) : 0, rehe = Array.from({ length: NR }, (_, k) => { const a = k / NR * 6.28, r = rd[2] * .4 * Math.random(); return { g: reh(k), x: rd[0] + Math.cos(a) * r, z: rd[1] + Math.sin(a) * r, yaw: Math.random() * 6.28, t: Math.random() * 5, gehen: 0, ph: Math.random() * 6 }; });
+    return { info: () => eh.filter(e => e.ok).map(e => [Math.round(e.x), Math.round(e.z)]), step(dt) {
+      const zeigen = cam.dist < 260 && NIGHT < .5; if (zeigen && Math.hypot(cam.tx - mitte[0], cam.tz - mitte[1]) > 70) verteilen();
+      for (const e of eh) { e.g.visible = zeigen && e.ok; if (!e.g.visible) continue; e.t -= dt;
+        if (e.t < 0) { if (Math.hypot(e.tx - e.x, e.tz - e.z) < .1) { e.tx = e.bx + (Math.random() - .5) * 12; e.tz = e.bz + (Math.random() - .5) * 12; e.t = .6 + Math.random() * 2.5; } }
+        const dx = e.tx - e.x, dz = e.tz - e.z, l = Math.hypot(dx, dz), hop = l > .05 && e.t < 0;
+        if (hop) { const v = Math.min(l, 2.6 * dt); e.x += dx / l * v; e.z += dz / l * v; e.g.rotation.y = Math.atan2(dx, dz); e.ph += dt * 14; } else e.ph = 0;
+        e.g.position.set(e.x, hAt(e.x, e.z) + (hop ? Math.abs(Math.sin(e.ph)) * .25 : 0), e.z); e.g.userData.k.rotation.x = hop ? 0 : -.25 * (Math.sin(T * .7 + e.x) > .6 ? 1 : 0); }
+      for (const r of rehe) { const sicht = Math.hypot(camera.position.x - r.x, camera.position.z - r.z) < 450; r.g.visible = sicht; if (!sicht) continue; r.t -= dt;
+        if (r.t < 0) { r.gehen = Math.random() < .35 ? 1 : 0; r.t = 3 + Math.random() * 7; if (r.gehen) r.yaw += (Math.random() - .5) * 2; }
+        const dxr = r.x - rd[0], dzr = r.z - rd[1]; if (Math.hypot(dxr, dzr) > rd[2] * .8) r.yaw = Math.atan2(-dxr, -dzr);
+        if (r.gehen) { r.x += Math.sin(r.yaw) * .7 * dt; r.z += Math.cos(r.yaw) * .7 * dt; }
+        r.g.position.set(r.x, hAt(r.x, r.z), r.z); r.g.rotation.y = r.yaw; r.g.userData.hals.rotation.x = r.gehen ? 0 : .9 + Math.sin(T * 2 + r.ph) * .08; } } }; })();
+
   // ---------- Wolken am Himmel, Nebel über geschlossenen Vierteln, Sterne ----------
   const puff = puffTex(); dispose.push(puff);
   const skyC = []; for (let k = 0; k < 7; k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: .7 })); s.scale.set(260, 110, 1); s.position.set((hash(k) - .5) * 2400, 380 + hash(k + 1) * 120, -600 - hash(k + 2) * 900); scene.add(s); skyC.push(s); }
@@ -3763,7 +3796,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bodenNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -3974,6 +4007,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bereit: () => !tour
   };
   ML.bereit = true; lookBtn(); if (modellLook) modellAn(true);
-  return { close, runde: rundeApi, stil: stilApi, _probe: { nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, _probe: { tiere: () => TIERE.info(), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
