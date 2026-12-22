@@ -278,7 +278,9 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
         box(gelb, x0, x1, b - 2.5, b + H, z0, z1); box(weiss, x0 - .08, x1 + .08, b + 3.55, b + 3.8, z0 - .08, z1 + .08, 1); box(weiss, x0 - .15, x1 + .15, b + H, b + H + .4, z0 - .15, z1 + .15);
         const dx = (x1 - x0) / achsen; for (let k = 0; k < achsen; k++) { const x = x0 + dx * (k + .5); if (ohne.includes(k)) continue;
           for (const [y0, y1] of [[1.1, 3.1], [4.5, 6.4]]) { if (y1 + .6 > H) continue; box(weiss, x - .62, x + .62, b + y0, b + y1, z0 - .07, z0 - .02, 1); box(glas, x - .5, x + .5, b + y0 + .1, b + y1 - .1, z0 - .1, z0 - .07, 1); box(weiss, x - .52, x + .52, b + (y0 + y1) / 2 - .03, b + (y0 + y1) / 2 + .03, z0 - .17, z0 - .13, 2);
-            box(rotZ, x - .75, x + .75, b + y1, b + y1 + .4, z0 - .06, z0 - .02, 1); } }
+            box(rotZ, x - .75, x + .75, b + y1, b + y1 + .4, z0 - .06, z0 - .02, 1);
+            // Rückseite (Süden) gleich
+            box(weiss, x - .62, x + .62, b + y0, b + y1, z1 + .02, z1 + .07, 1); box(glas, x - .5, x + .5, b + y0 + .1, b + y1 - .1, z1 + .1, z1 + .13, 1); box(rotZ, x - .75, x + .75, b + y1, b + y1 + .4, z1 + .02, z1 + .06, 1); } }
         return b; };
       // Teleskop-Galerie (Bradley-Meridian): Ziegeldach mit weißem Dachspalt
       const bG = haus(13, 28.95, 14.1, 22.5, 7.2, 6, [2]); sattel(ziegeldach, 13, 28.95, 14.1, 22.5, bG + 7.6, 3, 0);
@@ -326,10 +328,19 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
           const y = (y0 + cot * rb * s) / (1 - cot * k * s), r = rb + k * y; pos.push(c * rb, 0, s * rb, c * r, y, s * r); top.push([c * r, y, s * r]); }
         for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
         const kg = new THREE.BufferGeometry(); kg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); kg.setIndex(idx); kg.computeVertexNormals();
-        M(kg.translate(px, pb, pz), new THREE.MeshPhongMaterial({ color: "#6A523A", specular: "#8A7A60", shininess: 25, side: THREE.DoubleSide }));
+        // Patina wie auf den Fotos: dunkle Bronze mit grünlichen und braunen Flecken, senkrechte Nahtlinie
+        const uv = []; for (let i = 0; i <= N; i++) uv.push(i / N * 6, 0, i / N * 6, 2); kg.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+        const pat = rep(canvasTex(256, 256, c => { c.fillStyle = "#4A4740"; c.fillRect(0, 0, 256, 256); let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+          for (let k = 0; k < 900; k++) { const x = r() * 256, y = r() * 256, q = r(); c.fillStyle = q < .45 ? `rgba(95,128,112,${.15 + r() * .25})` : q < .75 ? `rgba(120,90,60,${.12 + r() * .2})` : `rgba(30,30,28,${.15 + r() * .2})`;
+            c.beginPath(); c.ellipse(x, y, 2 + r() * 9, 1.5 + r() * 6, r() * 3, 0, 7); c.fill(); }
+          c.fillStyle = "rgba(20,20,18,.5)"; c.fillRect(0, 0, 2, 256); }), 8);
+        M(kg.translate(px, pb, pz), new THREE.MeshPhongMaterial({ color: "#FFFFFF", map: pat, specular: "#7A7466", shininess: 30, side: THREE.DoubleSide }));
+        // niedrige Brüstung aus Bronzetafeln rund um den Kegel, mit dünnen Pfosten
+        const rr = rb + 1.8, bh = hRel(px, pz) - .05; M(new THREE.CylinderGeometry(rr, rr, 1.1, 48, 1, true).translate(px, bh + .55, pz), new THREE.MeshLambertMaterial({ color: "#7A5C46", side: THREE.DoubleSide }), 1);
+        lvTag(g, 1, () => { for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; cyl(L("#3A3A38"), px + Math.cos(a) * (rr + .06), bh, bh + 1.2, pz + Math.sin(a) * (rr + .06), .05, .05, 6, 1); } });
         const gp = [0, y0, 0], gi = []; top.forEach(q => gp.push(...q)); for (let i = 1; i <= N; i++) gi.push(0, i + 1, i);
         const gg = new THREE.BufferGeometry(); gg.setAttribute("position", new THREE.Float32BufferAttribute(gp.map((v, i) => v + (i % 3 === 1 ? .02 : 0)), 3)); gg.setIndex(gi); gg.computeVertexNormals();
-        M(gg.translate(px, pb, pz), new THREE.MeshPhongMaterial({ side: THREE.DoubleSide, color: "#8FB4CF", specular: "#FFFFFF", shininess: 90, emissive: C("#1C2A36") }));
+        M(gg.translate(px, pb, pz), new THREE.MeshPhongMaterial({ side: THREE.DoubleSide, color: "#C3CDD3", specular: "#FFFFFF", shininess: 90, emissive: C("#1C2A36") }));
         // Altazimuth Pavilion (Fotos Commons): niedriger Bau aus orangerotem Terrakotta-Backstein, Vorbau mit Segmentgiebel und Rundfenster nach Norden,
         // je drei weiße Rundbogenfenster, silbern gerippte Kuppel mit Spitze
         const ax = 74, az = 72, ab = hRel(ax, az) - .05, terra = lit("#E08A66", .16, ziegelTex, 1.6), stein = L("#E6CDAE"), R8 = 4.4;
@@ -346,6 +357,28 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
         lvTag(g, 1, () => { const rp = L("#A9AEB2"); for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; for (let i = 0; i + 2 < kp.length; i++) { const [r0, y0] = kp[i], [r1, y1] = kp[i + 1], R0 = r0 + .12, R1 = r1 + .12, l = Math.hypot(R1 - R0, y1 - y0), o = M(new THREE.BoxGeometry(.08, l, .08), rp, 1);
           o.position.set(ax + Math.cos(a) * (R0 + R1) / 2, ab + 7.3 + (y0 + y1) / 2, az + Math.sin(a) * (R0 + R1) / 2); o.rotation.set(0, -a, Math.atan2(-(R1 - R0), y1 - y0)); } } });
         cyl(L("#3A3F44"), ax, ab + 11.1, ab + 12.8, az, .05, .12, 6); }
+      // zwei kleine Nebengebäude südlich der Teleskop-Galerie im selben gelben Backstein (OSM 268533460, 268533453)
+      { const b1 = haus(12.6, 21, 23.2, 32.2, 7.2, 3); sattel(ziegeldach, 12.6, 21, 23.2, 32.2, b1 + 7.6, 2.4, 1);
+        const b2 = haus(5.6, 10.9, 33.6, 39.8, 4.4, 2); sattel(ziegeldach, 5.6, 10.9, 33.6, 39.8, b2 + 4.8, 1.8, 0); }
+      // South Building (heute Astronomy Centre, 1890–99): Kreuzbau aus rotem Terrakotta mit hellen Bändern, abgeschrägte Ecktürmchen, in der Mitte
+      // achteckiger Tambour mit glänzend schwarzer Kuppel (Fotos Commons; Grundriss OSM 268533442)
+      { const sx = 98, sz = 126.8, sb = hRel(sx, sz) - .05, H = 13, tr = lit("#C25A3C", .16, ziegelTex, 1.6), cr = L("#E8D2B0"), schwarz = new THREE.MeshPhongMaterial({ color: "#1A1B1E", specular: "#9AA0A8", shininess: 80 });
+        const arm = (x0, x1, z0, z1, h, ax) => { box(tr, x0, x1, sb - 3, sb + h, z0, z1);
+          for (const y of [4.3, 8.6]) box(cr, x0 - .12, x1 + .12, sb + y, sb + y + .45, z0 - .12, z1 + .12, 1); box(cr, x0 - .25, x1 + .25, sb + h, sb + h + .6, z0 - .25, z1 + .25);
+          sattel(ziegeldach, x0, x1, z0, z1, sb + h + .6, 2.6, ax);
+          lvTag(g, 1, () => { const fw = (u0, u1, fix, nrm, alongX) => { const n = Math.max(1, Math.floor((u1 - u0) / 2.6)), d = (u1 - u0) / n;
+              for (let k = 0; k < n; k++) { const u = u0 + d * (k + .5); for (const [y0, y1] of [[1.2, 3.6], [5.2, 7.9], [9.4, 11.8]]) { const f = nrm * .04, q = [u - .55, u + .55];
+                if (alongX) { box(cr, q[0] - .12, q[1] + .12, sb + y0 - .15, sb + y1 + .15, fix + f, fix + f * 2.5, 1); box(glas, q[0], q[1], sb + y0, sb + y1, fix + f * 2.5, fix + f * 3.5, 1); }
+                else { box(cr, fix + f, fix + f * 2.5, sb + y0 - .15, sb + y1 + .15, q[0] - .12, q[1] + .12, 1); box(glas, fix + f * 2.5, fix + f * 3.5, sb + y0, sb + y1, q[0], q[1], 1); } } } };
+            fw(x0, x1, z0, -1, 1); fw(x0, x1, z1, 1, 1); fw(z0, z1, x0, -1, 0); fw(z0, z1, x1, 1, 0); }); };
+        arm(95, 101, 110.6, 142.7, H, 1); arm(82.2, 113.3, 124.05, 129.55, H - .4, 0);
+        // abgeschrägte Ecktürmchen in den vier Winkeln des Kreuzes
+        for (const [cx, cz] of [[93.2, 122.2], [102.9, 122.2], [93.2, 131.4], [102.9, 131.4]]) { const t = box(tr, -1.7, 1.7, sb - 3, sb + H + 1.4, -1.2, 1.2); t.geometry.rotateY(Math.PI / 4).translate(cx, 0, cz);
+          const k = box(cr, -1.85, 1.85, sb + H + 1.4, sb + H + 1.9, -1.35, 1.35); k.geometry.rotateY(Math.PI / 4).translate(cx, 0, cz); }
+        // Tambour und Kuppel
+        const ty = sb + H + 2.4; M(new THREE.CylinderGeometry(4.3, 4.3, 3.6, 8).rotateY(Math.PI / 8).translate(sx, ty + 1.8, sz), tr); M(new THREE.CylinderGeometry(4.55, 4.55, .5, 8).rotateY(Math.PI / 8).translate(sx, ty + 3.85, sz), cr);
+        lathe(schwarz, sx, ty + 4.1, sz, [[4.35, 0], [4.3, 1.1], [3.9, 2.3], [3.1, 3.3], [2, 3.95], [.9, 4.25], [0, 4.3]], 32);
+        cyl(cr, sx, ty + 8.3, ty + 9.3, sz, .5, .45, 8); lathe(schwarz, sx, ty + 9.3, sz, [[.6, 0], [.45, .4], [0, .7]], 12); cyl(L("#3A3F44"), sx, ty + 9.9, ty + 11, sz, .04, .04, 6); }
       // Nullmeridian: Stahlband zwischen Granitstreifen quer durch den Hof bis zur Tür des Transit House, nachts grüner Laser nach Norden
       for (let z = 1; z < 13.6; z += 1) { const y = hRel(MX, z + .5); box(L("#A8A7A2"), MX - .7, MX + .7, y + .02, y + .1, z, z + 1, 1); box(lit("#C9B27A", .4), MX - .05, MX + .05, y + .1, y + .14, z, z + 1, 1); }
       // Meridian-Skulptur aus Edelstahl am Nordende der Linie: Polachse zum Polarstern, zwei Bänder in der Meridianebene, Ring in der Äquatorebene
