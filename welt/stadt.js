@@ -555,7 +555,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Boden wird in der Tiefe leicht nach hinten geschoben: liegt ein Bauwerk genau auf Geländehöhe (Terrasse, Platz, Sockel), gewinnt immer das Bauwerk – kein Flackern
   const ground = new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({ map: groundT, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 })); ground.receiveShadow = true; scene.add(ground);
   // Scharfes Nahbild: 320 m um den Blickpunkt, 3- bis 4-mal feiner als das grobe Bild; wird neu gemalt, wenn der Blickpunkt weit genug wandert
-  const NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
+  const WT = { value: 0 }, NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
   { const cv = document.createElement("canvas"); cv.width = cv.height = NAH.n; NAH.g = cv.getContext("2d"); NAH.tex = new THREE.CanvasTexture(cv); NAH.tex.colorSpace = THREE.SRGBColorSpace; NAH.tex.anisotropy = 8; dispose.push(NAH.tex);
     NAH.map = { value: NAH.tex }; const gm = ground.material;
     gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect;
@@ -576,8 +576,44 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const G = gGeo.attributes.position, cell = 2 * EXT / GN; for (let i = 0; i < G.count; i++) { const x = G.getX(i), z = G.getZ(i); if (x > DF.x0 + cell && x < DF.x0 + W2 - cell && z > DF.z0 + cell && z < DF.z0 + D2 - cell) G.setY(i, G.getY(i) - 2); }
     G.needsUpdate = true; }
   // Fluss: eine Wasserfläche auf Höhe des Wasserspiegels; sie zeigt sich nur dort, wo das Gelände tiefer liegt
-  if (WL != null) { const wm = new THREE.MeshLambertMaterial({ color: "#4F7FA3", transparent: true, opacity: .92, emissive: C("#0A1A2A"), emissiveIntensity: .2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+  // Wasser bewegt sich: kleine Wellen (Summe mehrerer Sinuswellen) kippen die Normale, die Sonne glitzert darauf, flach geblickt spiegelt es den Himmel
+  if (WL != null) { const wm = new THREE.MeshPhongMaterial({ color: "#4F7FA3", specular: C("#9C9482"), shininess: 60, transparent: true, opacity: .92, emissive: C("#0A1A2A"), emissiveIntensity: .2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+    wm.onBeforeCompile = sh => { sh.uniforms.uWT = WT; sh.vertexShader = "varying vec2 vWW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      sh.fragmentShader = "uniform float uWT; varying vec2 vWW;\n" + sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+  { vec2 p = vWW; float t = uWT; vec2 d = vec2(0.0);
+    d += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 0.9 + t * 1.3) * 0.06; d += vec2(-0.5, 0.86) * cos(dot(p, vec2(-0.5, 0.86)) * 1.7 + t * 1.9) * 0.04;
+    d += vec2(0.2, -0.98) * cos(dot(p, vec2(0.2, -0.98)) * 3.1 + t * 2.6) * 0.025; d += vec2(-0.93, -0.37) * cos(dot(p, vec2(-0.93, -0.37)) * 5.3 + t * 3.4) * 0.015;
+    d += vec2(0.62, -0.78) * cos(dot(p, vec2(0.62, -0.78)) * 2.3 + sin(p.x * 0.05 + t * 0.3) * 2.0 + t * 2.1) * 0.035; d += vec2(-0.99, 0.12) * cos(dot(p, vec2(-0.99, 0.12)) * 4.1 + sin(p.y * 0.07) * 3.0 + t * 2.9) * 0.02;
+    normal = normalize(normal + (viewMatrix * vec4(d.x, 0.0, d.y, 0.0)).xyz); }`).replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0); outgoingLight = mix(outgoingLight, vec3(0.62, 0.74, 0.86) * min(1.0, 1.6 * length(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse)), fr * 0.45); }
+#include <opaque_fragment>`); };
+    wm.customProgramCacheKey = () => "wellen";
     const wp = new THREE.Mesh(new THREE.PlaneGeometry(2 * EXT, 2 * EXT, 1, 1).rotateX(-Math.PI / 2).translate(0, WL + .15, 0), wm); wp.receiveShadow = true; scene.add(wp); }
+  // Boote auf dem Fluss: Schnellboot (wie die Linienboote auf der Themse), Ausflugsschiff, Lastkahn. Sie halten einen festen Abstand zum Ufer
+  // (Abstandsfeld auf 8-m-Raster) und fahren so dem Flusslauf nach; am Rand der Welt tauchen sie an einer anderen Stelle wieder auf
+  const BOOTE = [];
+  if (WL != null) { const st = 8, nx = Math.ceil(2 * EXT / st), D = new Float32Array(nx * nx).fill(1e4), Q = [], idx = (x, z) => clamp(Math.floor((z + EXT) / st), 0, nx - 1) * nx + clamp(Math.floor((x + EXT) / st), 0, nx - 1);
+    for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) if (hGround(-EXT + (i + .5) * st, -EXT + (j + .5) * st) >= WL - .2) { D[j * nx + i] = 0; Q.push(j * nx + i); }
+    for (let q = 0; q < Q.length; q++) { const k = Q[q], i = k % nx, j = (k - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= nx) continue; const n = b * nx + a; if (D[n] > D[k] + st) { D[n] = D[k] + st; Q.push(n); } } }
+    let dMax = 0; for (const v of D) if (v < 1e4 && v > dMax) dMax = v;
+    const Dt = Math.min(45, dMax * .4), dAt = (x, z) => D[idx(x, z)], grad = (x, z) => { const gx = dAt(x + st, z) - dAt(x - st, z), gz = dAt(x, z + st) - dAt(x, z - st), l = Math.hypot(gx, gz) || 1; return [gx / l, gz / l]; };
+    const ziele = []; for (let k = 0; k < D.length; k++) if (Math.abs(D[k] - Dt) < st * .6) ziele.push(k);
+    if (dMax > 24 && ziele.length > 20) {
+      const W = C("#F4F2EC"), DK = C("#22344F"), RT = C("#B5322C"), HZ = C("#5A4636"), GR = C("#3E4246"), fen = new THREE.MeshLambertMaterial({ color: "#1F2A33", emissive: C("#FFD99A"), emissiveIntensity: 0 });
+      const typ = [
+        { v: 11, teile: [[DK, 18, 1.6, 5.2, 0], [W, 12, 2.2, 4.4, 1.6], [RT, 12.2, .25, 4.5, 3.8]], fen: [11.8, .8, 4.5, 2.6] },        // Schnellboot
+        { v: 4.5, teile: [[W, 26, 2, 6.4, 0], [W, 20, 2.4, 5.6, 2], [DK, 20.4, .2, 5.8, 4.4], [W, 8, 1.4, 4, 4.6]], fen: [19.6, .9, 5.7, 3] },   // Ausflugsschiff
+        { v: 3, teile: [[GR, 34, 1.8, 7.6, 0], [HZ, 26, .9, 6.8, 1.8], [W, 3.2, 2.6, 4, 1.8]], fen: [3, .7, 4.1, 3.2] } ];               // Lastkahn mit Steuerhaus hinten
+      const mk = t => { const g = new THREE.Group(); t.teile.forEach(([c, l, h, b, y], k) => { const m = new THREE.Mesh(k ? new THREE.BoxGeometry(b, h, l) : new THREE.CylinderGeometry(1, 1, 1, 6).rotateY(Math.PI / 6).scale(b / 2, h, l / 1.73).translate(0, h / 2, 0), new THREE.MeshLambertMaterial({ color: c }));
+          m.position.y = y + (k ? h / 2 : 0); if (t === typ[2] && k === 2) m.position.z = -12; m.castShadow = true; g.add(m); });
+        const [l, h, b, y] = t.fen, f = new THREE.Mesh(new THREE.BoxGeometry(b, h, l), fen); f.position.set(0, y, t === typ[2] ? -12 : 0); g.add(f); scene.add(g); return g; };
+      const n = lite ? 3 : 6;
+      for (let k = 0; k < n; k++) { const t = typ[k % 3], b = { t, g: mk(t), x: 0, z: 0, dx: 1, dz: 0, v: t.v * (.85 + hash(k * 13) * .3) };
+        b.neu = () => { const c = ziele[Math.floor(Math.random() * ziele.length)]; b.x = -EXT + (c % nx + .5) * st; b.z = -EXT + (Math.floor(c / nx) + .5) * st; const [gx, gz] = grad(b.x, b.z), s0 = Math.random() < .5 ? 1 : -1; b.dx = -gz * s0; b.dz = gx * s0; };
+        b.neu(); BOOTE.push(b); }
+      BOOTE.schritt = dt => { fen.emissiveIntensity = NIGHT * .9; for (const b of BOOTE) { const [gx, gz] = grad(b.x, b.z), k = clamp((Dt - dAt(b.x, b.z)) * .015, -.35, .35);
+        b.dx += gx * k * dt * 3; b.dz += gz * k * dt * 3; const l = Math.hypot(b.dx, b.dz); b.dx /= l; b.dz /= l; b.x += b.dx * b.v * dt; b.z += b.dz * b.v * dt;
+        if (Math.abs(b.x) > EXT - 20 || Math.abs(b.z) > EXT - 20 || dAt(b.x + b.dx * 20, b.z + b.dz * 20) < 6) b.neu();
+        b.g.position.set(b.x, WL + .1 + Math.sin(T * 1.3 + b.v) * .05, b.z); b.g.rotation.set(Math.sin(T * .9 + b.v) * .015, Math.atan2(b.dx, b.dz), 0); } }; } }
   // Brücken: Fahrbahnplatte, Brüstung und Pfeiler im Wasser
   if (BR.length) { const bb = Bag(), sc = C("#CDBFA6"), pc = C("#BBAE95"), rc = C("#6F6B66");
     BR.forEach(b => { const ry = Math.atan2(b.bx - b.ax, b.bz - b.az), n = Math.max(1, Math.ceil(b.l / 3)), nx = (b.bz - b.az) / b.l, nz = -(b.bx - b.ax) / b.l;
@@ -3681,7 +3717,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bodenNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
