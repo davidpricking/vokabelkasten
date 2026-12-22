@@ -4,6 +4,7 @@
 // Kartendaten © OpenStreetMap-Mitwirkende, ODbL. three.js liegt in vendor/ (MIT).
 import * as THREE from "../vendor/three.module.min.js";
 import { blattTextur } from "./blaetter.js";
+import { dachBau, ueblich } from "./dach.js";
 
 const SIT = 3;                                            // ab diesem Fach sitzt ein Wort
 const tierOf = lv => lv >= 7 ? 3 : lv >= 5 ? 2 : lv >= SIT ? 1 : 0;   // 0 grau, 1 steht, 2 Geranien und Laden offen, 3 goldenes Dach
@@ -221,7 +222,7 @@ async function vorladen(cityUrl, state = {}) {
   const net = navigator.connection; if (!navigator.onLine || net?.saveData || net?.type === "cellular") return false;
   const city = await (await fetch(cityUrl)).json(), fr = Math.min(city.teile.length, state.frei || 1), TK = t => t.replace(/\.json$/, "");
   const teil = city.teile.slice(0, fr).find(t => TK(t) === state.auf) || city.teile[fr - 1] || city.teile[0];
-  const urls = [new URL(teil, cityUrl), new URL("boden-" + TK(teil) + ".webp", cityUrl),
+  const urls = [new URL(teil, cityUrl), new URL("boden-" + TK(teil) + ".webp", cityUrl), ...(city.daecher ? [new URL(city.daecher + teil, cityUrl)] : []),
     ...["baeume.json", "autos.json", "figuren.json", "../vendor/GLTFLoader.js", "../vendor/meshopt_decoder.module.js"].map(f => new URL(f, import.meta.url))];
   for (const u of urls) { try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch (e) {} }   // nacheinander, damit das Handy nicht stockt
   return true;
@@ -247,7 +248,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
     // Stadtteil: api.teil (Tests) wählt fest; sonst der zuletzt besuchte der freigespielten (state.auf), anfangs der erste
     const R0 = api.state, fr = Math.min(city.teile.length, R0.frei || 1), TK = t => t.replace(/\.json$/, "");
     teilFile = city.teile.find(t => api.teil && t.startsWith(api.teil)) || city.teile.slice(0, fr).find(t => TK(t) === (api._auf || R0.auf)) || city.teile[fr - 1] || city.teile[0];
-    data = await (await fetch(new URL(teilFile, cityUrl))).json();
+    // Dachformen aus LiDAR (nur London, tools/dachformen.py) gleichzeitig holen; fehlt die Datei, bleiben die einfachen Dächer
+    const dp = city.daecher ? fetch(new URL(city.daecher + teilFile, cityUrl)).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+    data = await (await fetch(new URL(teilFile, cityUrl))).json(); const dd = await dp; if (dd?.d?.length === data.b.length) data.dach = dd.d;
   } catch (e) {
     el.querySelector(".s-load").textContent = "Die Welt konnte nicht geladen werden.";
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { el.remove(); api.onClose(); }; el.append(b);
@@ -310,9 +313,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
     a = Math.abs(a / 2); pts.forEach(p => { cx += p[0]; cz += p[1]; lo = Math.min(lo, hAt(p[0], p[1])); }); cx /= pts.length; cz /= pts.length;
     const kind = row[1], g = hAt(cx, cz);
     const est = kind === 6 ? 4 + hash(i) * 3 : a < 25 ? 3.2 : (g > (HL?.height ?? 60) * .55 ? 2 + Math.floor(hash(i) * 3) : 4 + Math.floor(hash(i + 7) * 3)) * 3.1 + .8;
-    const h = row[0] ? row[0] / 10 : est;
+    const df = data.dach?.[i] || null, h = df ? (df.length > 2 ? Math.max(df[5], df[6]) : df[1]) / 10 : row[0] ? row[0] / 10 : est;   // gemessen: h bis zum First
     let d = 0, dd = 1e9; DIST.forEach(([, x, z, bonus], k) => { const q = Math.hypot(cx - x, cz - z) - bonus; if (q < dd) { dd = q; d = k; } });
-    meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d };
+    meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d, df };
   }
   // Plätze aus rotem Ziegel mit Werksteinecken und hohen Schieferdächern (Place des Vosges): Häuser im Ring [innen, außen] um das Wahrzeichen
   (data.landmarks || []).forEach(mk => { if (!mk.ziegel) return; const cr = Math.cos(mk.rot || 0), sr = Math.sin(mk.rot || 0), [ri, ra] = mk.ziegel;
@@ -470,7 +473,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     mat.customProgramCacheKey = () => pk + "|dach"; mat.needsUpdate = true; return mat; }
   const roofMat = dachPatch(flatMat.clone());
   const WALLS = FAC.waende || ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"];
-  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), DACHF = (FAC.dachfarben || (LONDON ? ["#5E6670", "#6A707A", "#535B66", "#5E6670", "#9C4A35"] : ["#9AA6B2", "#8E99A5", "#A3ADB8", "#7F8B97"])).map(c => C(c).lerp(SNOWC, SNOW)), GOLD = C("#C9A227"), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
+  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), DACHF = (FAC.dachfarben || (LONDON ? ["#5E6670", "#6A707A", "#535B66", "#5E6670", "#9C4A35"] : ["#9AA6B2", "#8E99A5", "#A3ADB8", "#7F8B97"])).map(c => C(c).lerp(SNOWC, SNOW)), GOLD = C("#C9A227"), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), TOPF = C("#C8764F"), FIRST = C("#7C6E68").lerp(SNOWC, SNOW), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
 
   // Ein Haus: Wände mit Fenstern, Mansarddach aus Zink, Schornsteine, Markise beim Laden, Geranien und goldener First je nach Fach
   // Dreieck so ordnen, dass seine Vorderseite nach oben zeigt
@@ -480,6 +483,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const wc = tier === 0 ? GREY : m.ziegel ? C(["#B45A44", "#A9503C", "#B8624A"][i % 3]) : C(WALLS[i % WALLS.length]), gy0 = m.g + oy, split = m.h > 6 ? gy0 + 3.8 : lo;   // Erdgeschoss mit Läden und Türen
     let sa = 0; for (let k = 0; k < n; k++) { const a = pts[k], b = pts[(k + 1) % n]; sa += a[0] * b[1] - b[0] * a[1]; }
     const sg = sa > 0 ? 1 : -1;                                   // Außennormale einer Kante (dx, dz) ist sg·(dz, −dx)
+    // Dach mit First (gemessene oder übliche Form); die Wände reichen dann bis unter die Dachfläche (Giebel)
+    const FD = m.df?.length > 2 ? dachBau(pts, m.df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])) : null, gT = m.g + oy;
     let u = 0, longest = 0, le = 0;
     const quad = (bag, x0, z0, x1, z1, y0, y1, nx, nz, u0, u1, v0, v1, c) => [[x0, y0, z0, u0, v0], [x1, y0, z1, u1, v0], [x1, y1, z1, u1, v1], [x0, y0, z0, u0, v0], [x1, y1, z1, u1, v1], [x0, y1, z0, u0, v1]]
       .forEach(([x, y, z, uu, vv]) => vert(bag, x + ox, y, z + oz, nx, 0, nz, c, i, uu, vv));
@@ -488,13 +493,16 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (len > longest) { longest = len; le = k; }
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, u0 = u / 14.4, u1 = (u + len) / 14.4;
       if (split > lo) quad(gnd, x0, z0, x1, z1, lo, split, nx, nz, u0, u1, (lo - split) / 3.8 + 1, 1, wc);
-      quad(walls, x0, z0, x1, z1, split, top, nx, nz, u0, u1, 0, (top - split) / 12.4, wc);
+      if (FD) { const S = FD.wand(pts[k], pts[(k + 1) % n]), ud = q => u + Math.hypot(q[0] - x0, q[1] - z0);
+        for (let q = 0; q + 1 < S.length; q++) { const a = S[q], b = S[q + 1], ya = Math.max(split, gT + a[2]), yb = Math.max(split, gT + b[2]), ua = ud(a) / 14.4, ub = ud(b) / 14.4;
+          [[a, split, ua], [b, split, ub], [b, yb, ub], [a, split, ua], [b, yb, ub], [a, ya, ua]].forEach(([p, y, uu]) => vert(walls, p[0] + ox, y, p[1] + oz, nx, 0, nz, wc, i, uu, (y - split) / 12.4)); } }
+      else quad(walls, x0, z0, x1, z1, split, top, nx, nz, u0, u1, 0, (top - split) / 12.4, wc);
       u += len;
     }
     // Dach: Mansarde aus Zink (Ring nach innen geschoben), bei verwinkelten Grundrissen ein flaches Dach mit Brüstung
     const rh = m.ziegel ? Math.min(6.5, m.h * .5) : LONDON ? Math.min(3.4, m.h * .35) : Math.min(2.6, m.h * .3), rc = tier === 3 ? GOLD : tier === 0 ? C("#8E9196") : DACHF[Math.floor(hash(i * 3.17) * DACHF.length)];
     const D = LONDON ? clamp(m.r * .45, 1, 3.2) : clamp(m.r * .35, .8, 2.2), inner = [];
-    let ok = n <= 40;
+    let ok = n <= 40 && !FD && m.df?.[0] !== 1;
     for (let k = 0; ok && k < n; k++) {
       const p0 = pts[(k + n - 1) % n], p1 = pts[k], p2 = pts[(k + 1) % n];
       const l1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, l2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1;
@@ -504,7 +512,14 @@ async function openCity(cityUrl, root, api, opt = {}) {
     }
     for (let k = 0; ok && k < n; k++) { const a = pts[k], b = pts[(k + 1) % n], c2 = inner[k], d2 = inner[(k + 1) % n]; if ((b[0] - a[0]) * (d2[0] - c2[0]) + (b[1] - a[1]) * (d2[1] - c2[1]) <= 0) ok = false; }
     let tris = ok ? THREE.ShapeUtils.triangulateShape(inner.map(p => new THREE.Vector2(p[0], p[1])), []) : [];
-    if (!ok || !tris.length) {
+    if (FD) {
+      for (const f of FD.flaechen) for (const [x, y, z] of f.p) vert(dach, x + ox, gT + y, z + oz, f.n[0], f.n[1], f.n[2], rc, i);
+      if (FD.first) { const [ax, az, bx, bz] = FD.first, l = Math.hypot(bx - ax, bz - az), ry = Math.atan2(-(bz - az), bx - ax), fy = gT + FD.y, ex = (bx - ax) / l, ez = (bz - az) / l;
+        box(other, (ax + bx) / 2 + ox, fy - .14, (az + bz) / 2 + oz, ry, l - .08, .3, .34, tier === 3 ? C("#F2C230") : rc.r > rc.b * 1.3 ? rc.clone().multiplyScalar(.8) : FIRST, i);   // Firstziegel
+        if (m.h > 5) { const cx = bx - ex * .75 + ox, cz = bz - ez * .75 + oz, cl = clamp(m.r * .5, 1.2, 2.2); box(other, cx, fy - .9, cz, ry, .8, 2, cl, CHIM, i);   // Schornstein an der Brandmauer, mit Tonköpfen
+          if (!small) for (const q of [-.3, 0, .3]) box(other, cx - ez * q * cl, fy + 1.08, cz + ex * q * cl, ry, .26, .5, .26, TOPF, i); } }
+      else if (m.h > 5) { const a = pts[le], b = pts[(le + 1) % n]; box(other, lerp(lerp(a[0], b[0], .2), m.x, .2) + ox, gT + FD.traufe, lerp(lerp(a[1], b[1], .2), m.z, .2) + oz, 0, .9, FD.y - FD.traufe + 1.4, 1.6, CHIM, i); }
+    } else if (!ok || !tris.length) {
       for (let k = 0; k < n; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0) || 1; quad(other, x0, z0, x1, z1, top, top + .9, sg * (z1 - z0) / len, -sg * (x1 - x0) / len, 0, 0, 0, 0, wc); }
       tris = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []);
       tris.forEach(t => upTri(t, pts).forEach(k => vert(dach, pts[k][0] + ox, top + .3, pts[k][1] + oz, 0, 1, 0, rc, i)));
@@ -522,7 +537,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       tris.forEach(t => upTri(t, inner).forEach(k => vert(dach, inner[k][0] + ox, top + rh, inner[k][1] + oz, 0, 1, 0, rc, i)));
       if (m.h > 5) for (const f of LONDON ? [-.35, .3, .05, .62] : [-.35, .3]) { const p = inner[Math.floor(hash(i + f) * n)]; box(other, lerp(p[0], m.x, .15) + ox, top + rh - .2, lerp(p[1], m.z, .15) + oz, 0, 1.1, 1.9, .8, CHIM, i); }
     }
-    if (tier === 3) box(other, m.x + ox, top + (ok ? rh : .3), m.z + oz, 0, Math.min(4, m.r), .5, .5, C("#F2C230"), i);
+    if (tier === 3 && !FD) box(other, m.x + ox, top + (ok ? rh : .3), m.z + oz, 0, Math.min(4, m.r), .5, .5, C("#F2C230"), i);
     // Pariser Details: durchgehende schmiedeeiserne Balkone im 2. und 5. Stock, Dachgauben in der Mansarde
     const IRON = C("#24272C"), GAUBE = C("#EDE6D8");
     for (let k = 0; k < n; k++) {
@@ -1022,6 +1037,11 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const drop = o => { scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material?.userData?.fade) c.material.dispose(); }); };
     const mkGeo = (P, Cc, U) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); if (U) g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g; };
     const ccwOf = pts => { let a = 0; for (let k = 0; k < pts.length; k++) { const [ax, az] = pts[k], [bx, bz] = pts[(k + 1) % pts.length]; a += ax * bz - bx * az; } return a > 0; };
+    // London: Häuser mit gemeinsamer Wand (OSM-Reihenhäuser teilen sich Ecken) bekommen den First quer dazu, also längs der Straße
+    const formen = H => { const E = new Map(), ek = p => Math.round(p[0] * 4) + "," + Math.round(p[1] * 4), kk = (a, b) => { const u = ek(a), v = ek(b); return u < v ? u + "|" + v : v + "|" + u; };
+      for (const o of H) o.pts.forEach((p, k) => { const q = kk(p, o.pts[(k + 1) % o.pts.length]); E.set(q, (E.get(q) || 0) + 1); });
+      for (const o of H) { if (o.holes.length) continue; let lb = 2, br = null; o.pts.forEach((p, k) => { const q = o.pts[(k + 1) % o.pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > lb && E.get(kk(p, q)) > 1) { lb = l; br = Math.atan2(q[1] - p[1], q[0] - p[0]); } });
+        o.df = ueblich(o.pts, o.h, br); } };
     const roofTris = (pts, y, c, RP, RC, holes = []) => { const v2 = pts.map(p => new THREE.Vector2(p[0], p[1])); if (THREE.ShapeUtils.isClockWise(v2)) v2.reverse();
       const hs = holes.map(h => { const a = h.map(p => new THREE.Vector2(p[0], p[1])); if (!THREE.ShapeUtils.isClockWise(a)) a.reverse(); return a; }), all = v2.concat(...hs);
       for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(v2, hs)) { for (const q of [a, d, b]) RP.push(all[q].x, y, all[q].y); for (let k = 0; k < 3; k++) RC.push(c.r, c.g, c.b); } };
@@ -1042,12 +1062,24 @@ async function openCity(cityUrl, root, api, opt = {}) {
         const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz)) || CLR.some(m => Math.hypot(m.x - cx, m.z - cz) < m.clear) || WEG.some(f => f(cx, cz))) continue;
         let hh = (f[0] % 1000) / 2; for (const q of FERN) if (Math.hypot(q.x - cx, q.z - cz) < (q.art === "pyramide" ? 8 : q.rw || 25)) { if (q.art === "pyramide" || q.art === "weg") hh = -1; else if (q.haus) hh = q.haus; } if (hh < 0) continue;
         H.push({ h: hh, rc: Math.floor(f[0] / 1000), pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
-      t.H = H; }
+      if (LONDON) formen(H); t.H = H; }
     // Wand von a nach b (außen links), Dach auf Höhe; Mansarde bei hohen Häusern
     function buildHouses(t, win) { const WP = [], WU = [], WC = [], RP = [], RC = [];
       const wall = (ax, az, bx, bz, y0, y1, c, u0) => { const l = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(l / 3.2)); WP.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
         const v0 = u0 / 3.1 / WN, v1 = (y1 - y0 + u0) / 3.1 / WN, uu = u / WN, o = hash(ax * .37 + az * .11); WU.push(o, v0, o + uu, v0, o + uu, v1, o, v0, o + uu, v1, o, v1); for (let k = 0; k < 6; k++) WC.push(c.r, c.g, c.b); };
-      for (const { h, rc, pts, holes, sd, y } of t.H) { const c = STONE[sd % STONE.length], r = roofOf(rc, sd), ccw = ccwOf(pts), mh = h > 12 && !holes.length ? Math.min(4, h * .2) : 0, hw = y + 2.5 + h - mh, top = y + 2.5 + h, u0 = -2.2;
+      for (const { h, rc, pts, holes, sd, y, df } of t.H) { const c = STONE[sd % STONE.length], r = roofOf(rc, sd), ccw = ccwOf(pts);
+        if (df) { const D = dachBau(pts, df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])), yb = y + 2.5;
+          for (const f of D.flaechen) for (const [px, py, pz] of f.p) { RP.push(px, yb + py, pz); RC.push(r.r, r.g, r.b); }
+          for (let k = 0; k < pts.length; k++) { const S = D.wand(pts[k], pts[(k + 1) % pts.length]); if (!ccw) S.reverse();
+            let l = 0; const o = hash(S[0][0] * .37 + S[0][1] * .11), L0 = Math.hypot(S.at(-1)[0] - S[0][0], S.at(-1)[1] - S[0][1]) || 1, uf = Math.max(1, Math.round(L0 / 3.2)) / WN / L0, vv = yy => (yy - y - 2.2) / 3.1 / WN;
+            for (let q = 0; q + 1 < S.length; q++) { const [bx, bz, bh] = S[q], [ax, az, ah] = S[q + 1], l1 = l + Math.hypot(ax - bx, az - bz), ua = o + (L0 - l1) * uf, ub = o + (L0 - l) * uf, ya = yb + ah, y2 = yb + bh; l = l1;
+              WP.push(ax, y, az, bx, y, bz, bx, y2, bz, ax, y, az, bx, y2, bz, ax, ya, az); WU.push(ua, vv(y), ub, vv(y), ub, vv(y2), ua, vv(y), ub, vv(y2), ua, vv(ya)); for (let v = 0; v < 6; v++) WC.push(c.r, c.g, c.b); } }
+          if (win && D.first) { const [ax, az, bx, bz] = D.first, nx = -(bz - az), nz = bx - ax, nl = Math.hypot(nx, nz), ex = nz / nl, ez = -nx / nl, wx = nx / nl, wz = nz / nl, sx = bx - ex * .8, sz = bz - ez * .8, k1 = CHIM, y1 = yb + D.y - .8, y2 = yb + D.y + 1.1;   // Schornstein am Firstende
+            const Q = [[-.4, -.8], [.4, -.8], [.4, .8], [-.4, .8]].map(([a, b]) => [sx + ex * a + wx * b, sz + ez * a + wz * b]);
+            for (let k = 0; k < 4; k++) { const [px, pz] = Q[k], [qx, qz] = Q[(k + 1) % 4]; RP.push(px, y1, pz, qx, y2, qz, qx, y1, qz, px, y1, pz, px, y2, pz, qx, y2, qz); for (let v = 0; v < 6; v++) RC.push(k1.r, k1.g, k1.b); }
+            RP.push(Q[0][0], y2, Q[0][1], Q[2][0], y2, Q[2][1], Q[1][0], y2, Q[1][1], Q[0][0], y2, Q[0][1], Q[3][0], y2, Q[3][1], Q[2][0], y2, Q[2][1]); for (let v = 0; v < 6; v++) RC.push(k1.r, k1.g, k1.b); }
+          continue; }
+        const mh = h > 12 && !holes.length ? Math.min(4, h * .2) : 0, hw = y + 2.5 + h - mh, top = y + 2.5 + h, u0 = -2.2;
         const ring = (q, out) => { for (let k = 0; k < q.length; k++) { const [ax, az] = q[k], [bx, bz] = q[(k + 1) % q.length]; if (out) wall(bx, bz, ax, az, y, out === 2 ? top : hw, c, u0); else wall(ax, az, bx, bz, y, out === 2 ? top : hw, c, u0); } };
         if (ccw) ring(pts, 1); else ring(pts.slice().reverse(), 1);
         for (const ho of holes) ring(ccwOf(ho) ? ho.slice().reverse() : ho, 2);

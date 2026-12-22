@@ -17,6 +17,7 @@
   "camden.json"
  ],
  "kacheln": "kacheln/",
+ "daecher": "daecher-",
  "teilnamen": {
   "greenwich": "Greenwich",
   "camden": "Camden"
