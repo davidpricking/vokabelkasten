@@ -177,7 +177,7 @@ const CSS = `
 .stw .s-bar{height:10px;border-radius:6px;background:#E6E2D8;overflow:hidden}
 .stw .s-bar i{display:block;height:100%;background:linear-gradient(90deg,#F2B705,#FF8A3D);border-radius:6px;transition:width .6s}
 .stw .s-time{display:flex;align-items:center;gap:10px;background:rgba(20,22,28,.55);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:14px;padding:4px 12px;font-size:14px}
-.stw .s-time input{flex:1;accent-color:#F2B705;height:32px;min-width:0}
+.stw .s-time input{flex:1;accent-color:#F2B705;height:32px;min-width:0;width:0}.stw .s-time span:first-child{min-width:0}
 .stw .s-time span{font-variant-numeric:tabular-nums;min-width:3em}
 .stw .s-time button{min-height:30px;padding:0 10px}
 .stw .s-osm{position:absolute;right:max(10px,env(safe-area-inset-right,0px));top:calc(62px + env(safe-area-inset-top,0px));font-size:11px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:auto}
@@ -3543,7 +3543,13 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Verschieben: der Blickpunkt folgt dem Gelände, sonst steckt er am Hang im Boden oder schwebt im Tal (David 22.12.)
   function schieb(dx, dz) { const h0 = hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW)); cam.tx += dx; cam.tz += dz; cam.ty += hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW)) - h0; }
   const up = e => { const was = ptrs.size; ptrs.delete(e.pointerId); if (ptrs.size < 2) { pinch0 = 0; mid0 = null; }
-    if (was === 1 && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8 && performance.now() - downAt.t < 450) tap(e); downAt = null; };
+    if (was === 1 && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8 && performance.now() - downAt.t < 450) tippen(e); downAt = null; };
+  // Einmal tippen öffnet Haus oder Wahrzeichen, zweimal an dieselbe Stelle bringt einen dorthin zum Spazieren (David 22.12.); das einzelne Tippen wartet darum kurz
+  let tipp = null;   // Zeit aus dem Ereignis selbst: zählt auch dann richtig, wenn das Handy gerade rechnet
+  function tippen(e) { if (inRoom) return tap(e); const alt = tipp; clearTimeout(alt?.uhr); tipp = null;
+    if (alt && e.timeStamp - alt.e.timeStamp < 350 && Math.hypot(e.clientX - alt.e.clientX, e.clientY - alt.e.clientY) < 40) { if (alt.fertig) fly = null; return hierhin(e); }
+    if (alt && !alt.fertig) tap(alt.e);
+    const neu = tipp = { e, uhr: setTimeout(() => { neu.fertig = true; if (alive) tap(e); }, 300) }; }
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", e => { ptrs.delete(e.pointerId); pinch0 = 0; mid0 = null; });
   cv.addEventListener("wheel", e => { e.preventDefault(); if (!inRoom && !geh.an) cam.dist = clamp(cam.dist * (1 + Math.sign(e.deltaY) * .1), 40, 1300); }, { passive: false });
   // Ziehen mit der Maus und gedrückter Umschalttaste verschiebt
@@ -3558,14 +3564,26 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const winkel = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
   const richtung = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
   const besteNb = (n, yaw, ohne) => { let best = null, bw = 1e9; for (const c of n.nb) { if (c === ohne && n.nb.length > 1) continue; const w = Math.abs(winkel(yaw, richtung(n, c))); if (w < bw) { bw = w; best = c; } } return best; };
-  function gehenAn() { if (geh.an || tour || fly || inRoom) return; const N = gehNetz(); if (!N.length) return;
+  // Los geht es auf dem Straßenstück a → b, s Meter hinter a
+  function gehenBei(a, b, s) { Object.assign(geh, { an: true, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b) }); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
+    camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); }
+  // Doppelt getippt: nächste Straße zur getippten Stelle suchen und dort weitergehen, Blick möglichst wie bisher
+  function hierhin(e) { if (tour || fly || inRoom || runde || geh.sprung) return; const N = gehNetz(); if (!N.length) return;
+    const r = cv.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ptr, camera);
+    const h = ray.intersectObjects([city3, city3F, cityG, cityOther, cityRoof, ground, ...marks.filter(o => o.visible)], true)[0]; if (!h) return;   // Himmel
+    const { x, z } = h.point; let best = null, bd = 1e18;
+    for (const a of N) for (const b of a.nb) { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || .01, f = clamp(((x - a.x) * dx + (z - a.z) * dz) / (L * L), 0, 1), d = (a.x + dx * f - x) ** 2 + (a.z + dz * f - z) ** 2; if (d < bd) { bd = d; best = { a, b, L, f }; } }
+    let { a, b, L, f } = best; const px = a.x + (b.x - a.x) * f, pz = a.z + (b.z - a.z) * f, blick = geh.an ? geh.yaw : cam.az + Math.PI;
+    if (Math.abs(winkel(blick, richtung(a, b))) > Math.PI / 2) { [a, b] = [b, a]; f = 1 - f; }
+    hideSheet(); geh.sprung = true; geh.ziel = 0; const wechsel = () => { $("#s-fade").classList.add("on"); setTimeout(() => { geh.sprung = false; if (!alive) return; if (!fly && !tour && !inRoom) gehenBei(a, b, f * L); $("#s-fade").classList.remove("on"); }, 380); };
+    if (geh.an) wechsel(); else { cam.frei = true; flyTo(px, hAt(px, pz) + 2, pz, 75, .8, richtung(a, b) - Math.PI, 1.3, 0).then(wechsel); } }
+  function gehenAn() { if (geh.an || geh.sprung || tour || fly || inRoom) return; const N = gehNetz(); if (!N.length) return;
     // Start: nächste Kreuzung (mind. 2 Straßen) beim Blickpunkt, Blick in die längste Straße von dort
     let a = N[0], bd = 1e18; for (const n of N) { const d = (n.x - cam.tx) ** 2 + (n.z - cam.tz) ** 2 + (n.nb.length < 2 ? 1e6 : 0); if (d < bd) { bd = d; a = n; } }
     let b = a.nb[0], bl = -1; for (const c of a.nb) { let L = 0, p = a, q = c; for (let k = 0; k < 30 && q; k++) { L += Math.hypot(q.x - p.x, q.z - p.z); const r = q.nb.length === 2 ? q.nb.find(x => x !== p) : null; p = q; q = r; } if (L > bl) { bl = L; b = c; } }
     $("#s-fade").classList.add("on"); hideSheet?.();
-    setTimeout(() => { Object.assign(geh, { an: true, a, b, s: 0, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b), y: hAt(a.x, a.z) + 1.6 }); el.classList.add("gehen");
-      camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); $("#s-fade").classList.remove("on"); }, 380); }
-  function gehenAus() { if (!geh.an) return; $("#s-fade").classList.add("on"); geh.ziel = 0;
+    setTimeout(() => { gehenBei(a, b, 0); $("#s-fade").classList.remove("on"); }, 380); }
+  function gehenAus() { if (!geh.an || geh.sprung) return; $("#s-fade").classList.add("on"); geh.ziel = 0;
     setTimeout(() => { const p = gehPos(); geh.an = false; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix();
       cam.tx = p.x; cam.tz = p.z; cam.ty = hAt(p.x, p.z); cam.dist = 160; cam.pol = .95; cam.az = geh.yaw + Math.PI; cam.frei = true; placeCam(); $("#s-fade").classList.remove("on"); }, 380); }
   // Flug (⌂, Aufträge, Wahrzeichen) beendet das Spazieren sofort; die Kamera startet dann über dem Spaziergänger
@@ -3602,9 +3620,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (treasure && !treasure.found) { _v.copy(treasure.box.position).project(camera); if (Math.hypot(sx(_v) - ex, sy(_v) - ey) < 50) return findTreasure(); }
     const near = birds.filter(b => { if (b.fly) _v.set(home.x + Math.cos(b.a) * b.r, b.y, home.z + Math.sin(b.a) * b.r); else _v.set(b.x, hAt(b.x, b.z), b.z); _v.project(camera); return _v.z < 1 && Math.hypot(sx(_v) - ex, sy(_v) - ey) < 60; });
     if (near.length) { birds.forEach(b => { if (b.fly) b.scatter = 1; else if (!b.up && near.some(n => !n.fly && Math.hypot(n.x - b.x, n.z - b.z) < 14)) b.up = .001; }); api.sound?.("tap"); if (near.some(b => !b.fly)) return; }
-    const hits = ray.intersectObjects([city3, city3F, cityG, cityOther, ...marks.filter(o => o.visible)], true);
+    const hits = ray.intersectObjects([city3, city3F, cityG, cityOther, cityRoof, ...marks.filter(o => o.visible)], true);
     for (const h of hits) {
-      if (h.object === city3 || h.object === city3F || h.object === cityG || h.object === cityOther) { const i = h.object.userData.ids[h.face.a]; if (i != null && isBuilt(i)) return select(i); continue; }
+      if (h.object === city3 || h.object === city3F || h.object === cityG || h.object === cityOther || h.object === cityRoof) { const i = h.object.userData.ids[h.face.a]; if (i != null && isBuilt(i)) return select(i); continue; }
       if (h.object.userData.mark) return markSheet(h.object.userData.mark);
     }
     if (hits.length === 0 || true) {                         // Bauplatz oder Nebel?
@@ -4421,6 +4439,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
