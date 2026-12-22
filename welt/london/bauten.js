@@ -36,7 +36,7 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
     // bis zur Wasserlinie. Drei Masten (Fock 39 m, Groß 44,5 m, Besan 33 m über Deck), schwarze Rahen ohne Segel, Wanten und Stage, Bugspriet mit Klüverbaum, Galionsfigur Nannie.
     cuttysark() {
       const g = new THREE.Group(), { M, box, cyl, inst } = helper(g);
-      const black = lit("#17191C", .25), copper = L("#B07A3E"), gold = lit(GOLD, .5), white = lit("#EEEBE2", .45), teak = L("#8A5A35"), deckM = L("#B79A72"), mast = lit("#D9C9A0", .3), yard = L("#1E1E1E");
+      const black = lit("#17191C", .25), copper = L("#B07A3E"), gold = lit(GOLD, .5), white = lit("#EEEBE2", .45), teak = L("#8A5A35"), deckM = L("#B79A72"), mast = lit("#E4E0D6", .3), yard = L("#1E1E1E");
       const WL = 2.4, KEEL = WL - 5.6, NS = lite ? 36 : 64, NT = lite ? 8 : 14;
       const top = x => WL + 4.9 + .9 * (x / 33) ** 2 + .5 * Math.max(0, x / 33);          // Oberkante Schanzkleid mit Sprung (vorn höher)
       const xs = t => -27.5 - 5 * t ** 1.4, xb = t => 27 + 6.6 * t ** 1.1, S0 = .47;     // Heck mit Gilling, gerader schräger Steven
@@ -109,13 +109,14 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
       for (const sd of [-1, 1]) { const s = .93, [x, y, w] = pt(s, tAtY(s, top(30) - .9)), p = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.2), zm); p.position.set(x - 1.6, y, sd * (w + .12)); p.rotation.y = sd * -.28; p.userData.lv = 1; g.add(p); }
       const name = canvasTex(512, 128, c => { c.fillStyle = "#17191C"; c.fillRect(0, 0, 512, 128); c.fillStyle = "#E2B83A"; c.font = "bold 62px Georgia, serif"; c.textAlign = "center"; c.fillText("CUTTY SARK", 256, 64); c.font = "bold 34px Georgia, serif"; c.fillText("LONDON", 256, 112); }); dispose.push(name);
       { const p = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .85), lit("#FFFFFF", .5, name)); const tq = tAtY(0, top(xs(1)) - 1.5), [x, y] = pt(0, tq); p.position.set(x - .1, y, 0); p.rotation.y = -Math.PI / 2; p.rotation.x = 0; p.userData.lv = 1; g.add(p); }
-      // gläsernes „Meer“ um das Schiff: vom Boden bis zur Wasserlinie, mit Stahlrauten
+      // gläsernes „Meer“ um das Schiff: vom Boden bis zur Wasserlinie (rund 9 m breit), mit Stahlrauten
       { const ring = []; for (let i = 0; i <= NS; i++) { const s = i / NS, [x, , w] = pt(s, tAtY(s, WL)); ring.push([x, w]); } for (let i = NS; i >= 0; i--) ring.push([ring[i][0], -ring[i][1]]);
         const P = [], I = [], cx = 0, n = ring.length; ring.forEach(([x, z], k) => { const a = ring[(k + n - 1) % n], b = ring[(k + 1) % n]; let nx = b[1] - a[1], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-          if (nx * (x - cx) + nz * z < 0) { nx = -nx; nz = -nz; } P.push(x, WL - .05, z, x + nx * 6.5, .25, z + nz * 6.5); });
+          if (nx * (x - cx) + nz * z < 0) { nx = -nx; nz = -nz; } P.push(x, WL - .05, z, x + nx * 9, .25, z + nz * 9); });
         for (let k = 0; k < n; k++) { const a = k * 2, b = ((k + 1) % n) * 2; I.push(a, a + 1, b, b, a + 1, b + 1); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals();
-        const glas = new THREE.MeshLambertMaterial({ color: "#A9CBD3", transparent: true, opacity: .55, depthWrite: false, side: THREE.DoubleSide, emissive: C("#FFD9A0"), emissiveIntensity: 0 }); glowing.push([glas, .35]);
+        // Fotos: blau spiegelndes Glas, fast undurchsichtig, in Rauten geteilt
+        const glas = new THREE.MeshPhongMaterial({ color: "#5F86A0", specular: "#E8F2FA", shininess: 90, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, emissive: C("#FFD9A0"), emissiveIntensity: 0 }); glowing.push([glas, .35]);
         const o = new THREE.Mesh(geo, glas); o.renderOrder = 2; g.add(o);
         const ln = []; for (let k = 0; k < n - 1; k += 2) { const a = k * 2, b = ((k + 2) % (n - 1)) * 2; ln.push([P.slice(a * 3, a * 3 + 3), P.slice(b * 3 + 3, b * 3 + 6)], [P.slice(a * 3 + 3, a * 3 + 6), P.slice(b * 3, b * 3 + 3)]); }
         ln.forEach(([a, b]) => ropes.push([a, b])); }
@@ -379,6 +380,37 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
         const ty = sb + H + 2.4; M(new THREE.CylinderGeometry(4.3, 4.3, 3.6, 8).rotateY(Math.PI / 8).translate(sx, ty + 1.8, sz), tr); M(new THREE.CylinderGeometry(4.55, 4.55, .5, 8).rotateY(Math.PI / 8).translate(sx, ty + 3.85, sz), cr);
         lathe(schwarz, sx, ty + 4.1, sz, [[4.35, 0], [4.3, 1.1], [3.9, 2.3], [3.1, 3.3], [2, 3.95], [.9, 4.25], [0, 4.3]], 32);
         cyl(cr, sx, ty + 8.3, ty + 9.3, sz, .5, .45, 8); lathe(schwarz, sx, ty + 9.3, sz, [[.6, 0], [.45, .4], [0, .7]], 12); cyl(L("#3A3F44"), sx, ty + 9.9, ty + 11, sz, .04, .04, 6); }
+      // Kleinigkeiten im Garten nach Fotos (Commons): Rest von Herschels 40-Fuß-Teleskop, Delfin-Sonnenuhr (Christopher St J Daniel, 1977), Gagarin-Statue
+      lvTag(g, 1, () => { const bronze = new THREE.MeshPhongMaterial({ color: "#3E4A44", specular: "#8FA096", shininess: 45 }), eisen = new THREE.MeshPhongMaterial({ color: "#5A5E60", specular: "#7A7E80", shininess: 25 }), holz = L("#6B5137");
+        // 40-Fuß-Teleskop: dunkles Eisenrohr (1,2 m dick, gut 3,5 m lang) mit Nietringen, schräg auf einem Holzbock neben dem Weg
+        { const tx = 36, tz = 41, ty = hRel(tx, tz) - .05, T = new THREE.Group(); g.add(T); T.position.set(tx, ty, tz); T.rotation.y = -.5;
+          const A = o => { g.remove(o); T.add(o); return o; }, rohr = new THREE.Group(); T.add(rohr); rohr.position.set(0, 1.15, 0); rohr.rotation.x = .3;
+          const R = o => { g.remove(o); rohr.add(o); return o; };
+          R(M(new THREE.CylinderGeometry(.6, .6, 3.7, 20).rotateX(Math.PI / 2), eisen)); R(M(new THREE.CircleGeometry(.58, 20).translate(0, 0, -1.86).rotateY(Math.PI), L("#202224")));
+          for (const z of [-1.8, -.9, 0, .9, 1.8]) R(M(new THREE.TorusGeometry(.62, .035, 4, 24).translate(0, 0, z), eisen, 1));
+          for (const [x0, x1, z0, z1, y1] of [[-.9, .9, -1.1, -.9, .55], [-.9, .9, .9, 1.1, 1.15], [-.95, -.75, -1.3, 1.3, .25], [.75, .95, -1.3, 1.3, .25]]) A(box(holz, x0, x1, 0, y1, z0, z1)); }
+        // Delfin-Sonnenuhr: gebogenes Bronzeband (Stundenskala) auf einem Felsen aus Wellen, darüber zwei Delfine im Bogen, die Schwanzflossen bilden den Schattenwerfer
+        { const dx = 30, dz = 28.6, dy = hRel(dx, dz) - .05, D = new THREE.Group(); g.add(D); D.position.set(dx, dy, dz); const A = o => { g.remove(o); D.add(o); return o; };
+          const fels = new THREE.IcosahedronGeometry(.55, 3), fp = fels.attributes.position; for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), y = fp.getY(i), z = fp.getZ(i); const w = 1 + Math.sin(y * 9 + x * 4) * .08 + Math.sin(z * 11) * .05;
+            fp.setXYZ(i, x * w * (1.1 - y * .25), (y + .55) * 1.85, z * w * .85); }
+          fels.computeVertexNormals(); A(M(fels, L("#3B4640")));
+          A(M(new THREE.CylinderGeometry(1.3, 1.3, .6, 24, 1, true, -.75, 1.5).rotateX(Math.PI / 2).translate(0, 2.05 + 1.3, 0), new THREE.MeshPhongMaterial({ color: "#3A3F3A", specular: "#8FA096", shininess: 45, side: THREE.DoubleSide })));
+          for (const sx of [-1, 1]) { const kurve = new THREE.CatmullRomCurve3([[sx * .9, 2.45, 0], [sx * 1.2, 3.2, 0], [sx * .95, 3.8, 0], [sx * .35, 3.8, 0], [sx * .1, 3.4, 0]].map(q => new THREE.Vector3(...q)));
+            const kp = new THREE.TubeGeometry(kurve, 16, .24, 8), pp = kp.attributes.position; for (let i = 0; i < pp.count; i++) { const u = Math.floor(i / 9) / 16, w = .35 + Math.sin(Math.min(1, u * 1.3) * Math.PI) * .8; const c = kurve.getPoint(u);
+              pp.setXYZ(i, c.x + (pp.getX(i) - c.x) * w, c.y + (pp.getY(i) - c.y) * w, c.z + (pp.getZ(i) - c.z) * w); } kp.computeVertexNormals(); A(M(kp, bronze));
+            A(M(new THREE.ConeGeometry(.12, .45, 4).rotateZ(sx * 2.4).translate(sx * .86, 2.3, 0), bronze));   // Schnauze
+            A(M(new THREE.BoxGeometry(.5, .06, .26).rotateZ(sx * .5).translate(sx * .05, 3.3, 0), bronze));      // Schwanzflosse
+            A(M(new THREE.ConeGeometry(.1, .32, 3).translate(sx * 1.27, 3.3, 0), bronze)); } }        // Rückenflosse
+        // Gagarin-Statue (Giles Penny, 2011) vor dem South Building: Figur im Raumanzug auf einer Kugel mit geschwungenem Band, auf dunklem Sockel
+        { const gx = 88, gz = 116.5, gy = hRel(gx, gz) - .05, S = new THREE.Group(); g.add(S); S.position.set(gx, gy, gz); S.rotation.y = Math.PI; const A = o => { g.remove(o); S.add(o); return o; };
+          const met = new THREE.MeshPhongMaterial({ color: "#8E9396", specular: "#D0D4D6", shininess: 50 }), sockel = L("#45484C");
+          A(box(sockel, -.9, .9, 0, .12, -.9, .9)); A(box(sockel, -.45, .45, .12, 2.1, -.45, .45));
+          A(M(new THREE.SphereGeometry(.55, 16, 12).translate(0, 2.55, 0), met));
+          A(M(new THREE.TorusGeometry(.75, .08, 6, 24, Math.PI * 1.3).scale(1, 1.4, .4).rotateY(.4).translate(.1, 3.1, 0), met));
+          const F = new THREE.Group(); F.position.set(0, 3.05, 0); S.add(F); const P = o => { g.remove(o); F.add(o); return o; };
+          for (const sx of [-1, 1]) P(M(new THREE.CapsuleGeometry(.13, .75, 3, 8).rotateZ(sx * .08).translate(sx * .14, .5, 0), met));
+          P(M(new THREE.CapsuleGeometry(.24, .55, 4, 10).translate(0, 1.2, 0), met)); P(M(new THREE.SphereGeometry(.17, 10, 8).translate(0, 1.75, .02), met));
+          P(M(new THREE.CapsuleGeometry(.08, .62, 3, 6).rotateZ(-2.5).translate(.42, 1.75, 0), met)); P(M(new THREE.CapsuleGeometry(.08, .55, 3, 6).rotateZ(.5).translate(-.36, 1.15, 0), met)); } });
       // Nullmeridian: Stahlband zwischen Granitstreifen quer durch den Hof bis zur Tür des Transit House, nachts grüner Laser nach Norden
       for (let z = 1; z < 13.6; z += 1) { const y = hRel(MX, z + .5); box(L("#A8A7A2"), MX - .7, MX + .7, y + .02, y + .1, z, z + 1, 1); box(lit("#C9B27A", .4), MX - .05, MX + .05, y + .1, y + .14, z, z + 1, 1); }
       // Meridian-Skulptur aus Edelstahl am Nordende der Linie: Polachse zum Polarstern, zwei Bänder in der Meridianebene, Ring in der Äquatorebene
