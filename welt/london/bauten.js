@@ -134,12 +134,14 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
     // Pavillon mit Säulenportikus und Giebel, Tambour mit acht Säulenpaaren, Attika mit Uhren, bleigraue Rippenkuppel, Laterne, goldene Wetterfahne (rund 50 m).
     ornc() {
       const g = new THREE.Group(), { M, box, cyl, lathe, inst, balu } = helper(g);
-      const stone = lit("#E7E2D5", .55, fassade("#E7E2D5", "#4E5A63", "#F4F1E8", "rgba(150,140,120,.25)", true), 4.5), plain = lit("#E2DCCD", .5), roof = L("#8D9397"), lead = lit(BLEI, .35), dark = L("#2F3438"), gold = lit(GOLD, .6);
+      const stone = lit("#EEEAE0", .55, fassade("#EEEAE0", "#4E5A63", "#FAF8F2", "rgba(150,140,120,.2)", true), 4.5), plain = lit("#EAE5D9", .5), roof = L("#7E868B"), lead = lit(BLEI, .35), dark = L("#2F3438"), gold = lit(GOLD, .6);
       const bal = []; const cols = [], colsS = [];
       for (const sd of [1, -1]) { const v = z => sd * z, V0 = 16.9, V1 = 85.9;
         // Flügel um einen Innenhof (Höhe 16 m), Pavillon an der Nordecke (19 m)
-        const wing = (x0, x1, z0, z1, h) => { box(stone, x0, x1, 0, h, Math.min(v(z0), v(z1)), Math.max(v(z0), v(z1))); box(roof, x0 + .6, x1 - .6, h, h + 2.2, Math.min(v(z0 + .6), v(z1 - .6)), Math.max(v(z0 + .6), v(z1 - .6)));
-          box(plain, x0 - .3, x1 + .3, h - 1.1, h - .3, Math.min(v(z0 - .3), v(z1 + .3)), Math.max(v(z0 - .3), v(z1 + .3)), 1); };
+        // Fotos: das flache Bleidach liegt zurückgesetzt hinter einer Balustrade auf der Traufkante
+        const wing = (x0, x1, z0, z1, h) => { box(stone, x0, x1, 0, h, Math.min(v(z0), v(z1)), Math.max(v(z0), v(z1))); box(roof, x0 + 1.6, x1 - 1.6, h, h + 1.3, Math.min(v(z0 + 1.6), v(z1 - 1.6)), Math.max(v(z0 + 1.6), v(z1 - 1.6)));
+          box(plain, x0 - .3, x1 + .3, h - 1.1, h - .3, Math.min(v(z0 - .3), v(z1 + .3)), Math.max(v(z0 - .3), v(z1 + .3)), 1);
+          const e = .35; for (const [a, b, c, d] of [[x0 + e, z0 + e, x1 - e, z0 + e], [x0 + e, z1 - e, x1 - e, z1 - e], [x0 + e, z0 + e, x0 + e, z1 - e], [x1 - e, z0 + e, x1 - e, z1 - e]]) bal.push(...balu(plain, a, v(b), c, v(d), h + .02, 1, .95)); };
         wing(-35, 53, 22, 35.5, 16); wing(-53, 53, 72, 85.9, 16); wing(-53, -39, 35.7, 71.8, 16.1); wing(39, 53, 35.7, 71.8, 15.9);
         // Kolonnade zur Achse: gekuppelte Säulen, Gebälk, Balustrade obenauf
         box(plain, -35, 52.7, 0, .9, Math.min(v(V0 - 1.2), v(22)), Math.max(v(V0 - 1.2), v(22)));
