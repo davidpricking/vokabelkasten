@@ -190,6 +190,11 @@ const CSS = `
 .stw .s-fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:8}
 .stw .s-fade.on{opacity:1}
 .stw .s-load{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
+.stw .s-lade{z-index:30;background:#7FB2E5;align-content:center;gap:14px;text-align:center;padding:24px;transition:opacity .5s}.stw .s-lade.weg{opacity:0;pointer-events:none}
+.stw .s-lade small{display:block;font-size:15px;font-weight:600;opacity:.9;margin-top:4px}
+.stw .s-bar{width:min(70vw,320px);height:10px;border-radius:6px;background:rgba(255,255,255,.35);overflow:hidden;margin:0 auto}
+.stw .s-bar i{display:block;height:100%;width:100%;background:#fff;border-radius:6px;transform-origin:left;transform:scaleX(.04);animation:s-lade var(--d,6s) cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes s-lade{to{transform:scaleX(.92)}}
 @media (prefers-reduced-motion: reduce){.stw .s-sheet,.stw .s-banner{transition:none}}
 `;
 
@@ -220,8 +225,16 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const api0 = api;
   if (!document.getElementById("stadt-css")) { const st = document.createElement("style"); st.id = "stadt-css"; st.textContent = CSS; document.head.append(st); }
   const el = document.createElement("div"); el.className = "stw";
-  el.innerHTML = `<div class="s-load">Die Stadt wird gebaut …</div>`;
+  // Ladebalken (David 22.12.): Das Bauen blockiert die Seite, darum läuft der Balken als CSS-Übergang (läuft auch, während gerechnet wird).
+  // Dauer = zuletzt gemessene Ladezeit auf diesem Gerät. Dazu ein kurzer Satz in der Fremdsprache.
+  const T0 = performance.now(); let ladeS = 6; try { ladeS = clamp(+localStorage.getItem("vokabelkasten.welt.ladezeit") || 6, 2, 30); } catch (e) {}
+  const SAETZE_L = /london/.test(cityUrl) ? [["Let's build the city!", "Wir bauen die Stadt!"], ["Welcome to London!", "Willkommen in London!"], ["Are you ready?", "Bist du bereit?"]]
+    : [["On construit la ville !", "Wir bauen die Stadt!"], ["Bienvenue à Paris !", "Willkommen in Paris!"], ["Tu es prêt ?", "Bist du bereit?"]];
+  const [sF, sD] = SAETZE_L[Math.floor(Math.random() * SAETZE_L.length)];
+  el.innerHTML = `<div class="s-load s-lade"><div>${esc(sF)}<small>${esc(sD)}</small></div><div class="s-bar"><i></i></div></div>`;
   root.append(el);
+  const ladeEl = el.querySelector(".s-lade"), balken = ladeEl.querySelector("i");
+  balken.style.setProperty("--d", ladeS + "s");
   let city, data, teilFile;
   try {
     city = await (await fetch(cityUrl)).json();
@@ -371,7 +384,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   renderer.shadowMap.enabled = !lite; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
-  el.innerHTML = ""; el.append(renderer.domElement);
+  el.prepend(renderer.domElement);   // Ladebalken bleibt stehen (nicht neu einfügen, sonst springt er zurück)
   // Stürzt die Grafik ab (zu wenig Grafikspeicher), die Welt in der leichten Darstellung neu öffnen
   let relaunch = null;
   renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); if (relaunch) return;
@@ -3926,7 +3939,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
 
   rebuild(); hud(); applyTime(); placeCam();
   // Bis alle Shader übersetzt sind, bleibt der Hinweis stehen; das erste Bild kommt erst danach (siehe Ende von openCity)
-  const ladeHinweis = document.createElement("div"); ladeHinweis.className = "s-load"; ladeHinweis.textContent = "Die Stadt wird gebaut …"; el.append(ladeHinweis);
 
   function restart() {
     if (!alive) return;
@@ -4066,7 +4078,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Shader vorab übersetzen (David 22.12.: Paris braucht beim Öffnen lange). Mit KHR_parallel_shader_compile übersetzt das Handy
   // im Hintergrund, statt beim ersten Bild alle Programme nacheinander zu bauen. Höchstens 10 s warten, dann einfach anfangen.
   try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 10000))]); } catch (e) {}
-  ladeHinweis.remove();
+  try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
+  balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
   return { close, runde: rundeApi, stil: stilApi, _probe: { tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
