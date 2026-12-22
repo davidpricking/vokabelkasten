@@ -517,18 +517,27 @@ async function openCity(cityUrl, root, api, opt = {}) {
 
   // ---------- Boden: Hang, Straßen, Grün als Bild von oben ----------
   const EXT = EXTW, GN = GNW;
-  const TX = lite ? 1536 : small ? 2048 : 4096, groundT = canvasTex(TX, TX, g => {
-    const S = TX / (2 * EXT), X = v => (v + EXT) * S;
-    g.fillStyle = city.boden || "#D9CCB4"; g.fillRect(0, 0, TX, TX);
-    for (let k = 0; k < 9000; k++) { g.fillStyle = `rgba(${90 + hash(k) * 60},${80 + hash(k + 1) * 50},${60 + hash(k + 2) * 40},.05)`; g.fillRect(hash(k * 3) * TX, hash(k * 7) * TX, 3, 3); }
-    data.green.forEach(a => { const p = decode(a, 1); g.fillStyle = a[0] === 1 ? "#9BAA8A" : a[0] === 2 ? "#6E9A4E" : "#7FAE63"; g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.fill(); });
-    if (WL != null) { g.fillStyle = "#4F7FA3"; const st = 3; for (let z = -EXT; z < EXT; z += st) for (let x = -EXT; x < EXT; x += st) if (hGround(x + st / 2, z + st / 2) < WL + .2) g.fillRect(X(x), X(z), st * S + 1, st * S + 1); }   // Fluss
+  // Bodenbild: Grün, Fluss, Plätze und Wege. Einmal grob für das ganze Viertel, dazu ein scharfes Nahbild rund um den Blickpunkt (bodenNah)
+  const bbx = p => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, z] of p) { if (x < a) a = x; if (x > c) c = x; if (z < b) b = z; if (z > d) d = z; } return [a, b, c, d]; };
+  const BD = { green: data.green.map(a => ({ k: a[0], p: decode(a, 1) })), plazas: (data.plazas || []).map(a => ({ p: decode(a, 0) })), water: (data.water || []).map(a => ({ p: decode(a, 0) })),
+    roads: data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })), rail: data.rail.map(a => ({ p: decode(a, 0) })) };
+  for (const l of Object.values(BD)) for (const o of l) o.b = bbx(o.p);
+  function paintGround(g, TXp, x0, z0, span) {
+    const S = TXp / span, XX = x => (x - x0) * S, XZ = z => (z - z0) * S, M = 12, inB = o => o.b[2] > x0 - M && o.b[0] < x0 + span + M && o.b[3] > z0 - M && o.b[1] < z0 + span + M, sel = l => l.filter(inB);
+    const S0 = TX / (2 * EXT), dot = 3 / S0;      // Körnung in Metern wie im groben Bild, damit beide Bilder gleich aussehen
+    g.fillStyle = city.boden || "#D9CCB4"; g.fillRect(0, 0, TXp, TXp);
+    for (let k = 0; k < 9000; k++) { const x = -EXT + hash(k * 3) * 2 * EXT, z = -EXT + hash(k * 7) * 2 * EXT; if (x < x0 - dot || x > x0 + span || z < z0 - dot || z > z0 + span) continue;
+      g.fillStyle = `rgba(${90 + hash(k) * 60},${80 + hash(k + 1) * 50},${60 + hash(k + 2) * 40},.05)`; g.fillRect(XX(x), XZ(z), dot * S, dot * S); }
+    sel(BD.green).forEach(a => { g.fillStyle = a.k === 1 ? "#9BAA8A" : a.k === 2 ? "#6E9A4E" : "#7FAE63"; g.beginPath(); a.p.forEach(([x, z], k) => k ? g.lineTo(XX(x), XZ(z)) : g.moveTo(XX(x), XZ(z))); g.fill(); });
+    if (WL != null) { g.fillStyle = "#4F7FA3"; const st = Math.max(1, Math.min(3, 3 * S0 / S * 2)), xa = Math.max(-EXT, x0), za = Math.max(-EXT, z0), xb = Math.min(EXT, x0 + span), zb = Math.min(EXT, z0 + span);
+      for (let z = za; z < zb; z += st) for (let x = xa; x < xb; x += st) if (hGround(x + st / 2, z + st / 2) < WL + .2) g.fillRect(XX(x), XZ(z), st * S + 1, st * S + 1); }   // Fluss
     // Wege klar gezeichnet: Fußwege hell mit Rand, Treppen mit Stufen, Fahrstraßen dunkler Asphalt mit Bordstein, Hauptstraßen mit Mittellinie
     g.lineCap = g.lineJoin = "round";
-    const poly = (p, fill, edge) => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.closePath(); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = Math.max(1, .4 * S); g.stroke(); } };
-    (data.plazas || []).forEach(a => poly(decode(a, 0), "#E7DDCB", "#BDB09A"));                                       // Plätze gepflastert
-    (data.water || []).forEach(a => poly(decode(a, 0), "#8FC3DA", "#E9E2D4"));                                        // Brunnenbecken
-    const RD = data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })), line = r => { g.beginPath(); r.p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); };
+    const pth = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(XX(x), XZ(z)) : g.moveTo(XX(x), XZ(z))); };
+    const poly = (p, fill, edge) => { pth(p); g.closePath(); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = Math.max(1, .4 * S); g.stroke(); } };
+    sel(BD.plazas).forEach(a => poly(a.p, "#E7DDCB", "#BDB09A"));                                       // Plätze gepflastert
+    sel(BD.water).forEach(a => poly(a.p, "#8FC3DA", "#E9E2D4"));                                        // Brunnenbecken
+    const RD = sel(BD.roads), line = r => pth(r.p);
     const foot = RD.filter(r => r.k === 0 || r.k === 4), car = RD.filter(r => r.k > 0 && r.k < 4).sort((a, b) => a.w - b.w);
     foot.forEach(r => { line(r); g.strokeStyle = "#A89C88"; g.lineWidth = Math.max(2.5, (r.w + 1) * S); g.stroke(); });
     foot.forEach(r => { line(r); g.strokeStyle = r.k === 4 ? "#E6DED0" : "#F4EEE2"; g.lineWidth = Math.max(1.5, r.w * S); g.stroke();
@@ -537,13 +546,29 @@ async function openCity(cityUrl, root, api, opt = {}) {
     car.forEach(r => { line(r); g.strokeStyle = "#8F877B"; g.lineWidth = (r.w + .5) * S; g.stroke(); });            // Bordstein
     car.forEach(r => { line(r); g.strokeStyle = r.k === 1 ? "#77746F" : "#6B6966"; g.lineWidth = r.w * S; g.stroke(); });
     car.filter(r => r.k > 1 && r.w >= 9).forEach(r => { line(r); g.strokeStyle = "rgba(245,243,235,.85)"; g.lineWidth = Math.max(1, .18 * S); g.setLineDash([3 * S, 4 * S]); g.stroke(); g.setLineDash([]); });
-    data.rail.forEach(a => { const p = decode(a, 0); g.strokeStyle = "#B3AEA6"; g.lineWidth = 6 * S; g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.stroke(); });
-  });
+    sel(BD.rail).forEach(a => { const p = a.p; g.strokeStyle = "#B3AEA6"; g.lineWidth = 6 * S; pth(p); g.stroke(); });
+  }
+  const TX = lite ? 1536 : small ? 2048 : 4096, groundT = canvasTex(TX, TX, g => paintGround(g, TX, -EXT, -EXT, 2 * EXT));
   groundT.anisotropy = 8; dispose.push(groundT);
   const gGeo = new THREE.PlaneGeometry(2 * EXT, 2 * EXT, GN, GN).rotateX(-Math.PI / 2);
   { const P = gGeo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, hGround(P.getX(i), P.getZ(i))); gGeo.computeVertexNormals(); }
   // Boden wird in der Tiefe leicht nach hinten geschoben: liegt ein Bauwerk genau auf Geländehöhe (Terrasse, Platz, Sockel), gewinnt immer das Bauwerk – kein Flackern
   const ground = new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({ map: groundT, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 })); ground.receiveShadow = true; scene.add(ground);
+  // Scharfes Nahbild: 320 m um den Blickpunkt, 3- bis 4-mal feiner als das grobe Bild; wird neu gemalt, wenn der Blickpunkt weit genug wandert
+  const NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
+  { const cv = document.createElement("canvas"); cv.width = cv.height = NAH.n; NAH.g = cv.getContext("2d"); NAH.tex = new THREE.CanvasTexture(cv); NAH.tex.colorSpace = THREE.SRGBColorSpace; NAH.tex.anisotropy = 8; dispose.push(NAH.tex);
+    NAH.map = { value: NAH.tex }; const gm = ground.material;
+    gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect;
+      sh.vertexShader = "varying vec2 vNahW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvNahW = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      sh.fragmentShader = "uniform sampler2D uNahM; uniform vec3 uNahR; varying vec2 vNahW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+  { vec2 q = (vNahW - uNahR.xy) / uNahR.z; float e = smoothstep(0.0, 0.1, min(min(q.x, q.y), min(1.0 - q.x, 1.0 - q.y)));
+    if (e > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uNahM, vec2(q.x, 1.0 - q.y)).rgb, e); }`); };
+    gm.customProgramCacheKey = () => "bodennah"; }
+  function bodenNah() {
+    if (NAHAUS || cam.dist > 450) return;       // von weit oben sieht man den Unterschied nicht
+    const G = 40, cx = Math.round(cam.tx / G) * G, cz = Math.round(cam.tz / G) * G; if (Math.abs(cx - NAH.cx) < 60 && Math.abs(cz - NAH.cz) < 60) return;
+    NAH.cx = cx; NAH.cz = cz; const x0 = cx - NAH.span / 2, z0 = cz - NAH.span / 2;
+    const t0 = performance.now(); paintGround(NAH.g, NAH.n, x0, z0, NAH.span); NAH.tex.needsUpdate = true; NAH.rect.value.set(x0, z0, NAH.span); NAH.ms = performance.now() - t0; }
   if (DF) {      // feines Geländenetz über dem Hügel; das grobe Netz darunter wird dort etwas abgesenkt
     const W2 = (DF.nx - 1) * DF.step, D2 = (DF.nz - 1) * DF.step, st = Math.max(small ? 2.5 : 1.5, DF.step * 1.5), fGeo = new THREE.PlaneGeometry(W2, D2, Math.round(W2 / st), Math.round(D2 / st)).rotateX(-Math.PI / 2).translate(DF.x0 + W2 / 2, 0, DF.z0 + D2 / 2);
     const P = fGeo.attributes.position, UV = fGeo.attributes.uv; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, hGround(x, z)); UV.setXY(i, (x + EXT) / (2 * EXT), (EXT - z) / (2 * EXT)); }
@@ -3653,6 +3678,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     else if (!tour && !ptrs.size && !reduce && !STIL.nb) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
     const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
     placeCam();
+    bodenNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
     if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
@@ -3866,6 +3892,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bereit: () => !tour
   };
   ML.bereit = true; lookBtn(); if (modellLook) modellAn(true);
-  return { close, runde: rundeApi, stil: stilApi, _probe: { marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, _probe: { nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
