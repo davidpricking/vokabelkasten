@@ -192,6 +192,11 @@ const CSS = `
 .stw .s-fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:8}
 .stw .s-fade.on{opacity:1}
 .stw .s-load{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
+.stw .s-lade{z-index:30;background:#7FB2E5;align-content:center;gap:14px;text-align:center;padding:24px;transition:opacity .5s}.stw .s-lade.weg{opacity:0;pointer-events:none}
+.stw .s-lade small{display:block;font-size:15px;font-weight:600;opacity:.9;margin-top:4px}
+.stw .s-bar{width:min(70vw,320px);height:10px;border-radius:6px;background:rgba(255,255,255,.35);overflow:hidden;margin:0 auto}
+.stw .s-bar i{display:block;height:100%;width:100%;background:#fff;border-radius:6px;transform-origin:left;transform:scaleX(.04);animation:s-lade var(--d,6s) cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes s-lade{to{transform:scaleX(.92)}}
 @media (prefers-reduced-motion: reduce){.stw .s-sheet,.stw .s-banner{transition:none}}
 `;
 
@@ -222,8 +227,16 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const api0 = api;
   if (!document.getElementById("stadt-css")) { const st = document.createElement("style"); st.id = "stadt-css"; st.textContent = CSS; document.head.append(st); }
   const el = document.createElement("div"); el.className = "stw";
-  el.innerHTML = `<div class="s-load">Die Stadt wird gebaut …</div>`;
+  // Ladebalken (David 22.12.): Das Bauen blockiert die Seite, darum läuft der Balken als CSS-Übergang (läuft auch, während gerechnet wird).
+  // Dauer = zuletzt gemessene Ladezeit auf diesem Gerät. Dazu ein kurzer Satz in der Fremdsprache.
+  const T0 = performance.now(); let ladeS = 6; try { ladeS = clamp(+localStorage.getItem("vokabelkasten.welt.ladezeit") || 6, 2, 30); } catch (e) {}
+  const SAETZE_L = /london/.test(cityUrl) ? [["Let's build the city!", "Wir bauen die Stadt!"], ["Welcome to London!", "Willkommen in London!"], ["Are you ready?", "Bist du bereit?"]]
+    : [["On construit la ville !", "Wir bauen die Stadt!"], ["Bienvenue à Paris !", "Willkommen in Paris!"], ["Tu es prêt ?", "Bist du bereit?"]];
+  const [sF, sD] = SAETZE_L[Math.floor(Math.random() * SAETZE_L.length)];
+  el.innerHTML = `<div class="s-load s-lade"><div>${esc(sF)}<small>${esc(sD)}</small></div><div class="s-bar"><i></i></div></div>`;
   root.append(el);
+  const ladeEl = el.querySelector(".s-lade"), balken = ladeEl.querySelector("i");
+  balken.style.setProperty("--d", ladeS + "s");
   let city, data, teilFile;
   try {
     city = await (await fetch(cityUrl)).json();
@@ -373,7 +386,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   renderer.shadowMap.enabled = !lite; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
-  el.innerHTML = ""; el.append(renderer.domElement);
+  el.prepend(renderer.domElement);   // Ladebalken bleibt stehen (nicht neu einfügen, sonst springt er zurück)
   // Stürzt die Grafik ab (zu wenig Grafikspeicher), die Welt in der leichten Darstellung neu öffnen
   let relaunch = null;
   renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); if (relaunch) return;
@@ -430,13 +443,35 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const groundMat = new THREE.MeshLambertMaterial({ map: shopT, vertexColors: true, emissive: C("#FFC070"), emissiveMap: shopN, emissiveIntensity: 0, side: THREE.DoubleSide });
   wallMat.side = wallMatF.side = THREE.DoubleSide;
   const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // ---------- Dach-Baustein (David 22.12.2026: „Dächer schön, nicht nur flach und einfarbig“) ----------
+  // Muster im Shader aus Weltlage und Neigung, darum ohne UV und für alle Dächer gleich: schräge Flächen als Schiefer/Ziegel (London)
+  // oder Zinkbahnen mit Falzen (Paris), flache Dächer als Kies mit Bahnen; dazu Wetterspuren. Ferne Muster blenden weich aus (kein Flimmern).
+  const DACH = city.dach || (LONDON ? { reihe: .24, breite: .34, falz: 0, moos: .5 } : { reihe: 1.6, breite: .55, falz: 1, moos: .15 });
+  function dachPatch(mat) { if (mat.userData.dach) return mat; mat.userData.dach = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
+    mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r);
+      sh.vertexShader = "varying vec3 vDW; varying vec3 vDN;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDN = mat3(modelMatrix) * objectNormal;");
+      sh.fragmentShader = "varying vec3 vDW; varying vec3 vDN;\nfloat dH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat dN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(dH(i), dH(i + vec2(1, 0)), f.x), mix(dH(i + vec2(0, 1)), dH(i + vec2(1, 1)), f.x), f.y); }\n" +
+        sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        { vec3 n = normalize(vDN); float fl = smoothstep(0.86, 0.96, abs(n.y));
+          vec2 hz = normalize(n.xz + vec2(1e-4)); float al = dot(vDW.xz, vec2(-hz.y, hz.x));
+          float rv = vDW.y / ${DACH.reihe.toFixed(3)}, rr = floor(rv), fr = fract(rv), cv = al / ${DACH.breite.toFixed(3)} + mod(rr, 2.0) * 0.5, cc = floor(cv), fc = fract(cv), th = dH(vec2(rr, cc) + 0.37);
+          float edge = smoothstep(0.0, 0.07, fc) * smoothstep(1.0, 0.93, fc);
+          float sch = ${DACH.falz ? "(0.95 + 0.07 * dH(vec2(cc, 3.1))) * mix(0.72, 1.0, edge) * mix(0.96, 1.0, smoothstep(0.0, 0.04, fr))" : "(0.86 + 0.24 * th) * mix(0.68, 1.0, smoothstep(0.0, 0.2, fr)) * mix(0.82, 1.0, edge)"};
+          float aa = clamp(1.6 - 2.2 * max(fwidth(rv), fwidth(cv)), 0.0, 1.0); sch = mix(0.92, sch, aa);
+          vec2 pg = abs(fract(vDW.xz / 3.4 + 0.5) - 0.5); float sm = min(pg.x, pg.y), aa2 = clamp(1.6 - 2.2 * fwidth(vDW.x / 3.4), 0.0, 1.0);
+          float kies = (0.84 + 0.2 * dN(vDW.xz * 2.7) + 0.1 * dN(vDW.xz * 9.0)) * mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.03, sm)), aa2) * mix(0.8, 1.0, smoothstep(0.35, 0.55, dN(vDW.xz * 0.45 + 4.1)));
+          float alt = 0.9 + 0.2 * dN(vDW.xz * 0.31 + vDW.y * 0.17), k = mix(sch, kies, fl) * alt;
+          float moos = ${(+DACH.moos || 0).toFixed(2)} * (1.0 - fl) * smoothstep(0.62, 0.85, dN(vDW.xz * 0.6 + vDW.y * 0.9)) * (1.0 - smoothstep(0.0, 0.35, fr));
+          diffuseColor.rgb = mix(diffuseColor.rgb * k, vec3(0.33, 0.38, 0.24) * k, moos * 0.55); }`); };
+    mat.customProgramCacheKey = () => pk + "|dach"; mat.needsUpdate = true; return mat; }
+  const roofMat = dachPatch(flatMat.clone());
   const WALLS = FAC.waende || ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"];
-  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), GOLD = C("#C9A227"), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
+  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), DACHF = (FAC.dachfarben || (LONDON ? ["#5E6670", "#6A707A", "#535B66", "#5E6670", "#9C4A35"] : ["#9AA6B2", "#8E99A5", "#A3ADB8", "#7F8B97"])).map(c => C(c).lerp(SNOWC, SNOW)), GOLD = C("#C9A227"), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
 
   // Ein Haus: Wände mit Fenstern, Mansarddach aus Zink, Schornsteine, Markise beim Laden, Geranien und goldener First je nach Fach
   // Dreieck so ordnen, dass seine Vorderseite nach oben zeigt
   const upTri = (t, P) => { const [a, b, c] = t.map(k => P[k]); return (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0 ? [t[0], t[2], t[1]] : t; };
-  function house(i, walls, other, tier, off = [0, 0, 0], gnd = groundBag) {
+  function house(i, walls, other, tier, off = [0, 0, 0], gnd = groundBag, dach = other) {
     const m = meta[i], pts = m.pts, [ox, oy, oz] = off, top = m.top + oy, lo = m.lo + oy, n = pts.length;
     const wc = tier === 0 ? GREY : m.ziegel ? C(["#B45A44", "#A9503C", "#B8624A"][i % 3]) : C(WALLS[i % WALLS.length]), gy0 = m.g + oy, split = m.h > 6 ? gy0 + 3.8 : lo;   // Erdgeschoss mit Läden und Türen
     let sa = 0; for (let k = 0; k < n; k++) { const a = pts[k], b = pts[(k + 1) % n]; sa += a[0] * b[1] - b[0] * a[1]; }
@@ -453,9 +488,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
       u += len;
     }
     // Dach: Mansarde aus Zink (Ring nach innen geschoben), bei verwinkelten Grundrissen ein flaches Dach mit Brüstung
-    const rh = m.ziegel ? Math.min(6.5, m.h * .5) : Math.min(2.6, m.h * .3), rc = tier === 3 ? GOLD : tier === 0 ? C("#8E9196") : ROOFC;
-    const D = clamp(m.r * .35, .8, 2.2), inner = [];
-    let ok = n <= 14;
+    const rh = m.ziegel ? Math.min(6.5, m.h * .5) : LONDON ? Math.min(3.4, m.h * .35) : Math.min(2.6, m.h * .3), rc = tier === 3 ? GOLD : tier === 0 ? C("#8E9196") : DACHF[Math.floor(hash(i * 3.17) * DACHF.length)];
+    const D = LONDON ? clamp(m.r * .45, 1, 3.2) : clamp(m.r * .35, .8, 2.2), inner = [];
+    let ok = n <= 40;
     for (let k = 0; ok && k < n; k++) {
       const p0 = pts[(k + n - 1) % n], p1 = pts[k], p2 = pts[(k + 1) % n];
       const l1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, l2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1;
@@ -468,15 +503,19 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (!ok || !tris.length) {
       for (let k = 0; k < n; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0) || 1; quad(other, x0, z0, x1, z1, top, top + .9, sg * (z1 - z0) / len, -sg * (x1 - x0) / len, 0, 0, 0, 0, wc); }
       tris = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []);
-      tris.forEach(t => upTri(t, pts).forEach(k => vert(other, pts[k][0] + ox, top + .3, pts[k][1] + oz, 0, 1, 0, rc, i)));
+      tris.forEach(t => upTri(t, pts).forEach(k => vert(dach, pts[k][0] + ox, top + .3, pts[k][1] + oz, 0, 1, 0, rc, i)));
       if (m.h > 5) box(other, m.x + ox, top, m.z + oz, 0, 1.1, 1.6, .8, CHIM, i);
+      // flache Dächer: Lüftungskästen, Oberlichter und Treppenhaus-Aufbau, je nach Größe (Lage zwischen Mitte und Ecken, darum immer innen)
+      if (m.a > 120) { const ry = Math.atan2(pts[(le + 1) % n][1] - pts[le][1], pts[(le + 1) % n][0] - pts[le][0]), nn = Math.min(6, 2 + Math.floor(m.a / 250));
+        for (let q = 0; q < nn; q++) { const p = pts[Math.floor(hash(i * 7.1 + q) * n)], f = .3 + hash(i + q * 3.3) * .3, x = lerp(m.x, p[0], f) + ox, z = lerp(m.z, p[1], f) + oz, art = hash(i * 1.7 + q);
+          if (art < .45) box(other, x, top + .34, z, -ry, 1.4, .9, 1, C("#9A9C98"), i); else if (art < .8) box(other, x, top + .34, z, -ry, 2.2, .35, 1.4, C("#7E99AE"), i); else box(other, x, top + .34, z, -ry, 3, 2.4, 2.6, C(WALLS[i % WALLS.length]), i); } }
     } else {
       for (let k = 0; k < n; k++) {
         const j = (k + 1) % n, a = pts[k], b = pts[j], c2 = inner[j], d2 = inner[k];
         const ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez) || 1, nx = sg * ez / l * .8, nz = -sg * ex / l * .8;
-        [[a, top], [b, top], [c2, top + rh], [a, top], [c2, top + rh], [d2, top + rh]].forEach(([p, y]) => vert(other, p[0] + ox, y, p[1] + oz, nx, .6, nz, rc, i));
+        [[a, top], [b, top], [c2, top + rh], [a, top], [c2, top + rh], [d2, top + rh]].forEach(([p, y]) => vert(dach, p[0] + ox, y, p[1] + oz, nx, .6, nz, rc, i));
       }
-      tris.forEach(t => upTri(t, inner).forEach(k => vert(other, inner[k][0] + ox, top + rh, inner[k][1] + oz, 0, 1, 0, rc, i)));
+      tris.forEach(t => upTri(t, inner).forEach(k => vert(dach, inner[k][0] + ox, top + rh, inner[k][1] + oz, 0, 1, 0, rc, i)));
       if (m.h > 5) for (const f of LONDON ? [-.35, .3, .05, .62] : [-.35, .3]) { const p = inner[Math.floor(hash(i + f) * n)]; box(other, lerp(p[0], m.x, .15) + ox, top + rh - .2, lerp(p[1], m.z, .15) + oz, 0, 1.1, 1.9, .8, CHIM, i); }
     }
     if (tier === 3) box(other, m.x + ox, top + (ok ? rh : .3), m.z + oz, 0, Math.min(4, m.r), .5, .5, C("#F2C230"), i);
@@ -499,10 +538,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const STIL = { look: "leer", obj: null, matWeiss: new THREE.MeshLambertMaterial({ color: "#F4F1EA", side: THREE.DoubleSide }), matDunkel: wallMat.clone(), matStrich: new THREE.LineBasicMaterial({ color: "#5B5750", transparent: true, opacity: .75 }) };
   let modellLook = false; try { modellLook = localStorage.getItem("vokabelkasten.welt.look") === "modell"; } catch (e) {}
   const ML = { t: 0, sp: [], m: null };
-  let city3 = null, city3F = null, cityG = null, cityOther = null, plates = null, groundBag = null;
+  let city3 = null, city3F = null, cityG = null, cityOther = null, cityRoof = null, plates = null, groundBag = null;
   function rebuild() {
-    const walls = Bag(), wallsF = Bag(), other = Bag(), pl = Bag(); groundBag = Bag();
-    for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t); }
+    const walls = Bag(), wallsF = Bag(), other = Bag(), roofs = Bag(), pl = Bag(); groundBag = Bag();
+    for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t, undefined, undefined, roofs); }
     // freie Bauplätze in offenen Vierteln: helle Grundplatten, damit man sieht, wo die Stadt wachsen wird
     const SL = STIL.look, sW = SL !== "leer" ? Bag() : null, sO = SL !== "leer" ? Bag() : null;
     for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && sW) house(i, sW, sO, SL === "normal" ? 1 : 0, [0, 0, 0], sW);   // Fotoreihen-Probe: Häuser ohne Wort stehen als Modell/Skizze/dunkles Haus
@@ -511,9 +550,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (SL === "skizze") { const e1 = new THREE.LineSegments(new THREE.EdgesGeometry(a1.geometry, 25), STIL.matStrich), e2 = new THREE.LineSegments(new THREE.EdgesGeometry(a2.geometry, 25), STIL.matStrich); STIL.obj.push(e1, e2); }
       STIL.obj.forEach(o => scene.add(o)); }
     for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && !sW) { const m = meta[i]; const tri = THREE.ShapeUtils.triangulateShape(m.pts.map(p => new THREE.Vector2(p[0], p[1])), []); const c = C("#E9E2D3"); tri.forEach(t => [t[0], t[2], t[1]].forEach(k => vert(pl, m.pts[k][0], hAt(m.pts[k][0], m.pts[k][1]) + .35, m.pts[k][1], 0, 1, 0, c, i))); }
-    [city3, city3F, cityG, cityOther, plates].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
-    city3 = meshOf(walls, wallMat); city3F = meshOf(wallsF, wallMatF); cityG = meshOf(groundBag, groundMat); cityOther = meshOf(other, flatMat); plates = meshOf(pl, Object.assign(flatMat.clone(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), false); plates.receiveShadow = true;
-    scene.add(city3, city3F, cityG, cityOther, plates);
+    [city3, city3F, cityG, cityOther, cityRoof, plates].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
+    city3 = meshOf(walls, wallMat); city3F = meshOf(wallsF, wallMatF); cityG = meshOf(groundBag, groundMat); cityOther = meshOf(other, flatMat); cityRoof = meshOf(roofs, roofMat); plates = meshOf(pl, Object.assign(flatMat.clone(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), false); plates.receiveShadow = true;
+    scene.add(city3, city3F, cityG, cityOther, cityRoof, plates);
   }
   const markHide = new Set();
 
@@ -970,11 +1009,11 @@ async function openCity(cityUrl, root, api, opt = {}) {
       const r = hash(a * 31 + b * 7 + .5); if (r < .38) { y.fillStyle = r < .08 ? "#B8C8FF" : r < .2 ? "#FFD9A0" : "#FFC070"; y.fillRect(X + 21, Y + 13, 22, 36); } }
     x.fillStyle = "#fff"; x.fillRect(0, 0, 8, 8); y.fillStyle = "#000"; y.fillRect(0, 0, 8, 8);   // Ecke für Dächer: weiß, nie beleuchtet
     const winTex = cvTex(cA, true), litTex = cvTex(cB, true), RUV = [1 / 64 / WN * 3, 1 - 1 / 64 / WN * 3];
-    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 }), vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 }), vcMat = dachPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
     let NI = 0;
-    const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }; c.userData = { fade: 1, F, I };
-      c.onBeforeCompile = sh => { sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
-      c.customProgramCacheKey = () => "kfade" + (c.map ? 1 : 0); m.material = c; mats.push(c); }); o.userData.mats = mats; };
+    const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }, vor = m.material.onBeforeCompile, vk = m.material.userData.dach ? "d" : ""; c.userData = { fade: 1, F, I };
+      c.onBeforeCompile = (sh, r) => { vor?.call(c, sh, r); sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
+      c.customProgramCacheKey = () => "kfade" + (c.map ? 1 : 0) + vk; m.material = c; mats.push(c); }); o.userData.mats = mats; };
     const setFade = (o, f, inv) => { for (const m of o.userData.mats) { m.userData.F.value = f; m.userData.I.value = inv; } };
     const drop = o => { scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material?.userData?.fade) c.material.dispose(); }); };
     const mkGeo = (P, Cc, U) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); if (U) g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g; };
@@ -3214,7 +3253,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (!on) return;
     if (NIGHT < .3 && near > .5 && (snd.birdT -= dt) < 0) { snd.birdT = 2 + Math.random() * 6; chirp(); }
     const h = new Date().getHours(); if (h !== snd.hour) { snd.hour = h; if (MARKS.some(m => KIRCHE.has(m.type) && markDone(m)) && h >= 8 && h <= 21) peal(Math.min(12, h % 12 || 12)); } }
-  function stepTalk(dt) { if (runde || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
+  function stepTalk(dt) { if (runde || gsAktiv || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
     const vis = people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 260); if (!vis.length) return;
     const p = vis[Math.floor(Math.random() * vis.length)]; _v.set(p.px, hAt(p.px, p.pz) + 2.3, p.pz).project(camera); if (Math.abs(_v.x) > .9 || Math.abs(_v.y) > .9 || _v.z > 1) return;
     const ws = W.built.slice(0, built), w = ws.length && Math.random() < .75 ? ws[Math.floor(Math.random() * ws.length)] : null;
@@ -3223,6 +3262,59 @@ async function openCity(cityUrl, root, api, opt = {}) {
       label("❓ " + txt, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "frage", 8, () => askSheet(q, fr2de)); return; }
     const L = w ? (NOUN.test(w.en) ? SATZ_N : SATZ_X) : SATZ_0, S2 = L[Math.floor(Math.random() * L.length)], txt = S2[0].replace("{w}", w ? w.en : ""), de = S2[1].replace("{d}", w ? deAkk(w.de, S2[2]) : "").replace("{w}", w ? w.en : "");
     label("💬 " + txt, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "bubble", 4, () => satzSheet(txt, de)); }
+  // ---------- Gespräche (David 22.12.2026): zwei Leute begegnen sich und reden kurz miteinander, oder jemand spricht das Kind an ----------
+  // Texte in stadt.json „gespraeche“ (selbst geschrieben, keine Buchtexte). Gerätestimme mit zwei Tonlagen. Die Antworten des Kindes zählen NICHT im Karteikasten.
+  const GS = city.gespraeche, SPR = city.sprache || "en-GB"; let gsT = 12, gsAktiv = null, gsZwang = null; // gsZwang nur für Tests: "frage" oder "dialog"
+  const stimmen = () => { try { return speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith(SPR.slice(0, 2))); } catch (e) { return []; } };
+  const sprich = (txt, wer) => { if (!api.say) return; if (!("speechSynthesis" in window)) return api.say(txt);
+    try { const u = new SpeechSynthesisUtterance(txt), vs = stimmen(), eig = vs.filter(v => v.lang.replace("_", "-") === SPR); u.lang = SPR; u.rate = .9; u.pitch = wer ? 1.25 : .85;
+      const wahl = eig.length ? eig : vs; if (wahl.length) u.voice = wahl[wer % wahl.length]; speechSynthesis.speak(u); } catch (e) { api.say(txt); } };
+  const sprichAlle = (zeilen, wer0 = 0) => { try { speechSynthesis.cancel(); } catch (e) {} zeilen.forEach((z, k) => sprich(z[0], (wer0 + k) % 2)); };
+  const normEn = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  function gespraechSheet(d) {
+    sheet(`<div class="s-h">Zwei Leute reden miteinander:</div>${d.z.map((z, k) => `<div class="s-en" style="font-size:19px;margin:6px 0;text-align:${k % 2 ? "right" : "left"}">${k % 2 ? "" : "🧑 "}${esc(z[0])}${k % 2 ? " 👩" : ""}<div class="s-de gs-de" hidden style="font-size:14px">${esc(z[1])}</div></div>`).join("")}
+      <div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-gsay">🔊 Noch mal</button>` : ""}<button class="s-btn" id="s-gde">Was heißt das?</button></div>`);
+    if ($("#s-gsay")) $("#s-gsay").onclick = () => sprichAlle(d.z); $("#s-gde").onclick = () => { el.querySelectorAll("#s-sheet .gs-de").forEach(x => x.hidden = false); $("#s-gde").hidden = true; }; }
+  function frageSheet(f) {
+    const opts = f.a.slice().sort(() => Math.random() - .5), mic = SRC;
+    sheet(`<div class="s-h">${esc(GS.anredeDe || "Jemand spricht dich an:")}</div><div class="s-en" style="font-size:22px">${esc(f.f[0])}</div><div class="s-de" id="s-fde" hidden>${esc(f.f[1])}</div>
+      <div class="s-pills">${mic ? `<button class="s-btn s-act red" id="s-gmic">🎤 Laut antworten</button>` : ""}${api.say ? `<button class="s-btn s-act" id="s-fsay2">🔊</button>` : ""}<button class="s-btn" id="s-fdeb">Was heißt das?</button></div>
+      <div class="s-quiz">${opts.map((o, k) => `<button class="s-btn" data-k="${k}">${esc(o[0])}</button>`).join("")}</div><div class="s-how" id="s-gres" hidden></div>`);
+    sprichAlle([f.f], 1); if ($("#s-fsay2")) $("#s-fsay2").onclick = () => sprichAlle([f.f], 1); $("#s-fdeb").onclick = () => { $("#s-fde").hidden = false; $("#s-fdeb").hidden = true; };
+    let fertig = false; const gut = opts.find(o => o[2]);
+    const done = (o, gesagt) => { if (fertig) return; fertig = true; const ok = !!o[2]; el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(x => { x.disabled = true; if (opts[+x.dataset.k][2]) x.classList.add("ok"); }); if ($("#s-gmic")) $("#s-gmic").disabled = true;
+      api.sound?.(ok ? "good" : "bad"); const antw = ok ? f.dank : f.nein; sprichAlle([antw], 1);
+      const r = $("#s-gres"); r.hidden = false; r.innerHTML = (ok ? `${gesagt ? "Super gesagt! " : "Passt! "}` : `Das passt hier nicht. Besser: <b>${esc(gut[0])}</b> (${esc(gut[1])})<br>`) + `Die Person sagt: „${esc(antw[0])}“ <small>(${esc(antw[1])})</small>`; };
+    el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(b => b.onclick = () => { const o = opts[+b.dataset.k]; if (!o[2]) b.classList.add("no"); done(o, false); });
+    if ($("#s-gmic")) $("#s-gmic").onclick = () => { const btn = $("#s-gmic"), r = $("#s-gres"); let rec; try { rec = new SRC(); } catch (e) { btn.hidden = true; return; }
+      rec.lang = SPR; rec.maxAlternatives = 5; rec.interimResults = false; btn.textContent = "🎤 Ich höre zu …";
+      rec.onresult = e => { const alts = [...e.results[0]].map(a => normEn(a.transcript)), treffer = o => { const w = normEn(o[0]).split(" ").filter(x => x.length > 2); return alts.some(a => w.filter(x => (" " + a + " ").includes(" " + x + " ")).length >= Math.max(1, Math.ceil(w.length * .6))); };
+        const o = opts.find(treffer); if (o) done(o, true); else { r.hidden = false; r.innerHTML = `Ich habe „${esc(alts[0] || "")}“ verstanden. Sag es noch einmal oder tipp die Antwort.`; } };
+      rec.onerror = rec.onend = () => { if (!fertig) btn.textContent = "🎤 Laut antworten"; }; try { rec.start(); } catch (e) {} }; }
+  function stepGespraech(dt) {
+    if (!GS || runde || inRoom || !showPeople) return;
+    if (gsAktiv) { const a = gsAktiv;
+      if (a.k < 0) { // erst aufeinander zugehen, dann stehen bleiben
+        if ((a.frist -= dt) < 0) { gsAktiv = null; return; }
+        if (!a.sofort && Math.abs(a.p.d - a.q.d) > 1.4) return;
+        const lang = a.d.z.reduce((t, z) => t + 1.6 + z[0].split(" ").length * .42, 0) + 2; a.p.halt = a.q.halt = lang; a.p.mit = a.q; a.q.mit = a.p; a.k = 0; a.t = .5; return; }
+      a.t -= dt; if (a.t > 0) return; const z = a.d.z[a.k]; if (!z) { gsAktiv = null; return; }
+      const sp = a.k % 2 ? a.q : a.p, dauer = 1.6 + z[0].split(" ").length * .42; label("💬 " + z[0], sp.px, hAt(sp.px, sp.pz) + 2.3, sp.pz, "bubble", dauer + .6, () => gespraechSheet(a.d));
+      if (a.laut) sprich(z[0], a.k % 2); a.k++; a.t = dauer; return; }
+    if ((gsT -= dt) > 0 || cam.dist > 300 || !people.length) return; gsT = 14 + Math.random() * 10;
+    const vis = people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220 && (_v.set(p.px, hAt(p.px, p.pz) + 2.3, p.pz).project(camera), Math.abs(_v.x) < .85 && Math.abs(_v.y) < .85 && _v.z < 1));
+    if (!vis.length) return; const p = vis[Math.floor(Math.random() * vis.length)];
+    const zw = gsZwang; gsZwang = null; if (GS.fragen?.length && (zw ? zw === "frage" : Math.random() < .4)) { const f = GS.fragen[Math.floor(Math.random() * GS.fragen.length)], an = GS.anrede?.[Math.floor(Math.random() * GS.anrede.length)] || "Excuse me!";
+      if (p.r) { p.halt = 10; p.mit = { px: camera.position.x, pz: camera.position.z }; } label("🙋 " + an, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "frage", 10, () => frageSheet(f)); if (Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 120) sprich(an, 1); return; }
+    // zwei Leute, die sich auf demselben Weg entgegenkommen; sonst zwei, die schon dicht beieinander sind
+    const geher = vis.filter(o => o.r && !o.stand && !(o.halt > 0)), nah = o => Math.hypot(o.px - camera.position.x, o.pz - camera.position.z);
+    let paar = null, best = 1e9;
+    for (const a of geher) for (const b of geher) { if (a === b) continue; const vorn = (b.d - a.d) * a.dir;
+      const gut = a.r === b.r && a.dir !== b.dir && vorn > 1.5 && vorn < 45 ? vorn : Math.hypot(a.px - b.px, a.pz - b.pz) < 5 ? 0 : -1; if (gut < 0) continue;
+      const w = nah(a) + gut * 2; if (w < best) { best = w; paar = [a, b, gut === 0]; } }
+    if (!paar) return;
+    const art = WETTER.art, passend = GS.dialoge.filter(d => !d.wetter || d.wetter === art), d = passend[Math.floor(Math.random() * passend.length)];
+    gsAktiv = { d, p: paar[0], q: paar[1], k: -1, t: 0, frist: 30, sofort: paar[2], laut: nah(paar[0]) < 140 }; }
   function stepBonus(dt) { balloons.forEach((g, k) => { const u = g.userData; u.a += dt * u.sp; g.position.set(home.x + Math.cos(u.a) * u.r, u.y + Math.sin(T * .4 + k) * 4, home.z + Math.sin(u.a) * u.r); u.eM.emissiveIntensity = NIGHT * (.35 + .25 * Math.max(0, Math.sin(T * 3 + k * 2))); });
     if (BONUS >= 3 && NIGHT > .5 && !inRoom && (fwT -= dt) < 0) { fwT = 2.5 + Math.random() * 3; const a = Math.random() * 6.28, r = Math.random() * 260; burst(home.x + Math.cos(a) * r, 120 + Math.random() * 60, home.z + Math.sin(a) * r, 90, "fire"); } }
 
@@ -3644,8 +3736,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // ---------- Bauen ----------
   const growing = [];
   function grow(i, delay, fx = true, dur = .9, et = 0) {
-    const m = meta[i], walls = Bag(), other = Bag(), gb = Bag(); house(i, walls, other, shownTier[i] ?? 1, [-m.x, -m.lo, -m.z], gb);
-    const g = new THREE.Group(); g.add(meshOf(walls, (shownTier[i] ?? 1) >= 2 ? wallMatF : wallMat), meshOf(gb, groundMat), meshOf(other, flatMat)); g.position.set(m.x, m.lo, m.z); g.scale.y = .001; g.visible = false; scene.add(g);
+    const m = meta[i], walls = Bag(), other = Bag(), gb = Bag(), rb = Bag(); house(i, walls, other, shownTier[i] ?? 1, [-m.x, -m.lo, -m.z], gb, rb);
+    const g = new THREE.Group(); g.add(meshOf(walls, (shownTier[i] ?? 1) >= 2 ? wallMatF : wallMat), meshOf(gb, groundMat), meshOf(other, flatMat), meshOf(rb, roofMat)); g.position.set(m.x, m.lo, m.z); g.scale.y = .001; g.visible = false; scene.add(g);
     growing.push({ i, g, t: -delay, fx, dur, et, k: -1 });
   }
   function stepGrow(dt) {
@@ -3941,7 +4033,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bodenNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -3957,6 +4049,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     figurenStart();
     people.forEach(p => {
       if (p.stand) { placePerson(p, p.x, p.z, Math.sin(T * .3 + p.k) * .5, 0, 0); return; }
+      if (p.halt > 0) { p.halt -= dt; const o = p.mit; placePerson(p, p.px, p.pz, o ? Math.atan2(o.px - p.px, o.pz - p.pz) : 0, 0, 0); return; }   // bleibt fürs Gespräch stehen
       p.d += p.sp * dt * p.dir; if (p.d > p.r.len || p.d < 0) { if (Math.random() < .5) { p.dir *= -1; p.d = clamp(p.d, 0, p.r.len); } else { p.r = pickWay(); p.d = Math.random() * p.r.len; } }
       const q = at(p.r, p.d), yaw = q.a + (p.dir > 0 ? 0 : Math.PI), ph = T * p.sp * 5 / p.s + p.ph;
       placePerson(p, q.x + Math.cos(q.a) * p.side, q.z - Math.sin(q.a) * p.side, yaw, Math.sin(ph) * .55, Math.abs(Math.cos(ph)) * .05);
@@ -4017,7 +4110,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
 
   rebuild(); hud(); applyTime(); placeCam();
   // Bis alle Shader übersetzt sind, bleibt der Hinweis stehen; das erste Bild kommt erst danach (siehe Ende von openCity)
-  const ladeHinweis = document.createElement("div"); ladeHinweis.className = "s-load"; ladeHinweis.textContent = "Die Stadt wird gebaut …"; el.append(ladeHinweis);
 
   function restart() {
     if (!alive) return;
@@ -4094,6 +4186,63 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (isFinite(hh) && hh >= 6 && rr <= 400) { ML.ok = true; ML.sp.forEach((l, k) => { const a = k * Math.PI / 2 + .6; l.distance = rr * 3.2; l.position.set(c.x + Math.cos(a) * rr * 1.05, bb.min.y + 1.5, c.z + Math.sin(a) * rr * 1.05); l.target.position.set(c.x, bb.min.y + hh * .62, c.z); l.target.updateMatrixWorld(); }); } } }
     ML.sp.forEach(l => l.intensity = ML.ok && NIGHT > .05 ? NIGHT * 3.2 : 0); }
   function modellStep() { const now = performance.now(); if (!modellLook || !ML.bereit || now < ML.t) return; ML.t = now + 1500; NB.uHell.value = 1 - NIGHT; nebelAlle(); nebelMaske(); strahlerStep(); }
+  // ---------- Bau-Vorschau (David 22.12.2026): ein Haus oder ein Wahrzeichen per Regler in Bauabschnitten zeigen, mit Gerüst ----------
+  // Nur für Vorschau-Seiten (london-vorschau.html); im Spiel nicht benutzt. Ändert keinen Spielstand.
+  const BV = { haus: null };
+  function bvHausWeg() { const h = BV.haus; if (!h) return; scene.remove(h.g, h.ger); h.g.traverse(o => { o.geometry?.dispose(); }); h.ger.traverse(o => o.geometry?.dispose()); BV.haus = null; }
+  function bvHausNeu() {
+    bvHausWeg(); const tx = cam.tx, tz = cam.tz; let best = -1, bd = 1e9;
+    for (let i = 0; i < N; i++) { const m = meta[i]; if (owner[i] >= 0 || m.kind === 6 || m.a < 60 || m.a > 400) continue; const q = Math.hypot(m.x - tx, m.z - tz); if (q < bd) { bd = q; best = i; } }
+    if (best < 0) for (let i = 0; i < N; i++) { const q = Math.hypot(meta[i].x - tx, meta[i].z - tz); if (meta[i].a > 60 && q < bd) { bd = q; best = i; } }
+    if (best < 0) return null;
+    const i = best, m = meta[i], tier = 3, walls = Bag(), other = Bag(), gb = Bag(), rb = Bag(); house(i, walls, other, tier, [-m.x, -m.lo, -m.z], gb, rb);
+    const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), m.lo), mit = mat => { const c = mat.clone(); c.clippingPlanes = [clip]; return c; };
+    const g = new THREE.Group(); g.add(meshOf(walls, mit(wallMatF)), meshOf(gb, mit(groundMat)), meshOf(other, mit(flatMat)), meshOf(rb, mit(roofMat))); g.position.set(m.x, m.lo, m.z); scene.add(g);
+    // Gerüst: Stiele alle ~2,5 m rund um den Grundriss (1 m Abstand), Bohlen und Geländer je 2 m Höhe
+    const H = m.top - m.lo + 2, aus = [], n = m.pts.length;
+    for (let k = 0; k < n; k++) { const [x0, z0] = m.pts[k], [x1, z1] = m.pts[(k + 1) % n], L = Math.hypot(x1 - x0, z1 - z0); if (L < .5) continue;
+      const nx = (z1 - z0) / L, nz = -(x1 - x0) / L, st = Math.max(1, Math.round(L / 2.5)); aus.push({ x0: x0 + nx * 1.1, z0: z0 + nz * 1.1, x1: x1 + nx * 1.1, z1: z1 + nz * 1.1, L, st, nx, nz }); }
+    // Richtung nach außen prüfen (Grundriss gegen den Uhrzeigersinn oder mit): Stiel muss weiter von der Mitte weg sein als die Kante
+    aus.forEach(e => { const mx = (e.x0 + e.x1) / 2, mz = (e.z0 + e.z1) / 2; if (Math.hypot(mx - m.x, mz - m.z) < Math.hypot(mx - e.nx * 2.2 - m.x, mz - e.nz * 2.2 - m.z)) { e.x0 -= e.nx * 2.2; e.z0 -= e.nz * 2.2; e.x1 -= e.nx * 2.2; e.z1 -= e.nz * 2.2; } });
+    const lagen = Math.ceil(H / 2), stiele = [], bohlen = [], netz = [];
+    aus.forEach(e => { for (let s2 = 0; s2 <= e.st; s2++) { const f = s2 / e.st; stiele.push([e.x0 + (e.x1 - e.x0) * f, e.z0 + (e.z1 - e.z0) * f]); }
+      for (let l = 1; l <= lagen; l++) bohlen.push({ e, y: l * 2 }); });
+    const ger = new THREE.Group(), stahl = new THREE.MeshLambertMaterial({ color: "#9AA3A8" }), holz = new THREE.MeshLambertMaterial({ color: "#B8874E" }), grn = new THREE.MeshLambertMaterial({ color: "#2F7D4A", transparent: true, opacity: .32, side: THREE.DoubleSide, depthWrite: false });
+    const sG = new THREE.CylinderGeometry(.05, .05, 1, 5).translate(0, .5, 0), sI = new THREE.InstancedMesh(sG, stahl, stiele.length); ger.add(sI);
+    const bG = new THREE.BoxGeometry(1, .06, .7), bI = new THREE.InstancedMesh(bG, holz, bohlen.length); ger.add(bI);
+    const rG = new THREE.BoxGeometry(1, .05, .05), rI = new THREE.InstancedMesh(rG, stahl, bohlen.length); ger.add(rI);
+    const nG = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), nI = new THREE.InstancedMesh(nG, grn, aus.length); ger.add(nI);
+    // Kran neben dem Haus
+    const kr = new THREE.Group(), gelb = new THREE.MeshLambertMaterial({ color: "#F2B705" }), kh = H + 8;
+    kr.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, kh, 1.1).translate(0, kh / 2, 0), gelb)); const ausl = new THREE.Mesh(new THREE.BoxGeometry(m.r * 2 + 10, .9, .9).translate(m.r + 3, kh, 0), gelb); kr.add(ausl);
+    kr.add(new THREE.Mesh(new THREE.BoxGeometry(4, 1.6, 1.6).translate(-3, kh, 0), new THREE.MeshLambertMaterial({ color: "#666" })));
+    const seil = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1, 4).translate(0, -.5, 0), stahl), last = new THREE.Mesh(new THREE.BoxGeometry(1.6, .5, 1), holz); kr.add(seil, last);
+    const ka = Math.atan2(m.z - cam.tz, m.x - cam.tx) + Math.PI * .75, kx = m.x + Math.cos(ka) * (m.r + 5), kz = m.z + Math.sin(ka) * (m.r + 5); kr.position.set(kx, hAt(kx, kz), kz); ger.add(kr);
+    ger.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); scene.add(ger);
+    BV.haus = { i, m, g, ger, clip, stiele, bohlen, aus, sI, bI, rI, nI, kr, seil, last, ausl, H, kh, lagen };
+    flyTo(m.x, m.g + m.h * .4, m.z, clamp(m.h * 3 + m.r * 5, 40, 120), 1.1, undefined, 1.2); bvHaus(0); return m.name || "Haus";
+  }
+  const _hvM = new THREE.Matrix4(), _hvQ = new THREE.Quaternion(), _hvS = new THREE.Vector3(), _hvP = new THREE.Vector3(), _hvY = new THREE.Vector3(0, 1, 0);
+  function bvHaus(p) { const h = BV.haus; if (!h) return; const m = h.m, top = m.top - m.lo;
+    // Abschnitte: 0–.08 Baugrube/Gerüst kommt · .08–.85 Mauern Stockwerk für Stockwerk · .85–.93 Dach · .93–1 Gerüst und Kran weg
+    const wand = p < .08 ? .02 : p < .85 ? .02 + (p - .08) / .77 * (m.h * .82) : p < .93 ? m.h * .82 + (p - .85) / .08 * (top - m.h * .82 + .5) : top + 5;
+    h.clip.constant = m.lo + wand; const gh = p < .08 ? p / .08 * 2 : p < .93 ? Math.min(h.H, wand + 2.2) : Math.max(0, h.H * (1 - (p - .93) / .07)), weg = p >= .995;
+    h.ger.visible = !weg && gh > .05;
+    h.stiele.forEach(([x, z], k) => { const y = hAt(x, z); _hvM.compose(_hvP.set(x, y, z), _hvQ.identity(), _hvS.set(1, Math.max(.01, gh + m.lo - y + 1), 1)); h.sI.setMatrixAt(k, _hvM); }); h.sI.instanceMatrix.needsUpdate = true;
+    h.bohlen.forEach(({ e, y }, k) => { const vis = y <= gh, mx = (e.x0 + e.x1) / 2, mz = (e.z0 + e.z1) / 2, a = Math.atan2(e.z1 - e.z0, e.x1 - e.x0);
+      _hvQ.setFromAxisAngle(_hvY, -a); _hvM.compose(_hvP.set(mx, m.lo + y, mz), _hvQ, _hvS.set(vis ? e.L + 2.2 : 0, 1, vis ? 1 : 0)); h.bI.setMatrixAt(k, _hvM);
+      _hvM.compose(_hvP.set(mx + e.nx * .4, m.lo + y + 1, mz + e.nz * .4), _hvQ, _hvS.set(vis ? e.L + 2.2 : 0, 1, vis ? 1 : 0)); h.rI.setMatrixAt(k, _hvM); });
+    h.bI.instanceMatrix.needsUpdate = h.rI.instanceMatrix.needsUpdate = true;
+    h.aus.forEach((e, k) => { const a = Math.atan2(e.z1 - e.z0, e.x1 - e.x0); _hvQ.setFromAxisAngle(_hvY, -a); _hvM.compose(_hvP.set((e.x0 + e.x1) / 2 + e.nx * .45, m.lo + 1, (e.z0 + e.z1) / 2 + e.nz * .45), _hvQ, _hvS.set(e.L + 2.2, Math.max(.01, gh - 1), 1)); h.nI.setMatrixAt(k, _hvM); }); h.nI.instanceMatrix.needsUpdate = true;
+    const dx = m.x - h.kr.position.x, dz = m.z - h.kr.position.z, ab = Math.hypot(dx, dz) * (.75 + .25 * Math.sin(p * 40));   // Ausleger zeigt aufs Haus und schwenkt ein wenig
+    h.kr.visible = p < .97; h.kr.rotation.y = Math.atan2(-dz, dx) + Math.sin(p * 23) * .25; const lh = h.kh - (m.lo + wand + 1.5 - h.kr.position.y); h.seil.position.set(ab, h.kh, 0); h.seil.scale.y = Math.max(.5, lh); h.last.position.set(ab, h.kh - lh, 0); }
+  function bvMark(name, p) { const s2 = sites.find(x => x.mk.name === name); if (!s2) return false; sites.forEach(x => { if (x !== s2 && x.force != null) { x.force = null; } });
+    s2.force = p; if (p < 1) { s2.finished = false; s2.fall = 0; s2.g.visible = true; s2.g.position.y = 0; s2.g.scale.setScalar(1); s2.p = s2.pGoal = s2.pRes = p; siteLevel(s2, p); } return true; }
+  const bauVorschau = { haus: () => bvHausNeu(), hausStufe: p => bvHaus(p), hausWeg: bvHausWeg,
+    wahrzeichen: () => sites.map(x => x.mk.name),
+    zeige(name) { const o = marks.find(x => x.userData.mk.name === name); if (!o) return; const mk = o.userData.mk, b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+      flyTo(mk.x, b.min.y + sz.y * .35, mk.z, clamp(Math.max(sz.x, sz.z) * 1.6, 60, 380), 1.05, undefined, 1.4); },
+    stufe: (name, p) => bvMark(name, p) };
   const stilApi = {
     // o: { look: "leer"|"normal"|"modell"|"skizze", anteil: 0..1, stufen: true, wz: bool, bau: 0..1, nebel: Dichte, fall, farbe, stunde, licht: bool }
     set(o = {}) { STIL.nb = true;
@@ -4157,8 +4306,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Shader vorab übersetzen (David 22.12.: Paris braucht beim Öffnen lange). Mit KHR_parallel_shader_compile übersetzt das Handy
   // im Hintergrund, statt beim ersten Bild alle Programme nacheinander zu bauen. Höchstens 10 s warten, dann einfach anfangen.
   try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 10000))]); } catch (e) {}
-  ladeHinweis.remove();
+  try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
+  balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, _probe: { tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
