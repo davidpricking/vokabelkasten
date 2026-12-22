@@ -349,7 +349,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const est = kind === 6 ? 4 + hash(i) * 3 : a < 25 ? 3.2 : (g > (HL?.height ?? 60) * .55 ? 2 + Math.floor(hash(i) * 3) : 4 + Math.floor(hash(i + 7) * 3)) * 3.1 + .8;
     const df = data.dach?.[i] || null, h = df ? (df.length > 2 ? Math.max(df[5], df[6]) : df[1]) / 10 : row[0] ? row[0] / 10 : est;   // gemessen: h bis zum First
     let d = 0, dd = 1e9; DIST.forEach(([, x, z, bonus], k) => { const q = Math.hypot(cx - x, cz - z) - bonus; if (q < dd) { dd = q; d = k; } });
-    meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d, df, dach: data.dach ? +data.dach[i] || 0 : 0 };
+    meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d, df, dach: data.dachstoff ? +data.dachstoff[i] || 0 : 0 };
   }
   // Plätze aus rotem Ziegel mit Werksteinecken und hohen Schieferdächern (Place des Vosges): Häuser im Ring [innen, außen] um das Wahrzeichen
   (data.landmarks || []).forEach(mk => { if (!mk.ziegel) return; const cr = Math.cos(mk.rot || 0), sr = Math.sin(mk.rot || 0), [ri, ra] = mk.ziegel;
@@ -534,7 +534,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       u += len;
     }
     // Dach: Mansarde aus Zink (Ring nach innen geschoben), bei verwinkelten Grundrissen ein flaches Dach mit Brüstung
-    // Dachart aus dem Dachmaterial (IGN BD TOPO, data.dach): 1 Ziegel = steiles Walmdach, 2 Schiefer / 3 Zink = Mansarde, 4 Beton / 9 Sonstiges = flach
+    // Dachart aus dem Dachmaterial (IGN BD TOPO, data.dachstoff): 1 Ziegel = steiles Walmdach, 2 Schiefer / 3 Zink = Mansarde, 4 Beton / 9 Sonstiges = flach
     const da = m.dach, steil = da === 1 && !LONDON && tier !== 0;
     const D = steil ? clamp(m.r * .75, 1.5, 7) : LONDON ? clamp(m.r * .45, 1, 3.2) : clamp(m.r * .35, .8, 2.2), MS = da === 4 || da === 9 || FD || m.df?.[0] === 1 ? null : mansarde(pts, [], D), inner = MS ? MS.ring : [];
     const rh = steil && MS ? Math.min(6.5, MS.d * .85) : m.ziegel ? Math.min(6.5, m.h * .5) : LONDON ? Math.min(3.4, m.h * .35) : Math.min(2.6, m.h * .3);
