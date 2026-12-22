@@ -612,8 +612,17 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Bänke (zur nächsten Straße gedreht) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
   if (data.benches) { const bp = decode(data.benches, 0), seg = [];
     data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) seg.push(p[k - 1], p[k]); });
-    const face = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < seg.length; k += 2) { const a = seg[k], b = seg[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), qx = a[0] + t * dx, qz = a[1] + t * dz, d = Math.hypot(x - qx, z - qz);
-      if (d < bd) { bd = d; ry = Math.atan2(qx - x, qz - z); } } return ry; };
+    // nächste Straße über ein 25-m-Raster suchen statt über alle Straßenstücke (gleiches Ergebnis, auch bei Gleichstand das erste Stück)
+    const BG = 25, BS = new Map(), bk = (i, j) => i * 65536 + j;
+    for (let k = 0; k < seg.length; k += 2) { const a = seg[k], b = seg[k + 1];
+      for (let i = Math.floor(Math.min(a[0], b[0]) / BG); i <= Math.floor(Math.max(a[0], b[0]) / BG); i++) for (let j = Math.floor(Math.min(a[1], b[1]) / BG); j <= Math.floor(Math.max(a[1], b[1]) / BG); j++) { const q = bk(i, j); (BS.get(q) || BS.set(q, []).get(q)).push(k); } }
+    const face = (x, z) => { let bd = 1e9, bkk = -1, ry = 0; const ci = Math.floor(x / BG), cj = Math.floor(z / BG);
+      const test = k => { const a = seg[k], b = seg[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), qx = a[0] + t * dx, qz = a[1] + t * dz, d = Math.hypot(x - qx, z - qz);
+        if (d < bd || (d === bd && k < bkk)) { bd = d; bkk = k; ry = Math.atan2(qx - x, qz - z); } };
+      for (let r = 0; r <= 200; r++) {   // Ring um Ring; fertig, sobald nichts Näheres mehr außerhalb liegen kann
+        for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) { if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r) continue; const L = BS.get(bk(i, j)); if (L) for (const k of L) test(k); }
+        if (bd < r * BG) break; }
+      return ry; };
     const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .08, .5).translate(0, .45, 0), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), back = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .45, .06).translate(0, .75, -.24), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), legs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .45, .4).translate(0, .22, 0), new THREE.MeshLambertMaterial({ color: "#2B2E31" }), bp.length);
     bp.forEach(([x, z], k) => { _m.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(0, face(x, z), 0)), _s.set(1, 1, 1)); bench.setMatrixAt(k, _m); back.setMatrixAt(k, _m); _s.set(1, 1, .25); _m.compose(_v, _q, _s); legs.setMatrixAt(k, _m); });
     bench.castShadow = back.castShadow = true; scene.add(bench, back, legs); }
@@ -3697,7 +3706,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const onVis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!raf && alive) { clock.getDelta(); frame(); } };
   document.addEventListener("visibilitychange", onVis);
 
-  rebuild(); hud(); applyTime(); placeCam(); frame(); intro();
+  rebuild(); hud(); applyTime(); placeCam();
+  // Bis alle Shader übersetzt sind, bleibt der Hinweis stehen; das erste Bild kommt erst danach (siehe Ende von openCity)
+  const ladeHinweis = document.createElement("div"); ladeHinweis.className = "s-load"; ladeHinweis.textContent = "Die Stadt wird gebaut …"; el.append(ladeHinweis);
 
   function restart() {
     if (!alive) return;
@@ -3834,6 +3845,11 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bereit: () => !tour
   };
   ML.bereit = true; lookBtn(); if (modellLook) modellAn(true);
+  // Shader vorab übersetzen (David 22.12.: Paris braucht beim Öffnen lange). Mit KHR_parallel_shader_compile übersetzt das Handy
+  // im Hintergrund, statt beim ersten Bild alle Programme nacheinander zu bauen. Höchstens 10 s warten, dann einfach anfangen.
+  try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 10000))]); } catch (e) {}
+  ladeHinweis.remove();
+  if (alive) { if (!raf) frame(); intro(); }
   return { close, runde: rundeApi, stil: stilApi, _probe: { marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
