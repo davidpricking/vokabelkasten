@@ -3080,8 +3080,34 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const verteilen = () => { mitte = [cam.tx, cam.tz]; let rr = 0; const nah = treePts.filter(([x, z]) => Math.abs(x - cam.tx) < 70 && Math.abs(z - cam.tz) < 70 && inGruen(x, z)).sort((a, b) => Math.hypot(a[0] - cam.tx, a[1] - cam.tz) - Math.hypot(b[0] - cam.tx, b[1] - cam.tz)).slice(0, 8);
       eh.forEach((e, i) => { const t = nah.length ? nah[rr++ % nah.length] : null; e.ok = !!t; e.g.visible = e.ok; if (!t) return; e.bx = t[0]; e.bz = t[1]; e.x = e.tx = t[0] + (Math.random() - .5) * 10; e.z = e.tz = t[1] + (Math.random() - .5) * 10; e.t = Math.random() * 3; }); };
     const rd = city.rehe?.[teilFile], NR = rd ? (lite ? 3 : 6) : 0, rehe = Array.from({ length: NR }, (_, k) => { const a = k / NR * 6.28, r = rd[2] * .4 * Math.random(); return { g: reh(k), x: rd[0] + Math.cos(a) * r, z: rd[1] + Math.sin(a) * r, yaw: Math.random() * 6.28, t: Math.random() * 5, gehen: 0, ph: Math.random() * 6 }; });
+    // Echte Modelle (Sketchfab, CC BY, Quelle in stadt.json): Grauhörnchen und Rothirsch, erst laden, wenn Tiere zu sehen sind; bis dahin bleiben die einfachen Formen
+    // Hirsch: Beine schwingen beim Gehen und der Hals senkt sich zum Grasen, beides im Vertex-Shader (Modell: Kopf zeigt nach +z, Füße bei y 0)
+    let modelle = 0;
+    const tierShader = (m, u, ganz) => { m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uPh, uGehen, uKopf;").replace("#include <begin_vertex>", `#include <begin_vertex>
+        { float hw = smoothstep(.85, .25, transformed.y) * (1. - step(1., ${ganz ? "1." : "0."}));
+          float s = sin(uPh + (transformed.z > 0. ? 0. : 3.14) + (transformed.x > 0. ? 3.14 : 0.)) * .32 * uGehen;
+          transformed.z += (.85 - transformed.y) * s * hw;
+          float kw = ${ganz ? "1." : "smoothstep(.3, .62, transformed.z) * smoothstep(.8, 1.1, transformed.y)"};
+          vec2 q = transformed.yz - vec2(1.1, .42); float c = cos(uKopf * kw), sn = sin(uKopf * kw);
+          transformed.yz = vec2(1.1, .42) + vec2(q.x * c - q.y * sn, q.x * sn + q.y * c); }`); };
+      m.customProgramCacheKey = () => "hirsch" + (ganz ? 1 : 0); };
+    const ladeModelle = async () => { modelle = 1;
+      try { const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), url = f => new URL("tiere/" + f, import.meta.url).href;
+        const lam = (old, farbe) => { const mat = new THREE.MeshLambertMaterial({ map: old.map, color: C(farbe || "#FFFFFF") }); old.dispose(); return mat; };
+        const [eG, hG] = await Promise.all([loader.loadAsync(url("eichhoernchen.glb")), rehe.length ? loader.loadAsync(url("hirsch.glb")) : null]); if (!alive) return;
+        // Paris hat rote Eichhörnchen, London graue: das graue Modell wird in Paris rotbraun getönt
+        const eM = []; eG.scene.traverse(c => { if (c.isMesh) { c.material = lam(c.material, city.eichhoernchen === "grau" ? "#FFFFFF" : "#E0A070"); eM.push(c); } });
+        for (const e of eh) { const m = eG.scene.clone(); m.traverse(c => { if (c.isMesh) c.castShadow = true; }); e.g.userData.k.children.forEach(c => { c.visible = false; }); e.g.userData.k.add(m); e.g.scale.setScalar(1.25); }
+        if (hG) rehe.forEach((r, k) => { const u = { uPh: { value: 0 }, uGehen: { value: 0 }, uKopf: { value: 0 } }, m = hG.scene.clone(); r.u = u;
+          m.traverse(c => { if (!c.isMesh) return; const geweih = /Geweih/.test(c.material.name), ganz = geweih || /Augen/.test(c.material.name);
+            if (geweih && k % 3) { c.visible = false; return; }   // nur jeder dritte ist ein Hirsch mit Geweih, die anderen sind Hirschkühe (etwas kleiner)
+            c.material = lam(c.material, geweih ? "#C9B79A" : null); tierShader(c.material, u, ganz); c.castShadow = true; });
+          r.g.children.forEach(c => { c.visible = false; }); r.g.add(m); r.g.userData.hals.visible = false; r.g.scale.setScalar(k % 3 ? .88 : 1); });
+        modelle = 2; } catch (e) { console.warn("Tiermodelle nicht geladen", e); } };
     return { info: () => eh.filter(e => e.ok).map(e => [Math.round(e.x), Math.round(e.z)]), step(dt) {
-      const zeigen = cam.dist < 260 && NIGHT < .5; if (zeigen && Math.hypot(cam.tx - mitte[0], cam.tz - mitte[1]) > 70) verteilen();
+      const zeigen = cam.dist < 260 && NIGHT < .5; if (!modelle && (zeigen || (rehe.length && cam.dist < 450))) ladeModelle(); if (zeigen && Math.hypot(cam.tx - mitte[0], cam.tz - mitte[1]) > 70) verteilen();
       for (const e of eh) { e.g.visible = zeigen && e.ok; if (!e.g.visible) continue; e.t -= dt;
         if (e.t < 0) { if (Math.hypot(e.tx - e.x, e.tz - e.z) < .1) { e.tx = e.bx + (Math.random() - .5) * 12; e.tz = e.bz + (Math.random() - .5) * 12; e.t = .6 + Math.random() * 2.5; } }
         const dx = e.tx - e.x, dz = e.tz - e.z, l = Math.hypot(dx, dz), hop = l > .05 && e.t < 0;
@@ -3091,7 +3117,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
         if (r.t < 0) { r.gehen = Math.random() < .35 ? 1 : 0; r.t = 3 + Math.random() * 7; if (r.gehen) r.yaw += (Math.random() - .5) * 2; }
         const dxr = r.x - rd[0], dzr = r.z - rd[1]; if (Math.hypot(dxr, dzr) > rd[2] * .8) r.yaw = Math.atan2(-dxr, -dzr);
         if (r.gehen) { r.x += Math.sin(r.yaw) * .7 * dt; r.z += Math.cos(r.yaw) * .7 * dt; }
-        r.g.position.set(r.x, hAt(r.x, r.z), r.z); r.g.rotation.y = r.yaw; r.g.userData.hals.rotation.x = r.gehen ? 0 : .9 + Math.sin(T * 2 + r.ph) * .08; } } }; })();
+        r.g.position.set(r.x, hAt(r.x, r.z), r.z); r.g.rotation.y = r.yaw; r.g.userData.hals.rotation.x = r.gehen ? 0 : .9 + Math.sin(T * 2 + r.ph) * .08;
+        if (r.u) { r.ph += dt * (r.gehen ? 5.5 : 0); r.u.uPh.value = r.ph; r.u.uGehen.value += ((r.gehen ? 1 : 0) - r.u.uGehen.value) * Math.min(1, dt * 4); r.u.uKopf.value += ((r.gehen ? 0 : 1.75 + Math.sin(T * .8 + r.ph) * .08) - r.u.uKopf.value) * Math.min(1, dt * 1.5); } } } }; })();
 
   // ---------- Wolken am Himmel, Nebel über geschlossenen Vierteln, Sterne ----------
   const puff = puffTex(); dispose.push(puff);
@@ -4041,6 +4068,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
   try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 10000))]); } catch (e) {}
   ladeHinweis.remove();
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, _probe: { tiere: () => TIERE.info(), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, _probe: { tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
