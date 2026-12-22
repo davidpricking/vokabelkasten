@@ -558,11 +558,21 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const WT = { value: 0 }, WETTER = { schatten: { value: 0 }, lampN: { value: 0 }, art: "klar", b: 0 }, NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
   { const cv = document.createElement("canvas"); cv.width = cv.height = NAH.n; NAH.g = cv.getContext("2d"); NAH.tex = new THREE.CanvasTexture(cv); NAH.tex.colorSpace = THREE.SRGBColorSpace; NAH.tex.anisotropy = 8; dispose.push(NAH.tex);
     NAH.map = { value: NAH.tex }; const gm = ground.material;
-    gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect; sh.uniforms.uWolkS = WETTER.schatten; sh.uniforms.uWT = WT; sh.uniforms.uLampM = NAH.lamp; sh.uniforms.uLampN = WETTER.lampN;
+    gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect; sh.uniforms.uWolkS = WETTER.schatten; sh.uniforms.uWT = WT; sh.uniforms.uLampM = NAH.lamp; sh.uniforms.uNahMask = NAH.mask; sh.uniforms.uLampN = WETTER.lampN;
       sh.vertexShader = "varying vec2 vNahW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvNahW = (modelMatrix * vec4(transformed, 1.0)).xz;");
-      sh.fragmentShader = "uniform sampler2D uNahM, uLampM; uniform vec3 uNahR; uniform float uWolkS, uWT, uLampN; varying vec2 vNahW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      sh.fragmentShader = "uniform sampler2D uNahM, uLampM, uNahMask; uniform vec3 uNahR; uniform float uWolkS, uWT, uLampN; varying vec2 vNahW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
   { vec2 q = (vNahW - uNahR.xy) / uNahR.z; float e = smoothstep(0.0, 0.1, min(min(q.x, q.y), min(1.0 - q.x, 1.0 - q.y)));
-    if (e > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uNahM, vec2(q.x, 1.0 - q.y)).rgb, e); }
+    if (e > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uNahM, vec2(q.x, 1.0 - q.y)).rgb, e);
+    // Struktur aus der Nähe: Gras mit Flecken und Halmen, Steinplatten mit Fugen auf Pflaster (Maske), feine Körnung im Asphalt; blendet mit dem Abstand aus
+    float fw = length(fwidth(vNahW)), nah = e * (1.0 - smoothstep(0.06, 0.3, fw));
+    if (nah > 0.0) { vec3 c = diffuseColor.rgb; float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), lum = dot(c, vec3(0.3, 0.59, 0.11));
+      #define HN(v) fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453)
+      #define VN(v) mix(mix(HN(floor(v)), HN(floor(v) + vec2(1, 0)), smoothstep(0.0, 1.0, fract(v).x)), mix(HN(floor(v) + vec2(0, 1)), HN(floor(v) + vec2(1, 1)), smoothstep(0.0, 1.0, fract(v).x)), smoothstep(0.0, 1.0, fract(v).y))
+      float n1 = VN(vNahW * 1.3), n2 = VN(vNahW * 7.0 + 3.1), n3 = HN(floor(vNahW * 22.0));
+      float gras = step(c.b * 1.15, c.g) * step(c.r * 1.05, c.g), pfl = texture2D(uNahMask, vec2(q.x, 1.0 - q.y)).r * (1.0 - gras), asph = (1.0 - gras) * (1.0 - pfl) * step(hi - lo, 0.06) * step(lum, 0.25);
+      vec2 sq = vNahW / vec2(0.9, 0.6); sq.x += floor(sq.y) * 0.5; vec2 fq = (0.5 - abs(fract(sq) - 0.5)) * vec2(0.9, 0.6); float fuge = 1.0 - smoothstep(0.012, 0.03 + fw, min(fq.x, fq.y));
+      float plat = HN(floor(sq)) - 0.5;
+      diffuseColor.rgb *= 1.0 + nah * (gras * ((n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.1) + pfl * (-0.22 * fuge + plat * 0.07 + (n2 - 0.5) * 0.05) + asph * (n3 - 0.5) * 0.14); } }
   if (uWolkS > 0.0) { vec2 w = vNahW * 0.0045 + vec2(uWT * 0.010, uWT * 0.004); vec2 i = floor(w), f = fract(w); f = f * f * (3.0 - 2.0 * f);
     #define H2(v) fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453)
     float n = mix(mix(H2(i), H2(i + vec2(1, 0)), f.x), mix(H2(i + vec2(0, 1)), H2(i + vec2(1, 1)), f.x), f.y);
@@ -573,11 +583,19 @@ async function openCity(cityUrl, root, api, opt = {}) {
   { const LS = lite ? 512 : 1024, S = LS / (2 * EXT), lp = decode(data.lamps, 0); NAH.lamp = { value: canvasTex(LS, LS, g => { g.fillStyle = "#000"; g.fillRect(0, 0, LS, LS);
       for (const [x, z] of lp) { const cx = (x + EXT) * S, cz = (z + EXT) * S, r = 7 * S, gr = g.createRadialGradient(cx, cz, 0, cx, cz, r); gr.addColorStop(0, "rgba(255,255,255,.9)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(cx - r, cz - r, 2 * r, 2 * r); } }, false) };
     dispose.push(NAH.lamp.value); }
+  // Maske fürs Nahbild: weiß, wo gepflastert ist (Plätze, Fußwege, Gehsteige), damit dort aus der Nähe Steinplatten mit Fugen erscheinen
+  { const n = lite ? 512 : 1024, cv = document.createElement("canvas"); cv.width = cv.height = n; NAH.mg = cv.getContext("2d"); NAH.mn = n; NAH.mtex = new THREE.CanvasTexture(cv); NAH.mask = { value: NAH.mtex }; dispose.push(NAH.mtex); }
+  function paintMask(x0, z0, span) { const g = NAH.mg, n = NAH.mn, S = n / span, P = (x, z) => [(x - x0) * S, (z - z0) * S], M = 12, inB = o => o.b[2] > x0 - M && o.b[0] < x0 + span + M && o.b[3] > z0 - M && o.b[1] < z0 + span + M;
+    const pth = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(...P(x, z)) : g.moveTo(...P(x, z))); };
+    g.fillStyle = "#000"; g.fillRect(0, 0, n, n); g.lineCap = g.lineJoin = "round"; g.fillStyle = g.strokeStyle = "#FFF";
+    BD.plazas.filter(inB).forEach(a => { pth(a.p); g.closePath(); g.fill(); });
+    const RD = BD.roads.filter(inB); RD.filter(r => r.k === 0).forEach(r => { pth(r.p); g.lineWidth = Math.max(1, r.w * S); g.stroke(); });
+    const car = RD.filter(r => r.k > 0 && r.k < 4); car.forEach(r => { pth(r.p); g.lineWidth = (r.w + 3.2) * S; g.stroke(); }); g.strokeStyle = "#000"; car.forEach(r => { pth(r.p); g.lineWidth = (r.w + .5) * S; g.stroke(); }); }
   function bodenNah() {
     if (NAHAUS || cam.dist > 450) return;       // von weit oben sieht man den Unterschied nicht
     const G = 40, cx = Math.round(cam.tx / G) * G, cz = Math.round(cam.tz / G) * G; if (Math.abs(cx - NAH.cx) < 60 && Math.abs(cz - NAH.cz) < 60) return;
     NAH.cx = cx; NAH.cz = cz; const x0 = cx - NAH.span / 2, z0 = cz - NAH.span / 2;
-    const t0 = performance.now(); paintGround(NAH.g, NAH.n, x0, z0, NAH.span); NAH.tex.needsUpdate = true; NAH.rect.value.set(x0, z0, NAH.span); NAH.ms = performance.now() - t0; }
+    const t0 = performance.now(); paintGround(NAH.g, NAH.n, x0, z0, NAH.span); NAH.tex.needsUpdate = true; paintMask(x0, z0, NAH.span); NAH.mtex.needsUpdate = true; NAH.rect.value.set(x0, z0, NAH.span); NAH.ms = performance.now() - t0; }
   if (DF) {      // feines Geländenetz über dem Hügel; das grobe Netz darunter wird dort etwas abgesenkt
     const W2 = (DF.nx - 1) * DF.step, D2 = (DF.nz - 1) * DF.step, st = Math.max(small ? 2.5 : 1.5, DF.step * 1.5), fGeo = new THREE.PlaneGeometry(W2, D2, Math.round(W2 / st), Math.round(D2 / st)).rotateX(-Math.PI / 2).translate(DF.x0 + W2 / 2, 0, DF.z0 + D2 / 2);
     const P = fGeo.attributes.position, UV = fGeo.attributes.uv; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, hGround(x, z)); UV.setXY(i, (x + EXT) / (2 * EXT), (EXT - z) / (2 * EXT)); }
