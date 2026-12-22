@@ -181,23 +181,64 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
     // Würfel 34 × 36 m, zwei Geschosse (unten Bossenwerk), flaches Dach mit Balustrade; nach Norden (zur Themse, lokal −x) die Hufeisentreppe zur Terrasse,
     // nach Süden (zum Park, lokal +x) die Loggia im Obergeschoss mit ionischen Säulen.
     queenshouse() {
+      // Nach Fotos (Nordseite mit Hufeisentreppe, Luftbild): unten Bossenwerk, oben glatter Putz, sieben Fensterachsen, Mittelteil leicht vorgezogen,
+      // oben Gesims und Balustrade mit Postamenten, flaches Bleidach mit niedrigem Walmdach in der Mitte und vier weißen Schornsteinen.
       const g = new THREE.Group(), { M, box, inst, balu } = helper(g);
-      const unten = lit("#EFECE3", .6, fassade("#EFECE3", "#3E4A54", "#F7F5EF", "rgba(140,130,115,.45)"), 5.2), oben = lit("#F3F1EA", .6, fassade("#F3F1EA", "#3E4A54", "#FBFAF6"), 5.2), weiss = lit("#F6F4EE", .6), dach = L("#9A9FA3"), dk = L("#3A3F45");
-      const X = 17, Z = 18;
-      box(unten, -X, X, 0, 5.6, -Z, Z); box(weiss, -X - .25, X + .25, 5.6, 6.1, -Z - .25, Z + .25, 1);
-      box(oben, -X + .05, X - .05, 6.1, 12, -Z + .05, Z - .05);
+      const quader = rep(canvasTex(128, 128, c => { c.fillStyle = "#EFECE3"; c.fillRect(0, 0, 128, 128); c.fillStyle = "rgba(120,110,95,.5)";
+        for (let y = 0; y < 128; y += 16) c.fillRect(0, y, 128, 2); for (let y = 0; y < 128; y += 16) for (let x = (y / 16) % 2 ? 0 : 32; x < 128; x += 64) c.fillRect(x, y, 2, 16); }));
+      const unten = lit("#FFFFFF", .6, quader, 3.4), oben = lit("#F3F1EA", .6), weiss = lit("#F8F6F0", .6), dach = L("#8C9397"), dk = L("#2E343A");
+      const scheibe = rep(canvasTex(64, 128, c => { c.fillStyle = "#33404A"; c.fillRect(0, 0, 64, 128); c.fillStyle = "#F4F2EC"; for (let x = 0; x <= 64; x += 21) c.fillRect(x - 2, 0, 4, 128); for (let y = 0; y <= 128; y += 21) c.fillRect(0, y - 2, 64, 4); }), 2);
+      const glasM = lit("#FFFFFF", .5, scheibe, 0, "#FFD9A0");
+      const X = 17, Z = 18, H0 = 7, H1 = 12.6;
+      box(unten, -X, X, 0, H0, -Z, Z); box(weiss, -X - .2, X + .2, H0, H0 + .4, -Z - .2, Z + .2, 1); box(oben, -X + .05, X - .05, H0 + .4, H1, -Z + .05, Z - .05);
+      box(weiss, -X - .45, X + .45, H1, H1 + .8, -Z - .45, Z + .45);
+      // Fassaden: je Seite eine Gruppe, lokal +z zeigt nach außen, x läuft an der Wand entlang
+      const seite = (nx, nz, d, achsen, mitte, ohne) => { const w = new THREE.Group(); g.add(w); w.position.set(nx * d, 0, nz * d); w.rotation.y = Math.atan2(nx, nz);
+        const B = (m, ...q) => { const o = box(m, ...q); g.remove(o); w.add(o); return o; };
+        if (mitte) { B(unten, -6.8, 6.8, 0, H0, -.02, .3); B(oben, -6.8, 6.8, H0 + .4, H1, -.07, .25); }
+        achsen.forEach(u => { const z0 = mitte && Math.abs(u) < 6.8 ? .3 : 0, z1 = mitte && Math.abs(u) < 6.8 ? .25 : -.05;
+          B(weiss, u - .95, u + .95, 3.45, 6.75, z0, z0 + .08, 1); B(glasM, u - .75, u + .75, 3.6, 6.6, z0 + .11, z0 + .13, 1);   // Erdgeschoss
+          if (ohne && ohne(u)) return;
+          const rund = mitte && u === 0, top = rund ? 11.9 : 11.4;
+          B(weiss, u - .95, u + .95, 8.25, top + .15, z1, z1 + .08, 1); B(glasM, u - .75, u + .75, 8.4, top, z1 + .11, z1 + .13, 1);
+          if (rund) { const bo = new THREE.Mesh(new THREE.CircleGeometry(.75, 12, 0, Math.PI), glasM); bo.position.set(u, top, z1 + .13); bo.userData.lv = 1; w.add(bo);
+            B(weiss, u - 1, u + 1, 7.4, 8.25, z1, z1 + .14, 1); }
+          else B(weiss, u - 1.15, u + 1.15, top + .25, top + .45, z1, z1 + .2, 1); }); };
+      const A7 = [-14, -9.3, -4.6, 0, 4.6, 9.3, 14], A7s = [-13.3, -8.8, -4.4, 0, 4.4, 8.8, 13.3];
+      seite(-1, 0, X, A7, true); seite(1, 0, X, A7, false, u => Math.abs(u) < 7); seite(0, 1, Z, A7s); seite(0, -1, Z, A7s);
       // Loggia: Nische im Obergeschoss nach Süden, davor sechs ionische Säulen
-      box(dk, X - .2, X + .02, 6.6, 11.2, -7.5, 7.5); const ion = []; for (let k = 0; k < 6; k++) ion.push([X + .9, 6.1, -6.5 + k * 2.6]);
-      inst(new THREE.CylinderGeometry(.32, .38, 5.2, 10).translate(0, 2.6, 0), weiss, ion); inst(new THREE.BoxGeometry(.95, .3, .95).translate(0, 5.3, 0), weiss, ion, 1);
-      box(weiss, X + .1, X + 1.7, 6.1, 6.35, -8, 8); box(weiss, X + .2, X + 1.6, 11.4, 12, -8, 8);
-      box(weiss, -X - .5, X + .5, 12, 12.9, -Z - .5, Z + .5); box(dach, -X + 1, X - 1, 12.9, 13.6, -Z + 1, Z - 1);
-      const bal = []; for (const [a, b, c, d] of [[-X, -Z, X, -Z], [X, -Z, X, Z], [X, Z, -X, Z], [-X, Z, -X, -Z]]) bal.push(...balu(weiss, a, b, c, d, 12.9, 1, .9));
+      box(dk, X - .2, X + .02, H0 + .9, H1 - .5, -7.5, 7.5); const ion = []; for (let k = 0; k < 6; k++) ion.push([X + .9, H0 + .4, -6.5 + k * 2.6]);
+      inst(new THREE.CylinderGeometry(.32, .38, 4.6, 10).translate(0, 2.3, 0), weiss, ion); inst(new THREE.BoxGeometry(.95, .3, .95).translate(0, 4.7, 0), weiss, ion, 1);
+      box(weiss, X + .1, X + 1.7, H0 + .4, H0 + .65, -8, 8); box(weiss, X + .2, X + 1.6, H1 - .6, H1, -8, 8);
+      // Balustrade mit Postamenten, Bleidach, niedriges Walmdach mit Laterne, vier Schornsteine
+      const bal = []; for (const [a, b, c, d] of [[-X, -Z, X, -Z], [X, -Z, X, Z], [X, Z, -X, Z], [-X, Z, -X, -Z]]) bal.push(...balu(weiss, a, b, c, d, H1 + .8, 1, .9));
+      for (const u of [-1, 1]) for (const v of [-1, 1]) box(weiss, u * X - .45, u * X + .45, H1 + .8, H1 + 1.85, v * Z - .45, v * Z + .45, 1);
+      for (const v of [-6.8, 6.8]) { box(weiss, -X - .45, -X + .45, H1 + .8, H1 + 1.85, v - .45, v + .45, 1); }
+      box(dach, -X + 1, X - 1, H1 + .8, H1 + 1.1, -Z + 1, Z - 1);
+      M(new THREE.ConeGeometry(9.9, 2.6, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.05).translate(0, H1 + 1.1 + 1.3, 0), dach);
+      M(new THREE.CylinderGeometry(1.3, 1.5, 1, 8).translate(0, H1 + 3.9, 0), lit("#C9D3D8", .3), 1);
+      for (const u of [-1, 1]) for (const v of [-1, 1]) { box(weiss, u * 9.5 - .9, u * 9.5 + .9, H1 + 1.1, H1 + 4.6, v * 12.5 - .7, v * 12.5 + .7); box(weiss, u * 9.5 - 1.05, u * 9.5 + 1.05, H1 + 4.6, H1 + 4.95, v * 12.5 - .85, v * 12.5 + .85, 1); }
+      // Nordterrasse (2,6 m hoch) mit Balustrade über die ganze Breite, darunter Tür mit Rundbogen; davor die Hufeisentreppe: zwei Läufe, die von der
+      // Mitte nach außen schwingen und vorn unten auslaufen, mit geschwungener Balustrade
+      const TH = 2.6, TX = -X - 4.6; box(oben, TX, -X - .02, 0, TH, -Z + .3, Z - .3); box(weiss, TX - .1, -X - .02, TH, TH + .12, -Z + .2, Z - .2, 1);
+      bal.push(...balu(weiss, TX + .25, -Z + .6, TX + .25, -2.4, TH + .12, 1, .85), ...balu(weiss, TX + .25, 2.4, TX + .25, Z - .6, TH + .12, 1, .85));
+      box(oben, TX - 2, TX, 0, TH, -2.4, 2.4); box(weiss, TX - 2.1, TX, TH, TH + .12, -2.5, 2.5, 1); bal.push(...balu(weiss, TX - 1.85, -2.4, TX - 1.85, 2.4, TH + .12, 1, .85));
+      box(dk, TX - 2.07, TX - 2.05, 0, 1.9, -.65, .65, 1); { const bo = new THREE.Mesh(new THREE.CircleGeometry(.65, 10, 0, Math.PI), dk); bo.position.set(TX - 2.06, 1.9, 0); bo.rotation.y = -Math.PI / 2; bo.userData.lv = 1; g.add(bo); }
+      const stufe = new THREE.BoxGeometry(1, 1, 1), stufen = [], R = 3.4, xL = TX - 1;
+      for (const sd of [-1, 1]) { const cx = xL - R, cz = sd * 2.4, N = 13, rail = [[], []];
+        for (let k = 0; k < N; k++) { const t = (k + .5) / N, th = t * Math.PI / 2, y = TH * (1 - k / N), px = cx + R * Math.cos(th), pz = cz + sd * R * Math.sin(th);
+          const o = new THREE.Mesh(stufe, weiss); o.scale.set(2.1, y, R * Math.PI / 2 / N + .08); o.position.set(px, y / 2, pz); o.rotation.y = sd * th; o.castShadow = o.receiveShadow = true; g.add(o);
+          [R - 1.1, R + 1.1].forEach((rr, i) => rail[i].push([cx + rr * Math.cos(th), y, cz + sd * rr * Math.sin(th)])); }
+        for (let k = 0; k < 3; k++) { const y = TH * (2 - k) / N * .9; box(weiss, cx - .35 - (k + 1) * .34, cx - .35 - k * .34, 0, Math.max(.12, y), cz + sd * (R - 1.1) - .2, cz + sd * (R + 1.1) + .2); }
+        rail.forEach(r => { for (let k = 0; k + 1 < r.length; k++) { const [a, b] = [r[k], r[k + 1]], l = Math.hypot(b[0] - a[0], b[2] - a[2]), o = M(new THREE.BoxGeometry(l + .05, .16, .3), weiss, 1);
+            o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + .85, (a[2] + b[2]) / 2); o.rotation.set(0, -Math.atan2(b[2] - a[2], b[0] - a[0]), Math.atan2(b[1] - a[1], l)); bal.push([a[0], a[1] + .4, a[2]]); } }); }
       inst(new THREE.CylinderGeometry(.09, .12, .72, 5), weiss, bal, 2);
-      // Hufeisentreppe nach Norden: Terrasse in Höhe Obergeschoss, zwei geschwungene Läufe
-      box(weiss, -X - 4.2, -X, 0, 5.9, -5.5, 5.5); box(dk, -X - .02, -X + .02, 6.1, 9.6, -1.1, 1.1);
-      for (const sd of [-1, 1]) for (let k = 0; k < 14; k++) { const a = k / 13 * Math.PI * .5, r = 6.5, x = -X - 4.2 - Math.sin(a) * r * .55, z = sd * (5.5 + (1 - Math.cos(a)) * 0 + Math.sin(a) * 1.5 + k * .12);
-        box(weiss, x - 1.3, x + 1.3, 0, 5.6 - k * .4, z - (sd > 0 ? 0 : 1.6), z + (sd > 0 ? 1.6 : 0)); }
-      g.userData.top = 14; return g;
+      // Kolonnaden (1807) zu den Flügeln des Museums: offener Säulengang mit dorischen Säulen und flachem Dach, je Seite gut 40 m
+      const sl = []; for (const sd of [-1, 1]) { const z0 = sd * (Z + .02), z1 = sd * (Z + 42);
+        for (let z = Z + 1.6; z < Z + 42; z += 3.2) for (const x of [-2.4, 2.4]) sl.push([x, 0, sd * z]);
+        box(weiss, -2.9, 2.9, 4.9, 5.7, Math.min(z0, z1), Math.max(z0, z1)); box(dach, -2.7, 2.7, 5.7, 6, Math.min(z0, z1), Math.max(z0, z1)); box(L("#CFCBC0"), -2.6, 2.6, .01, .06, Math.min(z0, z1), Math.max(z0, z1), 1); }
+      inst(new THREE.CylinderGeometry(.3, .36, 4.9, 10).translate(0, 2.45, 0), weiss, sl);
+      g.userData.top = 17; return g;
     },
 
     // ---------- Royal Observatory: Flamsteed House (Wren, 1676), Zeitball, Great Equatorial Building, Nullmeridian ----------
