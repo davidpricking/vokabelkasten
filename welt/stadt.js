@@ -590,11 +590,14 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const wp = new THREE.Mesh(new THREE.PlaneGeometry(2 * EXT, 2 * EXT, 1, 1).rotateX(-Math.PI / 2).translate(0, WL + .15, 0), wm); wp.receiveShadow = true; scene.add(wp); }
   // Boote auf dem Fluss: Schnellboot (wie die Linienboote auf der Themse), Ausflugsschiff, Lastkahn. Sie halten einen festen Abstand zum Ufer
   // (Abstandsfeld auf 8-m-Raster) und fahren so dem Flusslauf nach; am Rand der Welt tauchen sie an einer anderen Stelle wieder auf
-  const BOOTE = [];
+  const BOOTE = []; let zumWasser = null;
   if (WL != null) { const st = 8, nx = Math.ceil(2 * EXT / st), D = new Float32Array(nx * nx).fill(1e4), Q = [], idx = (x, z) => clamp(Math.floor((z + EXT) / st), 0, nx - 1) * nx + clamp(Math.floor((x + EXT) / st), 0, nx - 1);
     for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) if (hGround(-EXT + (i + .5) * st, -EXT + (j + .5) * st) >= WL - .2) { D[j * nx + i] = 0; Q.push(j * nx + i); }
     for (let q = 0; q < Q.length; q++) { const k = Q[q], i = k % nx, j = (k - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= nx) continue; const n = b * nx + a; if (D[n] > D[k] + st) { D[n] = D[k] + st; Q.push(n); } } }
     let dMax = 0; for (const v of D) if (v < 1e4 && v > dMax) dMax = v;
+    { const L = new Float32Array(nx * nx).fill(1e4), Q2 = []; for (let k = 0; k < D.length; k++) if (D[k] > 0) { L[k] = 0; Q2.push(k); }       // Abstand an Land zum Wasser (für das Wasserrauschen)
+      for (let q = 0; q < Q2.length; q++) { const k = Q2[q], i = k % nx, j = (k - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= nx) continue; const m = b * nx + a; if (L[m] > L[k] + st) { L[m] = L[k] + st; Q2.push(m); } } }
+      if (Q2.length) zumWasser = (x, z) => L[idx(x, z)]; }
     const Dt = Math.min(45, dMax * .4), dAt = (x, z) => D[idx(x, z)], grad = (x, z) => { const gx = dAt(x + st, z) - dAt(x - st, z), gz = dAt(x, z + st) - dAt(x, z - st), l = Math.hypot(gx, gz) || 1; return [gx / l, gz / l]; };
     const ziele = []; for (let k = 0; k < D.length; k++) if (Math.abs(D[k] - Dt) < st * .6) ziele.push(k);
     if (dMax > 24 && ziele.length > 20) {
@@ -3097,8 +3100,20 @@ async function openCity(cityUrl, root, api, opt = {}) {
   function peal(n = 6) { if (!snd.ac) return; const t = snd.ac.currentTime + .05; for (let k = 0; k < n; k++) bell(t + k * 1.1, [392, 330, 294][k % 3], .1); }
   function chirp() { const ac = snd.ac, t = ac.currentTime + .02, f = 2600 + Math.random() * 1600; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) { const o = ac.createOscillator(), g = ac.createGain(), a = t + k * .13;
     o.frequency.setValueAtTime(f, a); o.frequency.exponentialRampToValueAtTime(f * (1.3 + Math.random() * .4), a + .08); g.gain.setValueAtTime(.0001, a); g.gain.exponentialRampToValueAtTime(.025, a + .015); g.gain.exponentialRampToValueAtTime(.0001, a + .1); o.connect(g); g.connect(ac.destination); o.start(a); o.stop(a + .12); } }
+  // Wasser: gefiltertes Rauschen, das in Wellen an- und abschwillt; Möwen: kurze, abfallende Rufe. Beides nur nahe am Fluss, Möwen nur am Tag
+  function wasserTon() { const ac = snd.ac, n = ac.sampleRate * 3, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 650; bp.Q.value = .7; const g = ac.createGain(); g.gain.value = 0;
+    src.connect(bp); bp.connect(g); g.connect(ac.destination); src.start(); snd.wasser = g; snd.wbp = bp; }
+  function moewe(v) { const ac = snd.ac, t = ac.currentTime + .02, f0 = 1400 + Math.random() * 600, n = 2 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) { const a = t + k * (.28 + Math.random() * .1), o = ac.createOscillator(), bp = ac.createBiquadFilter(), g = ac.createGain(); o.type = "sawtooth";
+      o.frequency.setValueAtTime(f0 * 1.3, a); o.frequency.exponentialRampToValueAtTime(f0 * .72, a + .24); bp.type = "bandpass"; bp.frequency.value = f0 * 1.2; bp.Q.value = 2.5;
+      g.gain.setValueAtTime(.0001, a); g.gain.exponentialRampToValueAtTime(.05 * v, a + .03); g.gain.exponentialRampToValueAtTime(.0001, a + .27); o.connect(bp); bp.connect(g); g.connect(ac.destination); o.start(a); o.stop(a + .3); } }
   function stepSound(dt) { if (!snd.ac) return; const on = api.soundOn?.() && !document.hidden, near = clamp(1 - (cam.dist - 120) / 1100, 0, 1);
-    snd.hum.gain.setTargetAtTime(on ? .035 * near * (1 - NIGHT * .6) : 0, snd.ac.currentTime, .4); if (!on) return;
+    snd.hum.gain.setTargetAtTime(on ? .035 * near * (1 - NIGHT * .6) : 0, snd.ac.currentTime, .4);
+    if (zumWasser) { if (!snd.wasser) wasserTon(); const nw = clamp(1 - zumWasser(cam.tx, cam.tz) / 140, 0, 1) * clamp(1 - (cam.dist - 60) / 600, 0, 1), sw = .5 + .5 * Math.sin(T * 1.1) * Math.sin(T * .37 + 1);
+      snd.wasser.gain.setTargetAtTime(on ? .06 * nw * (.45 + .55 * sw) : 0, snd.ac.currentTime, .25); snd.wbp.frequency.setTargetAtTime(500 + 300 * sw, snd.ac.currentTime, .3);
+      if (on && NIGHT < .3 && nw > .15 && (snd.moeweT = (snd.moeweT ?? 4) - dt) < 0) { snd.moeweT = 4 + Math.random() * 9; moewe(nw); } }
+    if (!on) return;
     if (NIGHT < .3 && near > .5 && (snd.birdT -= dt) < 0) { snd.birdT = 2 + Math.random() * 6; chirp(); }
     const h = new Date().getHours(); if (h !== snd.hour) { snd.hour = h; if (MARKS.some(m => KIRCHE.has(m.type) && markDone(m)) && h >= 8 && h <= 21) peal(Math.min(12, h % 12 || 12)); } }
   function stepTalk(dt) { if (runde || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
