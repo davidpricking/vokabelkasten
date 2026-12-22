@@ -96,10 +96,14 @@ for (const el of osm.elements) {
     else if (t.highway === "street_lamp") lamps.push(q(p[0]), q(p[1]));
     else if (t.amenity === "bench") benches.push(q(p[0]), q(p[1]));
     else if (t.amenity === "fountain" || t.amenity === "drinking_water") fountains.push(q(p[0]), q(p[1]), t.amenity === "fountain" ? 1 : 0);
-    // Straßenmöbel: [x, z, Art] mit 0 Métro-Eingang, 1 Litfaßsäule (Colonne Morris), 2 Kiosk
+    // Straßenmöbel: [x, z, Art] mit 0 Métro-/U-Bahn-Eingang, 1 Litfaßsäule (Colonne Morris), 2 Kiosk, 3 Telefonzelle, 4 Briefkasten, 5 Bushaltestelle
     else if (t.railway === "subway_entrance") street.push(q(p[0]), q(p[1]), 0);
     else if (t.advertising === "column") street.push(q(p[0]), q(p[1]), 1);
     else if (t.shop === "kiosk" || t.amenity === "kiosk") street.push(q(p[0]), q(p[1]), 2);
+    // London: rote Telefonzellen (K2/K6), Briefkästen (Pillar Box), Bushaltestellen
+    else if (t.amenity === "telephone" && /^(K2|K6|booth)$/.test(t.booth || t.covered || "")) street.push(q(p[0]), q(p[1]), 3);
+    else if (t.amenity === "post_box") street.push(q(p[0]), q(p[1]), 4);
+    else if (t.highway === "bus_stop") street.push(q(p[0]), q(p[1]), 5);
     else if (shopKind(t)) SHOPS.push({ p, k: shopKind(t), name: t.name || "" });
     continue;
   }

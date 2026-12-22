@@ -390,9 +390,17 @@ async function openCity(cityUrl, root, api, opt = {}) {
     satz0: [["Bonjour !", "Guten Tag!"], ["Il fait beau aujourd'hui.", "Heute ist schönes Wetter."], ["On va au café ?", "Gehen wir ins Café?"], ["Paris est magnifique !", "Paris ist wunderschön!"], ["Bonne journée !", "Einen schönen Tag!"], ["À bientôt !", "Bis bald!"]],
     voila: "Voilà {w} !", trouve: "Trouve {w} !", bravoVoila: "Bravo ! Voilà {w}.", bravoCest: "Bravo ! C'est {w}.", oui: "Oui, {w} !", toutBrille: "Bravo ! Tout brille !", bienJoue: "Bien joué !",
     hoehen: "Höhen © IGN" }, city.saetze || {}), SZ_ = (k, w) => SAETZE[k].replace("{w}", w);
-  const FAC = city.fassade || {};
+  const FAC = city.fassade || {}, LONDON = FAC.stil === "london";   // London: Backstein-Reihenhäuser mit Schiebefenstern statt Pariser Fensterläden, Balkone und Mansarden
   const facade = (night, flowers) => canvasTex(256, 256, g => {
     g.fillStyle = night ? "#000" : "#FFFFFF"; g.fillRect(0, 0, 256, 256);
+    if (LONDON) { if (!night) { g.fillStyle = "rgba(60,40,25,.13)"; for (let y = 0; y < 256; y += 4) { g.fillRect(0, y, 256, 1); for (let x = (y / 4) % 2 * 8; x < 256; x += 16) g.fillRect(x, y, 1, 4); } }
+      for (let cx = 0; cx < 4; cx++) for (let cy = 0; cy < 4; cy++) { const x = cx * 64, y = cy * 64, lit = ((cx * 7 + cy * 13) % 5) < 2;
+        if (night) { g.fillStyle = lit ? "#FFC97A" : "#000"; g.fillRect(x + 22, y + 10, 20, 42); continue; }
+        g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(x + 20, y + 6, 24, 4);                     // Sturz
+        g.fillStyle = "#F4F1EA"; g.fillRect(x + 20, y + 10, 24, 44); g.fillStyle = "#33404E"; g.fillRect(x + 23, y + 13, 18, 18); g.fillRect(x + 23, y + 34, 18, 17);   // Schiebefenster, zwei Flügel
+        g.fillStyle = "#F4F1EA"; g.fillRect(x + 31, y + 13, 2, 38); g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(x + 18, y + 54, 28, 3);   // Sprosse, Fensterbank
+        if (flowers) { for (let k = 0; k < 7; k++) { g.fillStyle = k % 3 === 2 ? "#3F7A35" : (k + cx + cy) % 2 ? "#D7263D" : "#F2F2F2"; g.beginPath(); g.arc(x + 22 + k * 3.4, y + 52 - (k % 2) * 2, 2.4, 0, 7); g.fill(); } } }
+      return; }
     for (let cx = 0; cx < 4; cx++) for (let cy = 0; cy < 4; cy++) {
       const x = cx * 64, y = cy * 64, lit = ((cx * 7 + cy * 13) % 5) < 2;
       if (!night) { g.fillStyle = "rgba(120,100,80,.10)"; g.fillRect(x, y + 60, 64, 4); }
@@ -467,7 +475,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
         [[a, top], [b, top], [c2, top + rh], [a, top], [c2, top + rh], [d2, top + rh]].forEach(([p, y]) => vert(other, p[0] + ox, y, p[1] + oz, nx, .6, nz, rc, i));
       }
       tris.forEach(t => upTri(t, inner).forEach(k => vert(other, inner[k][0] + ox, top + rh, inner[k][1] + oz, 0, 1, 0, rc, i)));
-      if (m.h > 5) for (const f of [-.35, .3]) { const p = inner[Math.floor(hash(i + f) * n)]; box(other, lerp(p[0], m.x, .15) + ox, top + rh - .2, lerp(p[1], m.z, .15) + oz, 0, 1.1, 1.9, .8, CHIM, i); }
+      if (m.h > 5) for (const f of LONDON ? [-.35, .3, .05, .62] : [-.35, .3]) { const p = inner[Math.floor(hash(i + f) * n)]; box(other, lerp(p[0], m.x, .15) + ox, top + rh - .2, lerp(p[1], m.z, .15) + oz, 0, 1.1, 1.9, .8, CHIM, i); }
     }
     if (tier === 3) box(other, m.x + ox, top + (ok ? rh : .3), m.z + oz, 0, Math.min(4, m.r), .5, .5, C("#F2C230"), i);
     // Pariser Details: durchgehende schmiedeeiserne Balkone im 2. und 5. Stock, Dachgauben in der Mansarde
@@ -475,8 +483,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
     for (let k = 0; k < n; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < 4) continue;
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, ry = Math.atan2(-(z1 - z0), x1 - x0), mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz;
-      for (const f of [2, 5]) if (m.h > f * 3.1 + 4 && split > lo) { const y = gy0 + 3.8 + (f - 1) * 3.1; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i); }
-      if (ok && m.h > 9) { const cnt = Math.min(6, Math.floor(len / 3.6)); for (let d = 0; d < cnt; d++) { const t = (d + .5) / cnt, px = x0 + (x1 - x0) * t + ox, pz = z0 + (z1 - z0) * t + oz;
+      for (const f of [2, 5]) if (!LONDON && m.h > f * 3.1 + 4 && split > lo) { const y = gy0 + 3.8 + (f - 1) * 3.1; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i); }
+      if (ok && m.h > 9 && !LONDON) { const cnt = Math.min(6, Math.floor(len / 3.6)); for (let d = 0; d < cnt; d++) { const t = (d + .5) / cnt, px = x0 + (x1 - x0) * t + ox, pz = z0 + (z1 - z0) * t + oz;
         box(other, px - nx * .9, top + .2, pz - nz * .9, ry, 1.3, 1.6, 1.4, GAUBE, i); box(other, px - nx * .9, top + 1.8, pz - nz * .9, ry, 1.5, .3, 1.6, rc, i); } }
     }
     // Vorderseite: die längste Wand; dort Markise und Blumenkästen
@@ -619,12 +627,14 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bench.castShadow = back.castShadow = true; scene.add(bench, back, legs); }
   // Straßenmöbel aus OSM: Métro-Eingänge im Guimard-Stil (grünes Gusseisen, zwei Leuchten, Schild), Litfaßsäulen (Colonnes Morris), Zeitungskioske
   let streetGlow = null;
-  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [];
+  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [], tel = [], post = [], halt = [], tube = [], LON = city.moebel === "london";
     const segs = []; data.roads.forEach(r => { if (r[1] < 1) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
     const along = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < segs.length; k += 2) { const a = segs[k], b = segs[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
       if (d < bd) { bd = d; ry = Math.atan2(dx, dz); } } return ry; };
     for (let k = 0; k + 2 < data.street.length; k += 3) { const x = data.street[k] / 10, z = data.street[k + 1] / 10, kind = data.street[k + 2], y = hAt(x, z);
       if (kind === 1) { cols.push([x, y, z]); continue; } if (kind === 2) { kios.push([x, y, z, along(x, z)]); continue; }
+      if (kind >= 3) { if (LON) [tel, post, halt][kind - 3].push([x, y, z, along(x, z)]); continue; }
+      if (LON) { tube.push([x, y, z, along(x, z)]); continue; }   // London: U-Bahn-Eingang mit Roundel-Schild statt Guimard-Métro
       const ry = along(x, z), cs = Math.cos(ry), sn = Math.sin(ry), W = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs];
       // Geländer als U um die Treppe (quer 1.8 m, längs 4 m), offen an der Seite mit den Leuchten
       for (let d = -2; d <= 2.01; d += .5) for (const sx of [-.9, .9]) { const [px, pz] = W(sx, d); box(sb, px, y, pz, ry, .06, 1, .06, gI, 0); }
@@ -647,7 +657,24 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (kios.length) { const km = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 6).translate(0, 1.3, 0), new THREE.MeshLambertMaterial({ color: "#2F5A45" }), kios.length),
       kr = new THREE.InstancedMesh(new THREE.ConeGeometry(1.8, 1.1, 6).translate(0, 3.15, 0), new THREE.MeshLambertMaterial({ color: "#264A39" }), kios.length),
       kb = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 1, .1).translate(0, 1.6, 1.25), new THREE.MeshLambertMaterial({ color: "#F3E9D2" }), kios.length);
-      kios.forEach(([a, b2, c2, ry], k) => { _m.compose(_v.set(a, b2, c2), _q.setFromEuler(_e.set(0, ry + Math.PI / 2, 0)), _s.set(1, 1, 1)); km.setMatrixAt(k, _m); kr.setMatrixAt(k, _m); kb.setMatrixAt(k, _m); }); km.castShadow = true; scene.add(km, kr, kb); } }
+      kios.forEach(([a, b2, c2, ry], k) => { _m.compose(_v.set(a, b2, c2), _q.setFromEuler(_e.set(0, ry + Math.PI / 2, 0)), _s.set(1, 1, 1)); km.setMatrixAt(k, _m); kr.setMatrixAt(k, _m); kb.setMatrixAt(k, _m); }); km.castShadow = true; scene.add(km, kr, kb); }
+    // London: rote Telefonzelle K6 (Sprossenfenster, gewölbtes Dach, weißes Schild „TELEPHONE“), roter Briefkasten (Pillar Box), Bushaltestelle mit Roundel, U-Bahn-Schild
+    const setz = (list, ...ims) => { list.forEach(([a, b2, c2, ry], k) => { _m.compose(_v.set(a, b2, c2), _q.setFromEuler(_e.set(0, ry + Math.PI / 2, 0)), _s.set(1, 1, 1)); ims.forEach(im => im.setMatrixAt(k, _m)); }); ims.forEach(im => { im.castShadow = true; scene.add(im); }); };
+    if (tel.length) { const tt = canvasTex(64, 128, c2 => { c2.fillStyle = "#C8102E"; c2.fillRect(0, 0, 64, 128); c2.fillStyle = "#26323C"; for (let r = 0; r < 8; r++) for (let q2 = 0; q2 < 3; q2++) c2.fillRect(9 + q2 * 16, 22 + r * 11, 13, 9);
+        c2.fillStyle = "#F4F1E8"; c2.fillRect(8, 4, 48, 12); c2.fillStyle = "#1A1A1A"; c2.font = "bold 8px sans-serif"; c2.textAlign = "center"; c2.fillText("TELEPHONE", 32, 13); }); dispose.push(tt);
+      const rot = new THREE.MeshLambertMaterial({ color: "#C8102E" });
+      setz(tel, new THREE.InstancedMesh(new THREE.BoxGeometry(.9, 2.25, .9).translate(0, 1.27, 0), new THREE.MeshLambertMaterial({ map: tt }), tel.length),
+        new THREE.InstancedMesh(new THREE.BoxGeometry(1.04, .15, 1.04).translate(0, .07, 0), rot, tel.length),
+        new THREE.InstancedMesh(new THREE.SphereGeometry(.62, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .45, 1).translate(0, 2.36, 0), rot, tel.length)); }
+    if (post.length) setz(post, new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .25, 1.25, 12).translate(0, .75, 0), new THREE.MeshLambertMaterial({ color: "#C8102E" }), post.length),
+      new THREE.InstancedMesh(new THREE.SphereGeometry(.29, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .55, 1).translate(0, 1.37, 0), new THREE.MeshLambertMaterial({ color: "#B80E28" }), post.length),
+      new THREE.InstancedMesh(new THREE.CylinderGeometry(.3, .31, .14, 12).translate(0, .07, 0), new THREE.MeshLambertMaterial({ color: "#1A1A1A" }), post.length));
+    if (halt.length || tube.length) { const ro = (blau, txt) => canvasTex(128, 128, c2 => { c2.fillStyle = blau ? "#F4F1E8" : "#FFFFFF"; c2.fillRect(0, 0, 128, 128); c2.strokeStyle = "#DC241F"; c2.lineWidth = 16; c2.beginPath(); c2.arc(64, 64, 40, 0, Math.PI * 2); c2.stroke();
+        c2.fillStyle = blau ? "#0019A8" : "#DC241F"; c2.fillRect(8, 54, 112, 20); c2.fillStyle = "#FFFFFF"; c2.font = "bold 14px sans-serif"; c2.textAlign = "center"; c2.fillText(txt, 64, 69); });
+      const pfahl = new THREE.MeshLambertMaterial({ color: "#5C6066" });
+      for (const [list, blau, txt, h] of [[halt, 0, "BUS STOP", 2.6], [tube, 1, "UNDERGROUND", 3.2]]) { if (!list.length) continue; const tx = ro(blau, txt); dispose.push(tx);
+        setz(list, new THREE.InstancedMesh(new THREE.CylinderGeometry(.05, .05, h, 6).translate(0, h / 2, 0), pfahl, list.length),
+          new THREE.InstancedMesh(new THREE.BoxGeometry(.06, .62, .62).translate(0, h + .2, .36), new THREE.MeshLambertMaterial({ map: tx }), list.length)); } } }
   if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
     for (let k = 0; k + 2 < data.fountains.length; k += 3) { const x = data.fountains[k] / 10, z = data.fountains[k + 1] / 10, y = hAt(x, z);
       if (data.fountains[k + 2]) { for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2; box(fb, x + Math.sin(t) * 2.6, y - .2, z + Math.cos(t) * 2.6, t, 1.4, .8, .35, sC, 0); }
@@ -759,10 +786,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
     xmas = new THREE.Points(g2, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false })); scene.add(xmas); }
   const glowT = glowTexMake(); dispose.push(glowT);
   const lampPts = decode(data.lamps, 0); let lampHead = null;
-  // Pariser Laternen: dunkelgrüner Mast mit Laternenkopf (Licht kommt nachts dazu)
-  if (lampPts.length) { const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .13, 4.4, 6).translate(0, 2.2, 0), new THREE.MeshLambertMaterial({ color: "#2E3B33" }), lampPts.length),
+  // Laternen: dunkelgrüner (Paris) bzw. schwarzer Mast (London, city.laternenfarbe) mit Laternenkopf (Licht kommt nachts dazu)
+  if (lampPts.length) { const LAMPC = city.laternenfarbe || "#2E3B33", post = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .13, 4.4, 6).translate(0, 2.2, 0), new THREE.MeshLambertMaterial({ color: LAMPC }), lampPts.length),
       head = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .18, .6, 6).translate(0, 4.75, 0), new THREE.MeshLambertMaterial({ color: "#F5E7B8", emissive: C("#FFD98A"), emissiveIntensity: .15 }), lampPts.length),
-      cap = new THREE.InstancedMesh(new THREE.ConeGeometry(.38, .35, 6).translate(0, 5.2, 0), new THREE.MeshLambertMaterial({ color: "#2E3B33" }), lampPts.length);
+      cap = new THREE.InstancedMesh(new THREE.ConeGeometry(.38, .35, 6).translate(0, 5.2, 0), new THREE.MeshLambertMaterial({ color: LAMPC }), lampPts.length);
     lampPts.forEach(([x, z], k) => { _m.makeTranslation(x, hAt(x, z), z); post.setMatrixAt(k, _m); head.setMatrixAt(k, _m); cap.setMatrixAt(k, _m); });
     post.castShadow = true; scene.add(post, head, cap); lampHead = head.material; }
   // Café-Terrassen: vor jedem Café runde Tischchen mit zwei Stühlen auf der Seite zur nächsten Straße
@@ -2840,7 +2867,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
   function okInZone(zn, x, z) { const q = zn.o.userData.crowd, rot = zn.o.rotation.y, dx = x - zn.mk.x, dz = z - zn.mk.z, lx = dx * Math.cos(rot) - dz * Math.sin(rot), lz = dx * Math.sin(rot) + dz * Math.cos(rot);
     return q.rects.some(r => lx > r[0] && lx < r[2] && lz > r[1] && lz < r[3]) && (!q.ok || q.ok(lx, lz)); }
 
-  // ---------- Verkehr: Autos, Taxis, Motorroller (Rechtsverkehr), Busse auf den Busstraßen ----------
+  // ---------- Verkehr: Autos, Taxis, Motorroller, Busse auf den Busstraßen; Rechtsverkehr, in London (city.linksverkehr) Linksverkehr ----------
+  const SEITE = city.linksverkehr ? -1 : 1;   // 1 = rechte Fahrbahnseite; Rechtsvektor zur Fahrtrichtung (sin a, cos a) ist (−cos a, sin a)
   const carWays = roadsAll.filter(r => (r.k === 1 || r.k === 2 || r.k === 3) && r.len > 30);
   const ends = new Map(); const key = ([x, z]) => Math.round(x / 4) + "," + Math.round(z / 4);
   carWays.forEach(r => { for (const [pt, e] of [[r.p[0], 0], [r.p.at(-1), 1]]) { const kk = key(pt); if (!ends.has(kk)) ends.set(kk, []); ends.get(kk).push([r, e]); } });
@@ -2888,7 +2916,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
           mat.customProgramCacheKey = () => "rad"; }
         im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
       AUTO.typen.push(ty); }
-    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26).translate(0, 0, 0), new THREE.MeshLambertMaterial({ color: "#F4F1E4", emissive: C("#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
+    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26).translate(0, 0, 0), new THREE.MeshLambertMaterial({ color: city.taxischild || "#F4F1E4", emissive: C(city.taxischild || "#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
     AUTO.an = true; } catch (e) { console.warn("Autos nicht geladen", e); } })();
   const _ac = new THREE.Color(), _tm = new THREE.Matrix4(), TAXI = C("#16181C");
   function autoModell(c) {
@@ -2908,13 +2936,16 @@ async function openCity(cityUrl, root, api, opt = {}) {
       c.d = 0;
     }
     const dd = c.dir > 0 ? c.d : c.r.len - c.d, p = at(c.r, dd), yaw = p.a + (c.dir > 0 ? 0 : Math.PI), lane = Math.min(2.6, c.r.w / 4);
-    placeCar(c, p.x + Math.cos(yaw) * lane * -1 * -1, p.z - Math.sin(yaw) * lane, yaw);
+    placeCar(c, p.x - Math.cos(yaw) * lane * SEITE, p.z + Math.sin(yaw) * lane * SEITE, yaw);
   }
   // Busse auf der längsten Busstraße
   const busRoads = roadsAll.filter(r => r.k === 3);
   const busPath = busRoads.length ? (() => { let best = busRoads[0]; busRoads.forEach(r => { if (r.len > best.len) best = r; }); return best; })() : null;
   const buses = busPath ? [0, 1, 2].map(k => { const g = new THREE.Group();
-    [[new THREE.BoxGeometry(2.5, 1.4, 12).translate(0, 1.1, 0), "#F4EFE6"], [new THREE.BoxGeometry(2.52, 1.0, 11.6).translate(0, 2.3, 0), city.busfarbe || "#2E8B57"], [new THREE.BoxGeometry(2.54, .7, 11.4).translate(0, 2.25, 0), "#22303C"], [new THREE.BoxGeometry(2.4, .15, 11.8).translate(0, 2.88, 0), "#E9EEF0"]]
+    (city.doppeldecker   // London: roter Doppeldecker (ganz rot, zwei dunkle Fensterbänder, schwarzes Zielschild vorn)
+      ? [[new THREE.BoxGeometry(2.5, 4.1, 11.2).translate(0, 2.45, 0), city.busfarbe], [new THREE.BoxGeometry(2.54, .95, 10.6).translate(0, 1.95, -.2), "#22303C"], [new THREE.BoxGeometry(2.54, .9, 10.8).translate(0, 3.55, 0), "#22303C"],
+         [new THREE.BoxGeometry(2.2, .42, .06).translate(0, 4.15, 5.62), "#111214"], [new THREE.BoxGeometry(1.6, .2, .04).translate(0, 4.15, 5.66), "#F2B705"], [new THREE.BoxGeometry(2.46, .08, 11.1).translate(0, 4.53, 0), "#B00E26"]]
+      : [[new THREE.BoxGeometry(2.5, 1.4, 12).translate(0, 1.1, 0), "#F4EFE6"], [new THREE.BoxGeometry(2.52, 1.0, 11.6).translate(0, 2.3, 0), city.busfarbe || "#2E8B57"], [new THREE.BoxGeometry(2.54, .7, 11.4).translate(0, 2.25, 0), "#22303C"], [new THREE.BoxGeometry(2.4, .15, 11.8).translate(0, 2.88, 0), "#E9EEF0"]])
       .forEach(([geo, c]) => { const m = new THREE.Mesh(geo, L(c)); m.castShadow = true; g.add(m); });
     for (const wz of [-4, 4]) for (const wx of [-1.2, 1.2]) { const w = new THREE.Mesh(cGeo.wheel, L("#1A1A1E")); w.scale.setScalar(1.5); w.position.set(wx, .5, wz); g.add(w); }
     scene.add(g); return { g, d: busPath.len * k / 3, dir: k === 1 ? -1 : 1 }; }) : [];
@@ -3650,7 +3681,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     // Verkehr
     autosStart(); cars.forEach(c => stepCar(c, dt)); autosEnde(); for (const k in car) car[k].instanceMatrix.needsUpdate = true; headGlow.geometry.attributes.position.needsUpdate = true;
     buses.forEach(b => { b.d += 6 * dt * b.dir; if (b.d > busPath.len) { b.d = busPath.len; b.dir = -1; } if (b.d < 0) { b.d = 0; b.dir = 1; } const p = at(busPath, b.d), yaw = p.a + (b.dir > 0 ? 0 : Math.PI), lane = 4;
-      b.g.position.set(p.x - Math.cos(yaw) * lane, hAt(p.x, p.z), p.z + Math.sin(yaw) * lane); b.g.rotation.y = yaw; });
+      b.g.position.set(p.x - Math.cos(yaw) * lane * SEITE, hAt(p.x, p.z), p.z + Math.sin(yaw) * lane * SEITE); b.g.rotation.y = yaw; });
     // Tauben
     birds.forEach((b, k) => {
       let x, y, z, yaw, pitch = 0, flap, sc = .8, sit = false;

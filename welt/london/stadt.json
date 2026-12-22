@@ -3,6 +3,11 @@
  "sprache": "en-GB",
  "farbe": "#1F4E5F",
  "busfarbe": "#C8102E",
+ "linksverkehr": true,
+ "moebel": "london",
+ "laternenfarbe": "#1E1F22",
+ "doppeldecker": true,
+ "taxischild": "#F2B705",
  "boden": "#D3CCBF",
  "teile": [
   "greenwich.json",
@@ -102,6 +107,7 @@
   }
  ],
  "fassade": {
+  "stil": "london",
   "waende": [
    "#B88F5E",
    "#C49A6C",
