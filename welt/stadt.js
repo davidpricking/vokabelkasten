@@ -441,13 +441,35 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const groundMat = new THREE.MeshLambertMaterial({ map: shopT, vertexColors: true, emissive: C("#FFC070"), emissiveMap: shopN, emissiveIntensity: 0, side: THREE.DoubleSide });
   wallMat.side = wallMatF.side = THREE.DoubleSide;
   const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // ---------- Dach-Baustein (David 22.12.2026: „Dächer schön, nicht nur flach und einfarbig“) ----------
+  // Muster im Shader aus Weltlage und Neigung, darum ohne UV und für alle Dächer gleich: schräge Flächen als Schiefer/Ziegel (London)
+  // oder Zinkbahnen mit Falzen (Paris), flache Dächer als Kies mit Bahnen; dazu Wetterspuren. Ferne Muster blenden weich aus (kein Flimmern).
+  const DACH = city.dach || (LONDON ? { reihe: .24, breite: .34, falz: 0, moos: .5 } : { reihe: 1.6, breite: .55, falz: 1, moos: .15 });
+  function dachPatch(mat) { if (mat.userData.dach) return mat; mat.userData.dach = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
+    mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r);
+      sh.vertexShader = "varying vec3 vDW; varying vec3 vDN;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDN = mat3(modelMatrix) * objectNormal;");
+      sh.fragmentShader = "varying vec3 vDW; varying vec3 vDN;\nfloat dH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat dN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(dH(i), dH(i + vec2(1, 0)), f.x), mix(dH(i + vec2(0, 1)), dH(i + vec2(1, 1)), f.x), f.y); }\n" +
+        sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        { vec3 n = normalize(vDN); float fl = smoothstep(0.86, 0.96, abs(n.y));
+          vec2 hz = normalize(n.xz + vec2(1e-4)); float al = dot(vDW.xz, vec2(-hz.y, hz.x));
+          float rv = vDW.y / ${DACH.reihe.toFixed(3)}, rr = floor(rv), fr = fract(rv), cv = al / ${DACH.breite.toFixed(3)} + mod(rr, 2.0) * 0.5, cc = floor(cv), fc = fract(cv), th = dH(vec2(rr, cc) + 0.37);
+          float edge = smoothstep(0.0, 0.07, fc) * smoothstep(1.0, 0.93, fc);
+          float sch = ${DACH.falz ? "(0.95 + 0.07 * dH(vec2(cc, 3.1))) * mix(0.72, 1.0, edge) * mix(0.96, 1.0, smoothstep(0.0, 0.04, fr))" : "(0.86 + 0.24 * th) * mix(0.68, 1.0, smoothstep(0.0, 0.2, fr)) * mix(0.82, 1.0, edge)"};
+          float aa = clamp(1.6 - 2.2 * max(fwidth(rv), fwidth(cv)), 0.0, 1.0); sch = mix(0.92, sch, aa);
+          vec2 pg = abs(fract(vDW.xz / 3.4 + 0.5) - 0.5); float sm = min(pg.x, pg.y), aa2 = clamp(1.6 - 2.2 * fwidth(vDW.x / 3.4), 0.0, 1.0);
+          float kies = (0.84 + 0.2 * dN(vDW.xz * 2.7) + 0.1 * dN(vDW.xz * 9.0)) * mix(1.0, mix(0.74, 1.0, smoothstep(0.0, 0.03, sm)), aa2) * mix(0.8, 1.0, smoothstep(0.35, 0.55, dN(vDW.xz * 0.45 + 4.1)));
+          float alt = 0.9 + 0.2 * dN(vDW.xz * 0.31 + vDW.y * 0.17), k = mix(sch, kies, fl) * alt;
+          float moos = ${(+DACH.moos || 0).toFixed(2)} * (1.0 - fl) * smoothstep(0.62, 0.85, dN(vDW.xz * 0.6 + vDW.y * 0.9)) * (1.0 - smoothstep(0.0, 0.35, fr));
+          diffuseColor.rgb = mix(diffuseColor.rgb * k, vec3(0.33, 0.38, 0.24) * k, moos * 0.55); }`); };
+    mat.customProgramCacheKey = () => pk + "|dach"; mat.needsUpdate = true; return mat; }
+  const roofMat = dachPatch(flatMat.clone());
   const WALLS = FAC.waende || ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"];
-  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), GOLD = C("#C9A227"), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
+  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), DACHF = (FAC.dachfarben || (LONDON ? ["#5E6670", "#6A707A", "#535B66", "#5E6670", "#9C4A35"] : ["#9AA6B2", "#8E99A5", "#A3ADB8", "#7F8B97"])).map(c => C(c).lerp(SNOWC, SNOW)), GOLD = C("#C9A227"), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
 
   // Ein Haus: Wände mit Fenstern, Mansarddach aus Zink, Schornsteine, Markise beim Laden, Geranien und goldener First je nach Fach
   // Dreieck so ordnen, dass seine Vorderseite nach oben zeigt
   const upTri = (t, P) => { const [a, b, c] = t.map(k => P[k]); return (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0 ? [t[0], t[2], t[1]] : t; };
-  function house(i, walls, other, tier, off = [0, 0, 0], gnd = groundBag) {
+  function house(i, walls, other, tier, off = [0, 0, 0], gnd = groundBag, dach = other) {
     const m = meta[i], pts = m.pts, [ox, oy, oz] = off, top = m.top + oy, lo = m.lo + oy, n = pts.length;
     const wc = tier === 0 ? GREY : m.ziegel ? C(["#B45A44", "#A9503C", "#B8624A"][i % 3]) : C(WALLS[i % WALLS.length]), gy0 = m.g + oy, split = m.h > 6 ? gy0 + 3.8 : lo;   // Erdgeschoss mit Läden und Türen
     let sa = 0; for (let k = 0; k < n; k++) { const a = pts[k], b = pts[(k + 1) % n]; sa += a[0] * b[1] - b[0] * a[1]; }
@@ -464,9 +486,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
       u += len;
     }
     // Dach: Mansarde aus Zink (Ring nach innen geschoben), bei verwinkelten Grundrissen ein flaches Dach mit Brüstung
-    const rh = m.ziegel ? Math.min(6.5, m.h * .5) : Math.min(2.6, m.h * .3), rc = tier === 3 ? GOLD : tier === 0 ? C("#8E9196") : ROOFC;
-    const D = clamp(m.r * .35, .8, 2.2), inner = [];
-    let ok = n <= 14;
+    const rh = m.ziegel ? Math.min(6.5, m.h * .5) : LONDON ? Math.min(3.4, m.h * .35) : Math.min(2.6, m.h * .3), rc = tier === 3 ? GOLD : tier === 0 ? C("#8E9196") : DACHF[Math.floor(hash(i * 3.17) * DACHF.length)];
+    const D = LONDON ? clamp(m.r * .45, 1, 3.2) : clamp(m.r * .35, .8, 2.2), inner = [];
+    let ok = n <= 40;
     for (let k = 0; ok && k < n; k++) {
       const p0 = pts[(k + n - 1) % n], p1 = pts[k], p2 = pts[(k + 1) % n];
       const l1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, l2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1;
@@ -479,15 +501,19 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (!ok || !tris.length) {
       for (let k = 0; k < n; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0) || 1; quad(other, x0, z0, x1, z1, top, top + .9, sg * (z1 - z0) / len, -sg * (x1 - x0) / len, 0, 0, 0, 0, wc); }
       tris = THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), []);
-      tris.forEach(t => upTri(t, pts).forEach(k => vert(other, pts[k][0] + ox, top + .3, pts[k][1] + oz, 0, 1, 0, rc, i)));
+      tris.forEach(t => upTri(t, pts).forEach(k => vert(dach, pts[k][0] + ox, top + .3, pts[k][1] + oz, 0, 1, 0, rc, i)));
       if (m.h > 5) box(other, m.x + ox, top, m.z + oz, 0, 1.1, 1.6, .8, CHIM, i);
+      // flache Dächer: Lüftungskästen, Oberlichter und Treppenhaus-Aufbau, je nach Größe (Lage zwischen Mitte und Ecken, darum immer innen)
+      if (m.a > 120) { const ry = Math.atan2(pts[(le + 1) % n][1] - pts[le][1], pts[(le + 1) % n][0] - pts[le][0]), nn = Math.min(6, 2 + Math.floor(m.a / 250));
+        for (let q = 0; q < nn; q++) { const p = pts[Math.floor(hash(i * 7.1 + q) * n)], f = .3 + hash(i + q * 3.3) * .3, x = lerp(m.x, p[0], f) + ox, z = lerp(m.z, p[1], f) + oz, art = hash(i * 1.7 + q);
+          if (art < .45) box(other, x, top + .34, z, -ry, 1.4, .9, 1, C("#9A9C98"), i); else if (art < .8) box(other, x, top + .34, z, -ry, 2.2, .35, 1.4, C("#7E99AE"), i); else box(other, x, top + .34, z, -ry, 3, 2.4, 2.6, C(WALLS[i % WALLS.length]), i); } }
     } else {
       for (let k = 0; k < n; k++) {
         const j = (k + 1) % n, a = pts[k], b = pts[j], c2 = inner[j], d2 = inner[k];
         const ex = b[0] - a[0], ez = b[1] - a[1], l = Math.hypot(ex, ez) || 1, nx = sg * ez / l * .8, nz = -sg * ex / l * .8;
-        [[a, top], [b, top], [c2, top + rh], [a, top], [c2, top + rh], [d2, top + rh]].forEach(([p, y]) => vert(other, p[0] + ox, y, p[1] + oz, nx, .6, nz, rc, i));
+        [[a, top], [b, top], [c2, top + rh], [a, top], [c2, top + rh], [d2, top + rh]].forEach(([p, y]) => vert(dach, p[0] + ox, y, p[1] + oz, nx, .6, nz, rc, i));
       }
-      tris.forEach(t => upTri(t, inner).forEach(k => vert(other, inner[k][0] + ox, top + rh, inner[k][1] + oz, 0, 1, 0, rc, i)));
+      tris.forEach(t => upTri(t, inner).forEach(k => vert(dach, inner[k][0] + ox, top + rh, inner[k][1] + oz, 0, 1, 0, rc, i)));
       if (m.h > 5) for (const f of LONDON ? [-.35, .3, .05, .62] : [-.35, .3]) { const p = inner[Math.floor(hash(i + f) * n)]; box(other, lerp(p[0], m.x, .15) + ox, top + rh - .2, lerp(p[1], m.z, .15) + oz, 0, 1.1, 1.9, .8, CHIM, i); }
     }
     if (tier === 3) box(other, m.x + ox, top + (ok ? rh : .3), m.z + oz, 0, Math.min(4, m.r), .5, .5, C("#F2C230"), i);
@@ -510,10 +536,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const STIL = { look: "leer", obj: null, matWeiss: new THREE.MeshLambertMaterial({ color: "#F4F1EA", side: THREE.DoubleSide }), matDunkel: wallMat.clone(), matStrich: new THREE.LineBasicMaterial({ color: "#5B5750", transparent: true, opacity: .75 }) };
   let modellLook = false; try { modellLook = localStorage.getItem("vokabelkasten.welt.look") === "modell"; } catch (e) {}
   const ML = { t: 0, sp: [], m: null };
-  let city3 = null, city3F = null, cityG = null, cityOther = null, plates = null, groundBag = null;
+  let city3 = null, city3F = null, cityG = null, cityOther = null, cityRoof = null, plates = null, groundBag = null;
   function rebuild() {
-    const walls = Bag(), wallsF = Bag(), other = Bag(), pl = Bag(); groundBag = Bag();
-    for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t); }
+    const walls = Bag(), wallsF = Bag(), other = Bag(), roofs = Bag(), pl = Bag(); groundBag = Bag();
+    for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t, undefined, undefined, roofs); }
     // freie Bauplätze in offenen Vierteln: helle Grundplatten, damit man sieht, wo die Stadt wachsen wird
     const SL = STIL.look, sW = SL !== "leer" ? Bag() : null, sO = SL !== "leer" ? Bag() : null;
     for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && sW) house(i, sW, sO, SL === "normal" ? 1 : 0, [0, 0, 0], sW);   // Fotoreihen-Probe: Häuser ohne Wort stehen als Modell/Skizze/dunkles Haus
@@ -522,9 +548,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (SL === "skizze") { const e1 = new THREE.LineSegments(new THREE.EdgesGeometry(a1.geometry, 25), STIL.matStrich), e2 = new THREE.LineSegments(new THREE.EdgesGeometry(a2.geometry, 25), STIL.matStrich); STIL.obj.push(e1, e2); }
       STIL.obj.forEach(o => scene.add(o)); }
     for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && !sW) { const m = meta[i]; const tri = THREE.ShapeUtils.triangulateShape(m.pts.map(p => new THREE.Vector2(p[0], p[1])), []); const c = C("#E9E2D3"); tri.forEach(t => [t[0], t[2], t[1]].forEach(k => vert(pl, m.pts[k][0], hAt(m.pts[k][0], m.pts[k][1]) + .35, m.pts[k][1], 0, 1, 0, c, i))); }
-    [city3, city3F, cityG, cityOther, plates].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
-    city3 = meshOf(walls, wallMat); city3F = meshOf(wallsF, wallMatF); cityG = meshOf(groundBag, groundMat); cityOther = meshOf(other, flatMat); plates = meshOf(pl, Object.assign(flatMat.clone(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), false); plates.receiveShadow = true;
-    scene.add(city3, city3F, cityG, cityOther, plates);
+    [city3, city3F, cityG, cityOther, cityRoof, plates].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
+    city3 = meshOf(walls, wallMat); city3F = meshOf(wallsF, wallMatF); cityG = meshOf(groundBag, groundMat); cityOther = meshOf(other, flatMat); cityRoof = meshOf(roofs, roofMat); plates = meshOf(pl, Object.assign(flatMat.clone(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), false); plates.receiveShadow = true;
+    scene.add(city3, city3F, cityG, cityOther, cityRoof, plates);
   }
   const markHide = new Set();
 
@@ -981,11 +1007,11 @@ async function openCity(cityUrl, root, api, opt = {}) {
       const r = hash(a * 31 + b * 7 + .5); if (r < .38) { y.fillStyle = r < .08 ? "#B8C8FF" : r < .2 ? "#FFD9A0" : "#FFC070"; y.fillRect(X + 21, Y + 13, 22, 36); } }
     x.fillStyle = "#fff"; x.fillRect(0, 0, 8, 8); y.fillStyle = "#000"; y.fillRect(0, 0, 8, 8);   // Ecke für Dächer: weiß, nie beleuchtet
     const winTex = cvTex(cA, true), litTex = cvTex(cB, true), RUV = [1 / 64 / WN * 3, 1 - 1 / 64 / WN * 3];
-    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 }), vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 }), vcMat = dachPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
     let NI = 0;
-    const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }; c.userData = { fade: 1, F, I };
-      c.onBeforeCompile = sh => { sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
-      c.customProgramCacheKey = () => "kfade" + (c.map ? 1 : 0); m.material = c; mats.push(c); }); o.userData.mats = mats; };
+    const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }, vor = m.material.onBeforeCompile, vk = m.material.userData.dach ? "d" : ""; c.userData = { fade: 1, F, I };
+      c.onBeforeCompile = (sh, r) => { vor?.call(c, sh, r); sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
+      c.customProgramCacheKey = () => "kfade" + (c.map ? 1 : 0) + vk; m.material = c; mats.push(c); }); o.userData.mats = mats; };
     const setFade = (o, f, inv) => { for (const m of o.userData.mats) { m.userData.F.value = f; m.userData.I.value = inv; } };
     const drop = o => { scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); if (c.material?.userData?.fade) c.material.dispose(); }); };
     const mkGeo = (P, Cc, U) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); if (U) g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); return g; };
@@ -3708,8 +3734,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // ---------- Bauen ----------
   const growing = [];
   function grow(i, delay, fx = true, dur = .9, et = 0) {
-    const m = meta[i], walls = Bag(), other = Bag(), gb = Bag(); house(i, walls, other, shownTier[i] ?? 1, [-m.x, -m.lo, -m.z], gb);
-    const g = new THREE.Group(); g.add(meshOf(walls, (shownTier[i] ?? 1) >= 2 ? wallMatF : wallMat), meshOf(gb, groundMat), meshOf(other, flatMat)); g.position.set(m.x, m.lo, m.z); g.scale.y = .001; g.visible = false; scene.add(g);
+    const m = meta[i], walls = Bag(), other = Bag(), gb = Bag(), rb = Bag(); house(i, walls, other, shownTier[i] ?? 1, [-m.x, -m.lo, -m.z], gb, rb);
+    const g = new THREE.Group(); g.add(meshOf(walls, (shownTier[i] ?? 1) >= 2 ? wallMatF : wallMat), meshOf(gb, groundMat), meshOf(other, flatMat), meshOf(rb, roofMat)); g.position.set(m.x, m.lo, m.z); g.scale.y = .001; g.visible = false; scene.add(g);
     growing.push({ i, g, t: -delay, fx, dur, et, k: -1 });
   }
   function stepGrow(dt) {
@@ -4078,9 +4104,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
     for (let i = 0; i < N; i++) { const m = meta[i]; if (owner[i] >= 0 || m.kind === 6 || m.a < 60 || m.a > 400) continue; const q = Math.hypot(m.x - tx, m.z - tz); if (q < bd) { bd = q; best = i; } }
     if (best < 0) for (let i = 0; i < N; i++) { const q = Math.hypot(meta[i].x - tx, meta[i].z - tz); if (meta[i].a > 60 && q < bd) { bd = q; best = i; } }
     if (best < 0) return null;
-    const i = best, m = meta[i], tier = 3, walls = Bag(), other = Bag(), gb = Bag(); house(i, walls, other, tier, [-m.x, -m.lo, -m.z], gb);
+    const i = best, m = meta[i], tier = 3, walls = Bag(), other = Bag(), gb = Bag(), rb = Bag(); house(i, walls, other, tier, [-m.x, -m.lo, -m.z], gb, rb);
     const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), m.lo), mit = mat => { const c = mat.clone(); c.clippingPlanes = [clip]; return c; };
-    const g = new THREE.Group(); g.add(meshOf(walls, mit(wallMatF)), meshOf(gb, mit(groundMat)), meshOf(other, mit(flatMat))); g.position.set(m.x, m.lo, m.z); scene.add(g);
+    const g = new THREE.Group(); g.add(meshOf(walls, mit(wallMatF)), meshOf(gb, mit(groundMat)), meshOf(other, mit(flatMat)), meshOf(rb, mit(roofMat))); g.position.set(m.x, m.lo, m.z); scene.add(g);
     // Gerüst: Stiele alle ~2,5 m rund um den Grundriss (1 m Abstand), Bohlen und Geländer je 2 m Höhe
     const H = m.top - m.lo + 2, aus = [], n = m.pts.length;
     for (let k = 0; k < n; k++) { const [x0, z0] = m.pts[k], [x1, z1] = m.pts[(k + 1) % n], L = Math.hypot(x1 - x0, z1 - z0); if (L < .5) continue;
