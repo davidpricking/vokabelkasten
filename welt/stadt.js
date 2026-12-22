@@ -3579,7 +3579,8 @@ async function openCity(cityUrl, root, api) {
     const lbls = def.woerter.map(([fr, de], i) => { const d = document.createElement("div"); d.className = "s-rl"; d.innerHTML = `${esc(fr)}<small hidden>${esc(de)}</small>`; d.onclick = e => { e.stopPropagation(); hitWord(i); }; d.hidden = true; $("#s-rlabels").append(d); return d; });
     objs.forEach(o => { if (o.userData.w < 0) o.userData.w = null; });
     const R = { sc, objs: objs.filter(o => o.userData.w != null), lbls, def, anim, found: new Set(W.raum?.[kind] || []) };
-    if (def.modell) roomModel(R, def.modell, statics, W_).catch(e => console.warn("Laden-Modell", e));   // bis es da ist (oder falls es fehlt), bleibt der einfache Raum
+    if (def.modell) roomModel(R, def.modell, statics, W_).catch(e => console.warn("Laden-Modell", e));
+    if (def.figur) roomFigur(R, def.figur, who, arm, wh).catch(e => console.warn("Figur", e));   // echte Figur ersetzt die Klötzchen-Person   // bis es da ist (oder falls es fehlt), bleibt der einfache Raum
     return R;
   }
   // Laden als fertiges Modell aus Blender (welt/paris/raeume/<name>.glb): Licht ist in die Bilder eingebrannt, daher unbeleuchtete Materialien.
@@ -3599,6 +3600,21 @@ async function openCity(cityUrl, root, api) {
     R.objs = R.objs.filter(o => !statics.includes(o));
     for (const c of meshes) { let u = c; while (u && !u.userData.w && u !== gl.scene) u = u.parent; const w = u && u.userData.w ? W_(u.userData.w) : -1; if (w >= 0) { c.userData.w = w; R.objs.push(c); } }   // gltfpack hängt die Angaben an den Elternknoten
   }
+  // Figur aus Blender (Licht eingebrannt): Körper + Winkarm (Drehpunkt Schulter), Bild raeume/<name>.webp
+  async function roomFigur(R, name, who, arm, wh) {
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+    const base = new URL("raeume/" + name, cityUrl).href;
+    const [gl, map] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + ".glb"), new THREE.TextureLoader().loadAsync(base + ".webp")]);
+    if (!alive) return;
+    map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
+    const k = gl.scene.getObjectByName("k_koerper"), a = gl.scene.getObjectByName("k_arm"); if (!k || !a) return;
+    const old = who.children.filter(c => c !== arm).concat(arm.children);
+    old.forEach(o => { o.removeFromParent(); o.geometry?.dispose(); }); R.objs = R.objs.filter(o => !old.includes(o));
+    [k, a].forEach(n => n.traverse(c => { if (!c.isMesh) return; const om = c.material.map, t = map.clone();
+      if (om) { t.offset.copy(om.offset); t.repeat.copy(om.repeat); t.rotation = om.rotation; t.center.copy(om.center); om.dispose(); } t.needsUpdate = true;
+      c.material.dispose(); c.material = new THREE.MeshBasicMaterial({ map: t }); c.userData.w = wh; c.userData.oben = .5; R.objs.push(c); }));
+    who.add(k); arm.position.copy(a.position); a.position.set(0, 0, 0); arm.add(a);
+  }
   function hitWord(i) {
     if (i == null || i < 0 || !room) return;
     const def = room.def, w = def.woerter[i]; api.say?.(w[0]); api.sound?.("good");
@@ -3615,7 +3631,7 @@ async function openCity(cityUrl, root, api) {
     const L0 = [];
     room.def.woerter.forEach((wd, i) => { const d = room.lbls[i], ps = room.objs.filter(o => o.userData.w === i); if (!ps.length) { d.style.display = "none"; d._ln && (d._ln.style.display = "none"); return; }
       ps[0].getWorldPosition(_rc3); const p0 = _rc3.clone();   // bei mehreren Tischen/Stühlen: nur der erste mit seinen Teilen
-      _rb.makeEmpty(); ps.forEach(o => { if (o.getWorldPosition(_v).distanceTo(p0) < 1) _rb.expandByObject(o); }); _rb.getCenter(_rc3); _v.copy(_rc3).project(rCam);
+      _rb.makeEmpty(); ps.forEach(o => { if (o.getWorldPosition(_v).distanceTo(p0) < 1) _rb.expandByObject(o); }); _rb.getCenter(_rc3); if (ps[0].userData.oben) _rc3.y = _rb.max.y - ps[0].userData.oben; _v.copy(_rc3).project(rCam);   // Person: Punkt auf die Brust, nicht hinter die Theke
       const vis = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05; d.style.display = vis ? "" : "none"; if (!d._ln) { d._ln = document.createElement("div"); d._ln.className = "s-rline"; d.before(d._ln); }
       d._ln.style.display = vis ? "" : "none"; if (!vis) return;
       const ax = (_v.x * .5 + .5) * w, ay = (-_v.y * .5 + .5) * h, bw = d.offsetWidth + 6, bh = d.offsetHeight + 6;
