@@ -3453,7 +3453,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // ---------- Kamera: ein Finger dreht, zwei Finger zoomen und verschieben, Rad zoomt ----------
   const cam = { tx: 0, ty: 20, tz: 30, dist: 520, az: .35, pol: .95 };
   let fly = null, runde = null, preP = null;
-  function placeCam() { const s = Math.sin(cam.pol); camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), cam.ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, cam.ty, cam.tz); }
+  // Kamera nie unter die Straße (David 22.12.): mindestens 1 m über dem Boden an ihrem Ort (Brücken zählen als Boden)
+  function placeCam() { const s = Math.sin(cam.pol), px = cam.tx + cam.dist * s * Math.sin(cam.az), pz = cam.tz + cam.dist * s * Math.cos(cam.az);
+    camera.position.set(px, Math.max(cam.ty + cam.dist * Math.cos(cam.pol), hAt(clamp(px, -EXTW, EXTW), clamp(pz, -EXTW, EXTW)) + 1), pz); camera.lookAt(cam.tx, cam.ty, cam.tz); }
   function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop) { const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
     return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1 }, k: 0, dur: reduce ? .01 : dur, hop: hop ?? Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
   const ptrs = new Map(); let pinch0 = 0, mid0 = null, downAt = null;
