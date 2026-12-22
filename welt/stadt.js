@@ -184,12 +184,18 @@ const CSS = `
 .stw .s-skip{position:absolute;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:4}
 .stw .s-room{position:absolute;inset:0;z-index:5;pointer-events:none}
 .stw .s-room .s-top{pointer-events:none}
-.stw .s-rl{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;font-weight:800;font-size:15px;line-height:1;background:#fff;color:var(--s-ink,#1C3F94);border:2px solid var(--s-ink,#1C3F94);border-radius:9px;padding:6px 9px;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.3)}
+.stw .s-rl{position:absolute;left:0;top:0;z-index:1;pointer-events:auto;cursor:pointer;font-weight:800;font-size:15px;line-height:1;background:#fff;color:var(--s-ink,#1C3F94);border:2px solid var(--s-ink,#1C3F94);border-radius:9px;padding:6px 9px;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.3)}
 .stw .s-rl small{display:block;font-weight:400;font-size:12px;color:#3A4050;margin-top:3px}
 .stw .s-rl.found{background:var(--s-ink,#1C3F94);color:#fff}
+.stw .s-rline{position:absolute;left:0;top:0;z-index:0;height:2px;background:rgba(255,255,255,.95);box-shadow:0 0 0 1px var(--s-ink,#1C3F94);transform-origin:0 50%;pointer-events:none}
+.stw .s-rline::after{content:"";position:absolute;right:-5px;top:-3px;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid var(--s-ink,#1C3F94)}
 .stw .s-rl.found small{color:#DDE4F5}
 .stw .s-fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:8}
 .stw .s-fade.on{opacity:1}
+.stw .s-geh{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:none;justify-content:center;gap:14px;z-index:9;pointer-events:none}
+.stw.gehen .s-geh{display:flex}.stw.gehen .s-bottom,.stw.gehen #s-dist,.stw.gehen #s-find{display:none}.stw.gehen .s-sheet.on~.s-geh{display:none}
+.stw .s-geh .s-btn{pointer-events:auto;min-width:62px;height:62px;font-size:26px;border-radius:31px;touch-action:none}
+.stw .s-geh #s-gvor{min-width:120px;font-size:20px}.stw .s-geh #s-gvor.an{background:#1C3F94;color:#fff}
 .stw .s-load{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .stw .s-lade{z-index:30;background:#7FB2E5;align-content:center;gap:14px;text-align:center;padding:24px;transition:opacity .5s}.stw .s-lade.weg{opacity:0;pointer-events:none}
 .stw .s-lade small{display:block;font-size:15px;font-weight:600;opacity:.9;margin-top:4px}
@@ -3385,12 +3391,13 @@ async function openCity(cityUrl, root, api, opt = {}) {
       <button class="s-btn s-hint" id="s-fix" hidden></button>
       <div class="s-task" id="s-task" hidden></div>
       <div class="s-goal" id="s-goal"></div>
-      <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button></div>
+      <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
     </div>
     <div class="s-sheet" id="s-sheet" role="dialog" aria-live="polite"></div>
     <div class="s-banner" id="s-banner"></div>
     <div class="s-room" id="s-room" hidden><div class="s-labels" id="s-rlabels"></div><div class="s-top"><button class="s-btn" id="s-out" style="pointer-events:auto">← Raus</button><div class="s-sign"><span id="s-rtitle"></span><small id="s-rcount"></small></div></div></div>
-    <div class="s-fade" id="s-fade"></div>`);
+    <div class="s-fade" id="s-fade"></div>
+    <div class="s-geh" id="s-geh"><button class="s-btn" id="s-gdreh" aria-label="Umdrehen">↺</button><button class="s-btn" id="s-gvor" aria-label="Gehen (gedrückt halten)">▲ Gehen</button><button class="s-btn" id="s-gaus" aria-label="Spazieren beenden">✕</button></div>`);
   const $ = s => el.querySelector(s);
 
   function upcoming(max = 4000) { const atA = [...slotAt], n = [...cnt], out = [], saved = owner.slice(); while (out.length < max) { const b = nextSlot(atA, n); if (b < 0) break; out.push(b); owner[b] = 1e9; n[meta[b].d]++; } owner.set(saved); return out; }
@@ -3485,8 +3492,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // ---------- Kamera: ein Finger dreht, zwei Finger zoomen und verschieben, Rad zoomt ----------
   const cam = { tx: 0, ty: 20, tz: 30, dist: 520, az: .35, pol: .95 };
   let fly = null, runde = null, preP = null;
-  function placeCam() { const s = Math.sin(cam.pol); camera.position.set(cam.tx + cam.dist * s * Math.sin(cam.az), cam.ty + cam.dist * Math.cos(cam.pol), cam.tz + cam.dist * s * Math.cos(cam.az)); camera.lookAt(cam.tx, cam.ty, cam.tz); }
-  function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop) { const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
+  // Kamera nie unter die Straße (David 22.12.): mindestens 1 m über dem Boden an ihrem Ort (Brücken zählen als Boden)
+  function placeCam() { const s = Math.sin(cam.pol), px = cam.tx + cam.dist * s * Math.sin(cam.az), pz = cam.tz + cam.dist * s * Math.cos(cam.az);
+    camera.position.set(px, Math.max(cam.ty + cam.dist * Math.cos(cam.pol), hAt(clamp(px, -EXTW, EXTW), clamp(pz, -EXTW, EXTW)) + 1), pz); camera.lookAt(cam.tx, cam.ty, cam.tz); }
+  function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop) { if (geh.an) gehenSofortAus(); const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
     return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1 }, k: 0, dur: reduce ? .01 : dur, hop: hop ?? Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
   const ptrs = new Map(); let pinch0 = 0, mid0 = null, downAt = null;
   const cv = renderer.domElement;
@@ -3497,6 +3506,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (inRoom) { if (ptrs.size === 1) { rYaw = clamp(rYaw + dx * .004, -.9, .9); rPitch = clamp(rPitch + dy * .003, -.45, .3); } return; }
     if (fly || tour) return;
+    if (geh.an) { if (ptrs.size === 1) { geh.yaw += dx * .005; geh.pitch = clamp(geh.pitch - dy * .004, -.7, .6); geh.zieh = 1.5; } return; }
     if (ptrs.size === 1) { cam.az -= dx * .006; cam.pol = clamp(cam.pol - dy * .004, .3, 1.32); }
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (pinch0) cam.dist = clamp(cam.dist * pinch0 / d, 40, 1300); pinch0 = d;
@@ -3505,9 +3515,51 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const up = e => { const was = ptrs.size; ptrs.delete(e.pointerId); if (ptrs.size < 2) { pinch0 = 0; mid0 = null; }
     if (was === 1 && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8 && performance.now() - downAt.t < 450) tap(e); downAt = null; };
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", e => { ptrs.delete(e.pointerId); pinch0 = 0; mid0 = null; });
-  cv.addEventListener("wheel", e => { e.preventDefault(); if (!inRoom) cam.dist = clamp(cam.dist * (1 + Math.sign(e.deltaY) * .1), 40, 1300); }, { passive: false });
+  cv.addEventListener("wheel", e => { e.preventDefault(); if (!inRoom && !geh.an) cam.dist = clamp(cam.dist * (1 + Math.sign(e.deltaY) * .1), 40, 1300); }, { passive: false });
   // Ziehen mit der Maus und gedrückter Umschalttaste verschiebt
   cv.addEventListener("pointermove", e => { if (e.shiftKey && ptrs.size === 1 && !inRoom) { const k = cam.dist / 700, c = Math.cos(cam.az), s = Math.sin(cam.az); cam.tx -= (e.movementX * c + e.movementY * s) * k; cam.tz -= (-e.movementX * s + e.movementY * c) * k; cam.az += e.movementX * .006; cam.pol += e.movementY * .004; } });
+
+  // ---------- Spazieren (David 22.12.2026): auf Augenhöhe die Straßen entlang gehen ----------
+  // Straßen (OSM) als Netz: Knoten auf 0,5-m-Raster zusammengelegt. Gehen folgt der Straße; an Kreuzungen geht es in die Straße, in die man schaut.
+  const geh = { an: false, yaw: 0, pitch: -.05, zieh: 0, v: 0, ziel: 0, a: null, b: null, s: 0, y: 0, netz: null };
+  function gehNetz() { if (geh.netz) return geh.netz; const K = new Map(), kn = (x, z) => { const k = Math.round(x * 2) * 100003 + Math.round(z * 2); let n = K.get(k); if (!n) K.set(k, n = { x, z, nb: [] }); return n; };
+    data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) { const a = kn(p[k - 1][0], p[k - 1][1]), b = kn(p[k][0], p[k][1]); if (a !== b && !a.nb.includes(b)) { a.nb.push(b); b.nb.push(a); } } });
+    return geh.netz = [...K.values()].filter(n => n.nb.length); }
+  const winkel = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+  const richtung = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+  const besteNb = (n, yaw, ohne) => { let best = null, bw = 1e9; for (const c of n.nb) { if (c === ohne && n.nb.length > 1) continue; const w = Math.abs(winkel(yaw, richtung(n, c))); if (w < bw) { bw = w; best = c; } } return best; };
+  function gehenAn() { if (geh.an || tour || fly || inRoom) return; const N = gehNetz(); if (!N.length) return;
+    // Start: nächste Kreuzung (mind. 2 Straßen) beim Blickpunkt, Blick in die längste Straße von dort
+    let a = N[0], bd = 1e18; for (const n of N) { const d = (n.x - cam.tx) ** 2 + (n.z - cam.tz) ** 2 + (n.nb.length < 2 ? 1e6 : 0); if (d < bd) { bd = d; a = n; } }
+    let b = a.nb[0], bl = -1; for (const c of a.nb) { let L = 0, p = a, q = c; for (let k = 0; k < 30 && q; k++) { L += Math.hypot(q.x - p.x, q.z - p.z); const r = q.nb.length === 2 ? q.nb.find(x => x !== p) : null; p = q; q = r; } if (L > bl) { bl = L; b = c; } }
+    $("#s-fade").classList.add("on"); hideSheet?.();
+    setTimeout(() => { Object.assign(geh, { an: true, a, b, s: 0, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b), y: hAt(a.x, a.z) + 1.6 }); el.classList.add("gehen");
+      camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); $("#s-fade").classList.remove("on"); }, 380); }
+  function gehenAus() { if (!geh.an) return; $("#s-fade").classList.add("on"); geh.ziel = 0;
+    setTimeout(() => { const p = gehPos(); geh.an = false; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix();
+      cam.tx = p.x; cam.tz = p.z; cam.ty = hAt(p.x, p.z); cam.dist = 160; cam.pol = .95; cam.az = geh.yaw + Math.PI; cam.frei = true; placeCam(); $("#s-fade").classList.remove("on"); }, 380); }
+  // Flug (⌂, Aufträge, Wahrzeichen) beendet das Spazieren sofort; die Kamera startet dann über dem Spaziergänger
+  function gehenSofortAus() { geh.an = false; geh.ziel = 0; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); cam.ty = hAt(cam.tx, cam.tz); cam.dist = Math.max(cam.dist, 120); }
+  const gehPos = () => { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || 1, f = clamp(geh.s / L, 0, 1); return { x: geh.a.x + (geh.b.x - geh.a.x) * f, z: geh.a.z + (geh.b.z - geh.a.z) * f, L }; };
+  function gehStep(dt) {
+    const jetzt = performance.now(); if (dt > 0) dt = Math.min(.25, (jetzt - (geh.t0 || jetzt)) / 1000) || dt; geh.t0 = jetzt;   // echte Zeit: auch bei wenig Bildern pro Sekunde gleich schnell
+    geh.v += (geh.ziel * 5 - geh.v) * Math.min(1, dt * 4);    // 5 m/s, weich anfahren und bremsen
+    let weg = geh.v * dt, n = 0;
+    while (weg > 0 && n++ < 20) { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || .01, rest = L - geh.s;
+      if (weg < rest) { geh.s += weg; weg = 0; break; }
+      weg -= rest; const c = besteNb(geh.b, geh.yaw, geh.a); if (!c || c === geh.a && geh.b.nb.length === 1) { geh.s = L; geh.v = 0; break; }   // Sackgasse: stehen bleiben
+      geh.a = geh.b; geh.b = c; geh.s = 0; }
+    geh.zieh = Math.max(0, geh.zieh - dt);
+    if (geh.v > .3 && geh.zieh <= 0) geh.yaw += winkel(geh.yaw, richtung(geh.a, geh.b)) * Math.min(1, dt * 2.5);   // Blick folgt der Straße, solange man nicht selbst dreht
+    const p = gehPos(), gy = hAt(clamp(p.x, -EXTW, EXTW), clamp(p.z, -EXTW, EXTW)) + 1.6; geh.y += (gy - geh.y) * Math.min(1, dt * 8 || 1);
+    const bob = Math.sin(T * 9) * Math.min(1, geh.v / 5) * .04;
+    camera.position.set(p.x, geh.y + bob, p.z); const cp = Math.cos(geh.pitch);
+    camera.lookAt(p.x + Math.sin(geh.yaw) * cp, geh.y + bob + Math.sin(geh.pitch), p.z + Math.cos(geh.yaw) * cp);
+    cam.tx = p.x; cam.tz = p.z; }
+  { const vor = $("#s-gvor"), los = e => { e.preventDefault(); geh.ziel = 1; vor.classList.add("an"); try { vor.setPointerCapture(e.pointerId); } catch (x) {} }, halt = () => { geh.ziel = 0; vor.classList.remove("an"); };
+    vor.addEventListener("pointerdown", los); vor.addEventListener("pointerup", halt); vor.addEventListener("pointercancel", halt); vor.addEventListener("lostpointercapture", halt);
+    $("#s-gdreh").onclick = () => { const a = geh.a; geh.a = geh.b; geh.b = a; geh.s = Math.max(0, gehPos().L - geh.s); geh.yaw += Math.PI; geh.zieh = .6; };
+    $("#s-gaus").onclick = gehenAus; $("#s-gehen").onclick = gehenAn; }
 
   // ---------- Antippen ----------
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -3859,8 +3911,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
   let room = null, inRoom = false, rYaw = 0, rPitch = -.08;
   const rCam = new THREE.PerspectiveCamera(60, 1, .05, 60);
   function buildRoom(kind) {
-    const def = city.raeume[kind], sc = new THREE.Scene(), objs = [], anim = {};
-    const add = (geo, mat, x, y, z, w, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; sc.add(m); if (w != null) { m.userData.w = w; objs.push(m); } return m; };
+    const def = city.raeume[kind], sc = new THREE.Scene(), objs = [], anim = {}, statics = [];
+    const add = (geo, mat, x, y, z, w, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; sc.add(m); statics.push(m); if (w != null) { m.userData.w = w; objs.push(m); } return m; };
     const tiles = canvasTex(256, 256, g => { for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { g.fillStyle = (i + j) % 2 ? (kind === "cafe" ? "#7A3B2E" : "#1E2430") : "#F1ECE2"; g.fillRect(i * 32, j * 32, 32, 32); } });
     tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(3, 3);
     const wallT = canvasTex(256, 256, g => { g.fillStyle = kind === "cafe" ? "#E8C9A0" : "#F3DDB0"; g.fillRect(0, 0, 256, 256); g.fillStyle = kind === "cafe" ? "#5B3A22" : "#E9F1F0"; g.fillRect(0, 150, 256, 106);
@@ -3886,7 +3938,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const pet = new THREE.Group(), fur = L(kind === "cafe" ? "#8A6A4F" : "#E07A2F"), wp = W_("tier");
     [[new THREE.SphereGeometry(.2, 10, 8).scale(1.5, .8, 1), 0, 0, 0], [new THREE.SphereGeometry(.13, 10, 8), .26, .06, .05], [new THREE.ConeGeometry(.05, .09, 4), .3, .19, .1], [new THREE.ConeGeometry(.05, .09, 4), .3, .19, -.02], [new THREE.CylinderGeometry(.035, .03, .45, 6).rotateZ(1.2), -.38, -.02, .1]]
       .forEach(([g, x, y, z]) => { const m = new THREE.Mesh(g, fur); m.position.set(x, y, z); m.castShadow = true; m.userData.w = wp; objs.push(m); pet.add(m); });
-    if (kind === "cafe") { pet.position.set(-2.6, .2, .8); pet.rotation.y = .4; } else { pet.position.set(3.75, 1.17, -.5); pet.rotation.y = Math.PI / 2 + .3; }
+    if (kind === "cafe") { if (def.modell) { pet.position.set(.1, .2, -.95); pet.rotation.y = .3; } else { pet.position.set(-2.6, .2, .8); pet.rotation.y = .4; } } else { pet.position.set(3.75, 1.17, -.5); pet.rotation.y = Math.PI / 2 + .3; }
     sc.add(pet); anim.pet = pet; anim.petY = pet.position.y;
     const board = canvasTex(256, 160, g => { g.fillStyle = "#1F2A26"; g.fillRect(0, 0, 256, 160); g.strokeStyle = "#8A5A34"; g.lineWidth = 10; g.strokeRect(0, 0, 256, 160); g.fillStyle = "#F4EFE6"; g.font = "bold 22px Georgia"; g.fillText(def.tafel?.[0] || "", 26, 38); g.font = "17px Georgia"; (def.tafel || []).slice(1).forEach((t, k) => g.fillText(t, 22, 76 + k * 28)); });
     anim.tex.push(board);
@@ -3898,7 +3950,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (kind !== "cafe") { bp(new THREE.CylinderGeometry(.16, .17, .2, 12), white, 0, 1.92, 0); bp(new THREE.SphereGeometry(.2, 12, 8).scale(1, .6, 1), white, 0, 2.03, 0); } else bp(new THREE.SphereGeometry(.18, 12, 8, 0, 6.3, 0, 1.6), L("#2B1D14"), 0, 1.76, -.02);
     const arm = new THREE.Group(); arm.position.set(.3, 1.45, 0); who.add(arm); const ar = new THREE.Mesh(new THREE.BoxGeometry(.11, .55, .13).translate(0, -.27, 0), cloth); ar.userData.w = wh; objs.push(ar); arm.add(ar);
     bp(new THREE.BoxGeometry(.11, .55, .13), cloth, -.3, 1.2, 0);
-    who.position.set(-.6, 0, -1.6); sc.add(who); anim.who = who; anim.arm = arm;
+    if (kind === "cafe") who.position.set(-.9, 0, def.modell ? -2.5 : -2.75); else who.position.set(-.6, 0, -1.6); sc.add(who); anim.who = who; anim.arm = arm;   // Café: hinter der Theke, nicht in ihr
     if (kind === "cafe") {
       add(new THREE.BoxGeometry(4.6, 1.1, .8), dark, .3, .55, -1.9, W_("theke")); add(new THREE.BoxGeometry(4.7, .06, .9), L("#C9B79C"), .3, 1.13, -1.9, W_("theke"));
       add(new THREE.BoxGeometry(3.2, 1.3, .05), L("#BFD4DC"), .3, 2.2, -3.17, W_("spiegel")); add(new THREE.BoxGeometry(3.4, 1.5, .03), L("#C9A227"), .3, 2.2, -3.18);
@@ -3906,8 +3958,17 @@ async function openCity(cityUrl, root, api, opt = {}) {
       for (const [x, z] of [[-1.8, .4], [1.2, .9]]) { add(new THREE.CylinderGeometry(.5, .5, .05, 20), L("#EDEAE3"), x, .76, z, W_("tisch")); add(new THREE.CylinderGeometry(.04, .04, .74, 6), L("#222"), x, .37, z, W_("tisch"));
         for (const s of [-1, 1]) { add(new THREE.BoxGeometry(.42, .05, .42), L("#8A5A34"), x + s * .8, .46, z, W_("stuhl")); add(new THREE.BoxGeometry(.42, .5, .05), L("#8A5A34"), x + s * .8, .72, z - .2 * s * -1, W_("stuhl")); for (const lx of [-.18, .18]) add(new THREE.CylinderGeometry(.02, .02, .46, 4), L("#222"), x + s * .8 + lx, .23, z, W_("stuhl")); }
         add(new THREE.CylinderGeometry(.06, .045, .09, 12), L("#FFFFFF"), x + .1, .83, z, W_("tasse")); add(new THREE.CylinderGeometry(.1, .1, .01, 12), L("#FFFFFF"), x + .1, .785, z, W_("tasse")); }
-      add(new THREE.TorusGeometry(.12, .06, 6, 10, Math.PI * 1.3).rotateX(-Math.PI / 2), gold, -1.6, .84, .55, W_("gebaeck"));
-      add(new THREE.BoxGeometry(.4, .02, .3), L("#EEE8D8"), 1.0, .79, 1.05, W_("zeitung"));
+      // Croissant auf einem Teller: dicke Mitte, spitze Enden, gebräunte Rillen
+      add(new THREE.CylinderGeometry(.19, .15, .02, 24), L("#FFFFFF"), -1.6, .795, .55);
+      { const cr = new THREE.Group(), N = 7; for (let k = 0; k < N; k++) { const t = k / (N - 1), a = -1.15 + t * 2.3, r = .055 * (1 - Math.abs(t - .5) * 1.3) + .012;
+          const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8).scale(1, .8, 1.35), L(k % 2 ? "#C77A2C" : "#E0A050")); m.position.set(Math.cos(a) * .1, r * .8, Math.sin(a) * .1); m.rotation.y = -a; m.castShadow = true; m.userData.w = W_("gebaeck"); objs.push(m); cr.add(m); }
+        cr.position.set(-1.6, .805, .55); cr.rotation.y = .5; cr.scale.setScalar(1.3); sc.add(cr); }
+      // Zeitung: gefaltet, mit Schlagzeile und Spalten
+      const np = canvasTex(256, 192, g => { g.fillStyle = "#F2EEE3"; g.fillRect(0, 0, 256, 192); g.fillStyle = "#1A1A1A"; g.font = "bold 30px Georgia"; g.fillText("LE JOURNAL", 30, 36); g.fillRect(12, 46, 232, 3);
+        g.fillStyle = "#9AA0A8"; g.fillRect(14, 58, 110, 70); g.fillStyle = "#555"; for (let c = 0; c < 2; c++) for (let r = 0; r < 12; r++) g.fillRect(c ? 134 : 14, c ? 58 + r * 10 : 136 + r * 10, 108, 4); });
+      anim.tex.push(np);
+      for (const [dx, rz] of [[-.11, .1], [.11, -.1]]) { const pg = add(new THREE.PlaneGeometry(.22, .32).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: np, side: THREE.DoubleSide }), 1.0 + dx, .79 + .012, 1.05, W_("zeitung"), .35);
+        pg.rotation.z = rz; pg.material.map = np.clone(); pg.material.map.needsUpdate = true; pg.material.map.offset.x = dx < 0 ? 0 : .5; pg.material.map.repeat.x = .5; anim.tex.push(pg.material.map); }
     } else {
       add(new THREE.BoxGeometry(4.6, 1, .9), wood, .3, .5, -.6, W_("theke")); add(new THREE.BoxGeometry(4.7, .06, 1), L("#E8DCC8"), .3, 1.03, -.6, W_("theke"));
       const glass = new THREE.MeshLambertMaterial({ color: "#CFE8F0", transparent: true, opacity: .28, depthWrite: false }); const vit = add(new THREE.BoxGeometry(3, .55, .85), glass, -.3, 1.33, -.6, W_("vitrine")); vit.castShadow = false;
@@ -3924,7 +3985,58 @@ async function openCity(cityUrl, root, api, opt = {}) {
     // Wortschilder
     const lbls = def.woerter.map(([fr, de], i) => { const d = document.createElement("div"); d.className = "s-rl"; d.innerHTML = `${esc(fr)}<small hidden>${esc(de)}</small>`; d.onclick = e => { e.stopPropagation(); hitWord(i); }; d.hidden = true; $("#s-rlabels").append(d); return d; });
     objs.forEach(o => { if (o.userData.w < 0) o.userData.w = null; });
-    return { sc, objs: objs.filter(o => o.userData.w != null), lbls, def, anim, found: new Set(W.raum?.[kind] || []) };
+    const R = { sc, objs: objs.filter(o => o.userData.w != null), lbls, def, anim, found: new Set(W.raum?.[kind] || []) };
+    if (def.modell) roomModel(R, def.modell, statics, W_).catch(e => console.warn("Laden-Modell", e));
+    if (def.figur) roomFigur(R, def.figur, who, arm, wh).catch(e => console.warn("Figur", e));
+    if (def.tier) roomTier(R, def.tier, pet, wp).catch(e => console.warn("Tier", e));   // echte Figur ersetzt die Klötzchen-Person   // bis es da ist (oder falls es fehlt), bleibt der einfache Raum
+    return R;
+  }
+  // Laden als fertiges Modell aus Blender (welt/paris/raeume/<name>.glb): Licht ist in die Bilder eingebrannt, daher unbeleuchtete Materialien.
+  // Jedes Teil trägt in userData.w den Gegenstand ("tisch", "theke" …), userData.own sein eigenes Bild (sonst der gemeinsame Atlas).
+  async function roomModel(R, name, statics, W_) {
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+    const base = new URL("raeume/" + name, cityUrl).href, tl = new THREE.TextureLoader(), tex = {};
+    const TX_ = k => tex[k] || (tex[k] = tl.loadAsync(`${base}-${k}.webp`).then(t => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; }));
+    const gl = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + ".glb"); if (!alive) return;
+    const meshes = []; gl.scene.traverse(c => { if (c.isMesh) meshes.push(c); });
+    for (const c of meshes) { const om = c.material.map, map = (await TX_((c.material.name || "").replace(/^m_/, "") || "atlas")).clone();   // gepackte UV: Verschiebung/Skalierung aus dem Platzhalter übernehmen
+      if (om) { map.offset.copy(om.offset); map.repeat.copy(om.repeat); map.rotation = om.rotation; map.center.copy(om.center); om.dispose(); } map.needsUpdate = true;
+      c.material.dispose(); c.material = new THREE.MeshBasicMaterial({ map }); c.matrixAutoUpdate = false; c.updateMatrix(); }
+    if (!alive) return;
+    statics.forEach(m => { m.removeFromParent(); m.geometry.dispose(); });
+    R.sc.add(gl.scene); gl.scene.updateMatrixWorld(true);
+    R.objs = R.objs.filter(o => !statics.includes(o));
+    for (const c of meshes) { let u = c; while (u && !u.userData.w && u !== gl.scene) u = u.parent; const w = u && u.userData.w ? W_(u.userData.w) : -1; if (w >= 0) { c.userData.w = w; R.objs.push(c); } }   // gltfpack hängt die Angaben an den Elternknoten
+  }
+  // Figur aus Blender (Licht eingebrannt): Körper + Winkarm (Drehpunkt Schulter), Bild raeume/<name>.webp
+  // Figuren aus Blender (Licht eingebrannt), Bild raeume/<name>.webp; ersetzen die Klötzchen-Figuren
+  async function loadFigur(name) {
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+    const base = new URL("raeume/" + name, cityUrl).href;
+    const [gl, map] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + ".glb"), new THREE.TextureLoader().loadAsync(base + ".webp")]);
+    map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
+    gl.scene.traverse(c => { if (!c.isMesh) return; const om = c.material.map, t = map.clone();
+      if (om) { t.offset.copy(om.offset); t.repeat.copy(om.repeat); t.rotation = om.rotation; t.center.copy(om.center); om.dispose(); } t.needsUpdate = true;
+      c.material.dispose(); c.material = new THREE.MeshBasicMaterial({ map: t }); });
+    return gl.scene;
+  }
+  function swapParts(R, old, nodes, w, oben) {
+    old.forEach(o => { o.removeFromParent(); o.geometry?.dispose(); }); R.objs = R.objs.filter(o => !old.includes(o));
+    nodes.forEach(n => n.traverse(c => { if (c.isMesh) { c.userData.w = w; if (oben) c.userData.oben = oben; R.objs.push(c); } }));
+  }
+  // Kellner: Körper + Winkarm (Drehpunkt Schulter)
+  async function roomFigur(R, name, who, arm, wh) {
+    const sc = await loadFigur(name); if (!alive) return;
+    const k = sc.getObjectByName("k_koerper"), a = sc.getObjectByName("k_arm"); if (!k || !a) return;
+    swapParts(R, who.children.filter(c => c !== arm).concat(arm.children), [k, a], wh, .5);
+    who.add(k); arm.position.copy(a.position); a.position.set(0, 0, 0); arm.add(a);
+  }
+  // Tier: steht auf dem Boden (springt beim Antippen wie vorher)
+  async function roomTier(R, name, pet, wp) {
+    const sc = await loadFigur(name); if (!alive) return;
+    const k = sc.getObjectByName("h_koerper"); if (!k) return;
+    swapParts(R, [...pet.children], [k], wp, 0);
+    pet.add(k); pet.position.set(.75, 0, -1.2); pet.rotation.y = -1.25; R.anim.petY = 0;   // im Profil, frei vor der Theke
   }
   function hitWord(i) {
     if (i == null || i < 0 || !room) return;
@@ -3935,11 +4047,42 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (w[2] === "tier") room.anim.jump = 1; if (w[2] === "person") room.anim.wave = 1.6;
     if (fresh2 && room.found.size === def.woerter.length) { api.sound?.("up"); api.confetti?.(); banner("Alles entdeckt!", def.fertig || "", 2200); }
   }
+  // Schilder im Laden: Ankerpunkt = Mitte des Gegenstands (alle Teile des Wortes zusammen), Schild darüber,
+  // Schilder schieben sich auseinander statt sich zu überdecken, eine dünne Linie zeigt auf den Gegenstand.
+  const _rb = new THREE.Box3(), _rc3 = new THREE.Vector3();
+  function placeRoomLabels(w, h) {
+    const L0 = [];
+    room.def.woerter.forEach((wd, i) => { const d = room.lbls[i], ps = room.objs.filter(o => o.userData.w === i); if (!ps.length) { d.style.display = "none"; d._ln && (d._ln.style.display = "none"); return; }
+      ps[0].getWorldPosition(_rc3); const p0 = _rc3.clone();   // bei mehreren Tischen/Stühlen: nur der erste mit seinen Teilen
+      _rb.makeEmpty(); ps.forEach(o => { if (o.getWorldPosition(_v).distanceTo(p0) < 1) _rb.expandByObject(o); }); _rb.getCenter(_rc3); if (ps[0].userData.oben) _rc3.y = _rb.max.y - ps[0].userData.oben; _v.copy(_rc3).project(rCam);   // Person: Punkt auf die Brust, nicht hinter die Theke
+      const vis = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05; d.style.display = vis ? "" : "none"; if (!d._ln) { d._ln = document.createElement("div"); d._ln.className = "s-rline"; d.before(d._ln); }
+      d._ln.style.display = vis ? "" : "none"; if (!vis) return;
+      const ax = (_v.x * .5 + .5) * w, ay = (-_v.y * .5 + .5) * h, bw = d.offsetWidth + 6, bh = d.offsetHeight + 6;
+      L0.push({ d, ax, ay, bw, bh, x: clamp(ax, 8 + bw / 2, w - 8 - bw / 2), y: clamp(ay - 34 - bh / 2, 64 + bh / 2, h - 8 - bh / 2) }); });
+    // Platz suchen: je Schild der erste freie Platz um den Gegenstand (oben, unten, seitlich, dann weiter weg),
+    // der kein anderes Schild und keinen Ankerpunkt verdeckt; sonst der mit der kleinsten Überdeckung
+    const put = [], top = 64, over = (x, y, bw, bh) => { let o = 0;
+      for (const r of put) o += Math.max(0, (bw + r.bw) / 2 - Math.abs(x - r.x)) * Math.max(0, (bh + r.bh) / 2 - Math.abs(y - r.y));
+      for (const r of L0) o += Math.max(0, bw / 2 + 10 - Math.abs(x - r.ax)) * Math.max(0, bh / 2 + 10 - Math.abs(y - r.ay)) * 4;
+      return o; };
+    L0.sort((a, b) => a.ay - b.ay);
+    for (const q of L0) { let best = null, bo = Infinity;
+      // ruhig halten: der alte Platz (relativ zum Gegenstand) bleibt, solange er frei ist
+      const pv = q.d._off; if (pv) { const x = clamp(q.ax + pv[0], 8 + q.bw / 2, w - 8 - q.bw / 2), y = clamp(q.ay + pv[1], top + q.bh / 2, h - 8 - q.bh / 2); if (over(x, y, q.bw, q.bh) < 1) { q.x = x; q.y = y; put.push(q); continue; } }
+      for (const dist of [30, 60, 95, 135, 180]) { for (const [ux, uy] of [[0, -1], [0, 1], [1, -.5], [-1, -.5], [1, .5], [-1, .5], [1, 0], [-1, 0]]) {
+          const x = clamp(q.ax + ux * (dist + q.bw / 2), 8 + q.bw / 2, w - 8 - q.bw / 2), y = clamp(q.ay + uy * (dist + q.bh / 2), top + q.bh / 2, h - 8 - q.bh / 2), o = over(x, y, q.bw, q.bh) + dist * .01;
+          if (o < bo) { bo = o; best = [x, y]; } }
+        if (bo < 1) break; }
+      q.x = best[0]; q.y = best[1]; q.d._off = [q.x - q.ax, q.y - q.ay]; put.push(q); }
+    for (const q of L0) { const { d } = q; d.style.transform = `translate(${q.x}px,${q.y}px) translate(-50%,-50%)`;
+      const ex = q.x, ey = q.y + (q.ay > q.y ? q.bh / 2 - 3 : -q.bh / 2 + 3), dx = q.ax - ex, dy = q.ay - ey, len = Math.hypot(dx, dy);
+      d._ln.style.width = Math.max(0, len - 4) + "px"; d._ln.style.transform = `translate(${ex}px,${ey}px) rotate(${Math.atan2(dy, dx)}rad)`; d._ln.classList.toggle("found", d.classList.contains("found")); }
+  }
   async function enterRoom(kind) {
     hideSheet(); $("#s-fade").classList.add("on"); await new Promise(r => setTimeout(r, 380));
     if (!rooms[kind]) { rooms[kind] = buildRoom(kind); rooms[kind].kind = kind; }
     room = rooms[kind]; inRoom = true; rYaw = 0; rPitch = -.08;
-    Object.values(rooms).forEach(r => r.lbls.forEach(d => d.hidden = r !== room));
+    Object.values(rooms).forEach(r => r.lbls.forEach(d => { d.hidden = r !== room; if (d._ln) d._ln.hidden = r !== room; }));
     room.lbls.forEach((d, i) => { if (room.found.has(i)) { d.classList.add("found"); d.querySelector("small").hidden = false; } });
     $("#s-room").hidden = false; $("#s-labels").style.visibility = "hidden"; el.querySelector(".s-top").style.visibility = "hidden"; $("#s-bottom").style.visibility = "hidden";
     $("#s-rtitle").textContent = room.def.titel; $("#s-rcount").textContent = `${room.found.size} von ${room.def.woerter.length} Wörtern entdeckt · Tipp die Schilder an`;
@@ -3962,18 +4105,16 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (A.wave > 0) { A.wave -= dt; A.arm.rotation.z = 2.4 + Math.sin(T * 9) * .4; } else A.arm.rotation.z = Math.sin(T * 1.5) * .1; A.who.rotation.y = Math.sin(T * .5) * .25;
       if (A.jump > 0) { A.jump -= dt * 1.5; A.pet.position.y = A.petY + Math.sin((1 - A.jump) * Math.PI) * .25; } else A.pet.scale.y = 1 + Math.sin(T * 2) * .04;
       renderer.render(room.sc, rCam);
-      room.def.woerter.forEach((wd, i) => { const d = room.lbls[i], o = room.objs.find(o => o.userData.w === i); if (!o) { d.style.display = "none"; return; }
-        o.getWorldPosition(_v); _v.y += .35; _v.project(rCam); const x = (_v.x * .5 + .5) * w, y = (-_v.y * .5 + .5) * h, vis = _v.z < 1 && Math.abs(_v.x) < 1.05 && Math.abs(_v.y) < 1.05;
-        d.style.display = vis ? "" : "none"; if (vis) d.style.transform = `translate(${clamp(x, 8 + d.offsetWidth / 2, w - 8 - d.offsetWidth / 2)}px,${clamp(y, 70, h - 10)}px) translate(-50%,-100%)`; });
+      placeRoomLabels(w, h);
       return;
     }
     if (fly) { fly.k = Math.min(1, fly.k + dt / fly.dur); const e = ease(fly.k); for (const k of ["tx", "ty", "tz", "pol", "az"]) cam[k] = lerp(fly.f[k], fly.t[k], e); cam.dist = lerp(fly.f.dist, fly.t.dist, e) + Math.sin(Math.PI * fly.k) * fly.hop; if (fly.k >= 1) { const r = fly.res; fly = null; r(); } }
     else if (!tour && !ptrs.size && !reduce && !STIL.nb) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
     const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
-    placeCam();
+    if (geh.an) gehStep(dt); else placeCam();
     bodenNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
-    { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
+    if (!geh.an) { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
     WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks

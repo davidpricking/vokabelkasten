@@ -1489,13 +1489,16 @@ function answered(card, result, sol, dir, typed) {
     : result === "near" && card.fv && !typed ? ["near", "Fast! Ein Fehler war dabei.", `So heißt die Reihe: <span class="sol">${esc(sol)}</span>`]
     : result === "near" ? ["near", "Fast!", `Achte auf die Schreibweise: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
     : ["bad", "Noch nicht.", `${typed && norm(typed) !== norm(sol) ? `Deine Antwort: <s class="gwrong">${esc(typed)}</s><br>` : ""}Richtig ist: <span class="sol">${esc(sol)}</span><span class="small">Das Wort kommt in dieser Runde gleich noch einmal.</span>`];
+  // Welt: das Haus des Wortes leuchtet kurz auf (ca. 1 s), wenn es neu gebaut wird oder eine Stufe wächst (Fach 3, 5, 7 wie in der Welt)
+  const hs = moved && result === "good" && PROFIL.welt ? [7, 5, 3].find(f => from < f && to >= f) : 0;
+  const haus = hs ? `<span class="hauschip f${hs}">${HAUS_SVG}<span>${hs === 3 ? `Neues Haus ${esc(weltOrt())}` : hs === 5 ? "Dein Haus bekommt Blumen" : "Goldenes Dach für dein Haus"}</span></span>` : "";
   const mn = pickMnemonic(card, result, typed, dir);
   const hot = dir === "de-en" && hotSpot(card, sol);
   if (hot && result === "bad") msg[2] = msg[2].replace(`<span class="sol">${esc(sol)}</span>`, spellHtml(sol, hot, "sol mword"));
   if (hot && result === "good" && !mn) msg[2] = `Merk dir die Stelle: ${spellHtml(sol, hot, "sol mword")}`;
   const bot = BOTS[S.bot] || BOTS.chatgpt;
   $("#fb").replaceChildren(h(`<div class="feedback ${msg[0]}"><strong>${msg[1]}</strong>${msg[2] ? `<span class="fbtext">${msg[2]}</span>` : ""}
-      ${where ? `<span class="fachinfo">${where}</span>` : ""}
+      ${where ? `<span class="fachinfo">${where}</span>` : ""}${haus}
       ${dir === "hear" || dir === "cloze" ? `<span class="fbtext">= ${esc(card.de)}</span>` : ""}
       ${mix ? `<div class="pair"><b>Verwechselt mit:</b><span><b>${esc(mix.en)}</b> = ${esc(mix.de)}</span><span><b>${esc(card.en)}</b> = ${esc(card.de)}</span><span class="small">Gleich kommen beide noch einmal.</span></div>` : ""}
       ${mn ? mnemonicHtml(mn, tileTarget(card.en)) : ""}
@@ -2027,6 +2030,7 @@ function pagesCompleted() {
   return out;
 }
 // ---------- Camden-Welt: jedes Wort ab Fach 3 baut ein echtes Haus in Camden Town (3D, lädt erst beim Öffnen) ----------
+const HAUS_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>`;
 const SKYLINE = `<svg viewBox="0 0 120 56"><rect x="4" y="22" width="20" height="34" rx="2" fill="#E8B796"/><rect x="26" y="10" width="18" height="46" rx="2" fill="#FF6B6B"/><rect x="46" y="26" width="16" height="30" rx="2" fill="#FFD166"/><rect x="64" y="4" width="22" height="52" rx="2" fill="#4CC9F0"/><rect x="88" y="18" width="14" height="38" rx="2" fill="#06D6A0"/><rect x="104" y="28" width="14" height="28" rx="2" fill="#C77DFF"/><g fill="#fff" opacity=".75"><rect x="8" y="28" width="4" height="5"/><rect x="16" y="28" width="4" height="5"/><rect x="30" y="16" width="4" height="5"/><rect x="37" y="16" width="4" height="5"/><rect x="30" y="26" width="4" height="5"/><rect x="68" y="10" width="5" height="6"/><rect x="77" y="10" width="5" height="6"/><rect x="68" y="22" width="5" height="6"/><rect x="77" y="22" width="5" height="6"/><rect x="50" y="32" width="4" height="5"/><rect x="92" y="24" width="4" height="5"/></g></svg>`;
 function weltNew() {
   if (!PROFIL.welt) return 0;   // Sprachen ohne eigene Welt
