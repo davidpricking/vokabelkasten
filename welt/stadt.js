@@ -3225,7 +3225,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (!on) return;
     if (NIGHT < .3 && near > .5 && (snd.birdT -= dt) < 0) { snd.birdT = 2 + Math.random() * 6; chirp(); }
     const h = new Date().getHours(); if (h !== snd.hour) { snd.hour = h; if (MARKS.some(m => KIRCHE.has(m.type) && markDone(m)) && h >= 8 && h <= 21) peal(Math.min(12, h % 12 || 12)); } }
-  function stepTalk(dt) { if (runde || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
+  function stepTalk(dt) { if (runde || gsAktiv || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
     const vis = people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 260); if (!vis.length) return;
     const p = vis[Math.floor(Math.random() * vis.length)]; _v.set(p.px, hAt(p.px, p.pz) + 2.3, p.pz).project(camera); if (Math.abs(_v.x) > .9 || Math.abs(_v.y) > .9 || _v.z > 1) return;
     const ws = W.built.slice(0, built), w = ws.length && Math.random() < .75 ? ws[Math.floor(Math.random() * ws.length)] : null;
@@ -3234,6 +3234,59 @@ async function openCity(cityUrl, root, api, opt = {}) {
       label("❓ " + txt, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "frage", 8, () => askSheet(q, fr2de)); return; }
     const L = w ? (NOUN.test(w.en) ? SATZ_N : SATZ_X) : SATZ_0, S2 = L[Math.floor(Math.random() * L.length)], txt = S2[0].replace("{w}", w ? w.en : ""), de = S2[1].replace("{d}", w ? deAkk(w.de, S2[2]) : "").replace("{w}", w ? w.en : "");
     label("💬 " + txt, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "bubble", 4, () => satzSheet(txt, de)); }
+  // ---------- Gespräche (David 22.12.2026): zwei Leute begegnen sich und reden kurz miteinander, oder jemand spricht das Kind an ----------
+  // Texte in stadt.json „gespraeche“ (selbst geschrieben, keine Buchtexte). Gerätestimme mit zwei Tonlagen. Die Antworten des Kindes zählen NICHT im Karteikasten.
+  const GS = city.gespraeche, SPR = city.sprache || "en-GB"; let gsT = 12, gsAktiv = null, gsZwang = null; // gsZwang nur für Tests: "frage" oder "dialog"
+  const stimmen = () => { try { return speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith(SPR.slice(0, 2))); } catch (e) { return []; } };
+  const sprich = (txt, wer) => { if (!api.say) return; if (!("speechSynthesis" in window)) return api.say(txt);
+    try { const u = new SpeechSynthesisUtterance(txt), vs = stimmen(), eig = vs.filter(v => v.lang.replace("_", "-") === SPR); u.lang = SPR; u.rate = .9; u.pitch = wer ? 1.25 : .85;
+      const wahl = eig.length ? eig : vs; if (wahl.length) u.voice = wahl[wer % wahl.length]; speechSynthesis.speak(u); } catch (e) { api.say(txt); } };
+  const sprichAlle = (zeilen, wer0 = 0) => { try { speechSynthesis.cancel(); } catch (e) {} zeilen.forEach((z, k) => sprich(z[0], (wer0 + k) % 2)); };
+  const normEn = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  function gespraechSheet(d) {
+    sheet(`<div class="s-h">Zwei Leute reden miteinander:</div>${d.z.map((z, k) => `<div class="s-en" style="font-size:19px;margin:6px 0;text-align:${k % 2 ? "right" : "left"}">${k % 2 ? "" : "🧑 "}${esc(z[0])}${k % 2 ? " 👩" : ""}<div class="s-de gs-de" hidden style="font-size:14px">${esc(z[1])}</div></div>`).join("")}
+      <div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-gsay">🔊 Noch mal</button>` : ""}<button class="s-btn" id="s-gde">Was heißt das?</button></div>`);
+    if ($("#s-gsay")) $("#s-gsay").onclick = () => sprichAlle(d.z); $("#s-gde").onclick = () => { el.querySelectorAll("#s-sheet .gs-de").forEach(x => x.hidden = false); $("#s-gde").hidden = true; }; }
+  function frageSheet(f) {
+    const opts = f.a.slice().sort(() => Math.random() - .5), mic = SRC;
+    sheet(`<div class="s-h">${esc(GS.anredeDe || "Jemand spricht dich an:")}</div><div class="s-en" style="font-size:22px">${esc(f.f[0])}</div><div class="s-de" id="s-fde" hidden>${esc(f.f[1])}</div>
+      <div class="s-pills">${mic ? `<button class="s-btn s-act red" id="s-gmic">🎤 Laut antworten</button>` : ""}${api.say ? `<button class="s-btn s-act" id="s-fsay2">🔊</button>` : ""}<button class="s-btn" id="s-fdeb">Was heißt das?</button></div>
+      <div class="s-quiz">${opts.map((o, k) => `<button class="s-btn" data-k="${k}">${esc(o[0])}</button>`).join("")}</div><div class="s-how" id="s-gres" hidden></div>`);
+    sprichAlle([f.f], 1); if ($("#s-fsay2")) $("#s-fsay2").onclick = () => sprichAlle([f.f], 1); $("#s-fdeb").onclick = () => { $("#s-fde").hidden = false; $("#s-fdeb").hidden = true; };
+    let fertig = false; const gut = opts.find(o => o[2]);
+    const done = (o, gesagt) => { if (fertig) return; fertig = true; const ok = !!o[2]; el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(x => { x.disabled = true; if (opts[+x.dataset.k][2]) x.classList.add("ok"); }); if ($("#s-gmic")) $("#s-gmic").disabled = true;
+      api.sound?.(ok ? "good" : "bad"); const antw = ok ? f.dank : f.nein; sprichAlle([antw], 1);
+      const r = $("#s-gres"); r.hidden = false; r.innerHTML = (ok ? `${gesagt ? "Super gesagt! " : "Passt! "}` : `Das passt hier nicht. Besser: <b>${esc(gut[0])}</b> (${esc(gut[1])})<br>`) + `Die Person sagt: „${esc(antw[0])}“ <small>(${esc(antw[1])})</small>`; };
+    el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(b => b.onclick = () => { const o = opts[+b.dataset.k]; if (!o[2]) b.classList.add("no"); done(o, false); });
+    if ($("#s-gmic")) $("#s-gmic").onclick = () => { const btn = $("#s-gmic"), r = $("#s-gres"); let rec; try { rec = new SRC(); } catch (e) { btn.hidden = true; return; }
+      rec.lang = SPR; rec.maxAlternatives = 5; rec.interimResults = false; btn.textContent = "🎤 Ich höre zu …";
+      rec.onresult = e => { const alts = [...e.results[0]].map(a => normEn(a.transcript)), treffer = o => { const w = normEn(o[0]).split(" ").filter(x => x.length > 2); return alts.some(a => w.filter(x => (" " + a + " ").includes(" " + x + " ")).length >= Math.max(1, Math.ceil(w.length * .6))); };
+        const o = opts.find(treffer); if (o) done(o, true); else { r.hidden = false; r.innerHTML = `Ich habe „${esc(alts[0] || "")}“ verstanden. Sag es noch einmal oder tipp die Antwort.`; } };
+      rec.onerror = rec.onend = () => { if (!fertig) btn.textContent = "🎤 Laut antworten"; }; try { rec.start(); } catch (e) {} }; }
+  function stepGespraech(dt) {
+    if (!GS || runde || inRoom || !showPeople) return;
+    if (gsAktiv) { const a = gsAktiv;
+      if (a.k < 0) { // erst aufeinander zugehen, dann stehen bleiben
+        if ((a.frist -= dt) < 0) { gsAktiv = null; return; }
+        if (!a.sofort && Math.abs(a.p.d - a.q.d) > 1.4) return;
+        const lang = a.d.z.reduce((t, z) => t + 1.6 + z[0].split(" ").length * .42, 0) + 2; a.p.halt = a.q.halt = lang; a.p.mit = a.q; a.q.mit = a.p; a.k = 0; a.t = .5; return; }
+      a.t -= dt; if (a.t > 0) return; const z = a.d.z[a.k]; if (!z) { gsAktiv = null; return; }
+      const sp = a.k % 2 ? a.q : a.p, dauer = 1.6 + z[0].split(" ").length * .42; label("💬 " + z[0], sp.px, hAt(sp.px, sp.pz) + 2.3, sp.pz, "bubble", dauer + .6, () => gespraechSheet(a.d));
+      if (a.laut) sprich(z[0], a.k % 2); a.k++; a.t = dauer; return; }
+    if ((gsT -= dt) > 0 || cam.dist > 300 || !people.length) return; gsT = 14 + Math.random() * 10;
+    const vis = people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220 && (_v.set(p.px, hAt(p.px, p.pz) + 2.3, p.pz).project(camera), Math.abs(_v.x) < .85 && Math.abs(_v.y) < .85 && _v.z < 1));
+    if (!vis.length) return; const p = vis[Math.floor(Math.random() * vis.length)];
+    const zw = gsZwang; gsZwang = null; if (GS.fragen?.length && (zw ? zw === "frage" : Math.random() < .4)) { const f = GS.fragen[Math.floor(Math.random() * GS.fragen.length)], an = GS.anrede?.[Math.floor(Math.random() * GS.anrede.length)] || "Excuse me!";
+      if (p.r) { p.halt = 10; p.mit = { px: camera.position.x, pz: camera.position.z }; } label("🙋 " + an, p.px, hAt(p.px, p.pz) + 2.3, p.pz, "frage", 10, () => frageSheet(f)); if (Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 120) sprich(an, 1); return; }
+    // zwei Leute, die sich auf demselben Weg entgegenkommen; sonst zwei, die schon dicht beieinander sind
+    const geher = vis.filter(o => o.r && !o.stand && !(o.halt > 0)), nah = o => Math.hypot(o.px - camera.position.x, o.pz - camera.position.z);
+    let paar = null, best = 1e9;
+    for (const a of geher) for (const b of geher) { if (a === b) continue; const vorn = (b.d - a.d) * a.dir;
+      const gut = a.r === b.r && a.dir !== b.dir && vorn > 1.5 && vorn < 45 ? vorn : Math.hypot(a.px - b.px, a.pz - b.pz) < 5 ? 0 : -1; if (gut < 0) continue;
+      const w = nah(a) + gut * 2; if (w < best) { best = w; paar = [a, b, gut === 0]; } }
+    if (!paar) return;
+    const art = WETTER.art, passend = GS.dialoge.filter(d => !d.wetter || d.wetter === art), d = passend[Math.floor(Math.random() * passend.length)];
+    gsAktiv = { d, p: paar[0], q: paar[1], k: -1, t: 0, frist: 30, sofort: paar[2], laut: nah(paar[0]) < 140 }; }
   function stepBonus(dt) { balloons.forEach((g, k) => { const u = g.userData; u.a += dt * u.sp; g.position.set(home.x + Math.cos(u.a) * u.r, u.y + Math.sin(T * .4 + k) * 4, home.z + Math.sin(u.a) * u.r); u.eM.emissiveIntensity = NIGHT * (.35 + .25 * Math.max(0, Math.sin(T * 3 + k * 2))); });
     if (BONUS >= 3 && NIGHT > .5 && !inRoom && (fwT -= dt) < 0) { fwT = 2.5 + Math.random() * 3; const a = Math.random() * 6.28, r = Math.random() * 260; burst(home.x + Math.cos(a) * r, 120 + Math.random() * 60, home.z + Math.sin(a) * r, 90, "fire"); } }
 
@@ -3863,7 +3916,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bodenNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -3879,6 +3932,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     figurenStart();
     people.forEach(p => {
       if (p.stand) { placePerson(p, p.x, p.z, Math.sin(T * .3 + p.k) * .5, 0, 0); return; }
+      if (p.halt > 0) { p.halt -= dt; const o = p.mit; placePerson(p, p.px, p.pz, o ? Math.atan2(o.px - p.px, o.pz - p.pz) : 0, 0, 0); return; }   // bleibt fürs Gespräch stehen
       p.d += p.sp * dt * p.dir; if (p.d > p.r.len || p.d < 0) { if (Math.random() < .5) { p.dir *= -1; p.d = clamp(p.d, 0, p.r.len); } else { p.r = pickWay(); p.d = Math.random() * p.r.len; } }
       const q = at(p.r, p.d), yaw = q.a + (p.dir > 0 ? 0 : Math.PI), ph = T * p.sp * 5 / p.s + p.ph;
       placePerson(p, q.x + Math.cos(q.a) * p.side, q.z - Math.sin(q.a) * p.side, yaw, Math.sin(ph) * .55, Math.abs(Math.cos(ph)) * .05);
@@ -4138,6 +4192,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
