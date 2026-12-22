@@ -102,5 +102,23 @@ console.log("Sicherung prüfen");
   ok(fix.fixed >= 6, "Reparaturen werden gezählt");
 }
 
+console.log("Dachformen mit First");
+{
+  const D = await import("../welt/dach.js"), P = [[0, 0], [10, 0], [10, 6], [0, 6]], T = [[0, 1, 2], [0, 2, 3]];
+  const grund = b => b.flaechen.reduce((s, f) => { const [a, c, d] = f.p; return s + Math.abs((c[0] - a[0]) * (d[2] - a[2]) - (c[2] - a[2]) * (d[0] - a[0])) / 2; }, 0);
+  const oben = b => b.flaechen.every(f => { const [a, c, d] = f.p; return (c[2] - a[2]) * (d[0] - a[0]) - (c[0] - a[0]) * (d[2] - a[2]) > 0 && f.n[1] > 0; });
+  const sattel = D.dachBau(P, [2, 0, 0, 0, 0, 80, 50, 100], T);
+  ok(Math.abs(grund(sattel) - 60) < .01 && oben(sattel), "Satteldach deckt den Grundriss, Flächen zeigen nach oben");
+  ok(Math.abs(Math.hypot(sattel.first[2] - sattel.first[0], sattel.first[3] - sattel.first[1]) - 10) < .01, "First geht über die ganze Länge");
+  const g = sattel.wand(P[1], P[2]); ok(g.length === 3 && Math.abs(g[1][2] - 8) < .01 && Math.abs(g[0][2] - 5) < .01, "Giebelwand hat ihre Spitze am First");
+  ok(sattel.wand(P[0], P[1]).length === 2, "Traufwand ist gerade");
+  const walm = D.dachBau(P, [3, 0, 0, 0, 20, 80, 50, 100], T);
+  ok(Math.abs(grund(walm) - 60) < .01 && oben(walm) && walm.wand(P[1], P[2]).every(q => Math.abs(q[2] - 5) < .01), "Walmdach hat ringsum gleich hohe Wände");
+  const graben = D.dachBau(P, [4, 0, 0, 0, 0, 50, 80, 100], T);
+  ok(Math.abs(grund(graben) - 60) < .01 && graben.wand(P[1], P[2])[1][2] < 5.01 && !graben.first, "Grabendach ist in der Mitte am tiefsten");
+  const schraeg = D.dachBau(P, [2, 90, 0, 0, 0, 80, 50, 60], T); ok(Math.abs(grund(schraeg) - 60) < .01, "First quer: Anbau hinter der Traufe bleibt gedeckt");
+  const u = D.ueblich(P, 8), q = D.ueblich(P, 8, 0); ok(u && u[1] % 180 === 0 && q && q[1] === 90 && D.ueblich(P, 30) === null, "übliches Dach: First längs, bei Brandmauern quer dazu");
+}
+
 console.log(failed ? `\n${failed} von ${n} Prüfungen fehlgeschlagen` : `\nAlle ${n} Prüfungen in Ordnung`);
 process.exit(failed ? 1 : 0);
