@@ -3,7 +3,7 @@
 const q=new URLSearchParams(location.search), N=+(q.get('n')||600), U=+(q.get('u')||10), teil=q.get('teil')||undefined;
 const cards=Array.from({length:N},(_,i)=>({id:'c'+i,en:'mot'+i,de:'Wort'+i,level:6}));
 const units=Array.from({length:U},(_,i)=>({key:'u'+i,done:true}));
-const state={}; if(q.get('frei')) state.frei=+q.get('frei');
+const state={}; if(q.get('frei')) state.frei=+q.get('frei'); if(q.get('mk')) state.mk=q.get('mk').split(',');   // fertige Wahrzeichen (Namen mit Komma getrennt)
 const api={cards:()=>cards,units:()=>units,state,save:()=>{},treasure:{claim:()=>{}},say:null,sound:()=>{},confetti:()=>{},onClose:()=>{},teil,streak:()=>0};
-const m=await import('./welt/paris.js'); window.__w=await m.open(document.getElementById('root'),api);
+const m=await import('./welt/'+(q.get('stadt')||'paris')+'.js'); window.__w=await m.open(document.getElementById('root'),api);
 </script></body></html>

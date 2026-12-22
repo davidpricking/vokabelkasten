@@ -1,0 +1,179 @@
+{
+  "name": "Greenwich",
+  "stadt": "London",
+  "out": "welt/london/greenwich.json",
+  "origin": [
+    51.48,
+    -0.005
+  ],
+  "radius": 800,
+  "fineStep": 2,
+  "mainRoads": [
+    "Greenwich High Road",
+    "Greenwich Church Street",
+    "King William Walk",
+    "Nelson Road",
+    "Romney Road",
+    "Trafalgar Road",
+    "Creek Road",
+    "Blackheath Road",
+    "Crooms Hill",
+    "Park Row",
+    "Shooters Hill Road",
+    "Maze Hill"
+  ],
+  "busRoads": [
+    "Greenwich High Road",
+    "Romney Road",
+    "Trafalgar Road",
+    "Creek Road",
+    "Greenwich Church Street",
+    "Nelson Road"
+  ],
+  "districts": [
+    [
+      "Cutty Sark",
+      51.4826,
+      -0.0096,
+      90
+    ],
+    [
+      "Greenwich Market",
+      51.4813,
+      -0.009,
+      0
+    ],
+    [
+      "Old Royal Naval College",
+      51.4828,
+      -0.0055,
+      0
+    ],
+    [
+      "Queen's House",
+      51.481,
+      -0.0036,
+      0
+    ],
+    [
+      "Royal Observatory",
+      51.4769,
+      -0.0005,
+      0
+    ],
+    [
+      "Greenwich Park",
+      51.476,
+      0.002,
+      0
+    ]
+  ],
+  "landmarks": [
+    {
+      "name": "Cutty Sark",
+      "type": "cuttysark",
+      "lat": 51.482858,
+      "lon": -0.009581,
+      "d": 0,
+      "at": 0,
+      "clear": 20,
+      "rot": 1.819,
+      "bau": 40
+    },
+    {
+      "name": "Greenwich Market",
+      "type": "label",
+      "lat": 51.4813,
+      "lon": -0.00903,
+      "d": 1,
+      "at": 4,
+      "clear": 0
+    },
+    {
+      "name": "Old Royal Naval College",
+      "type": "ornc",
+      "lat": 51.482818,
+      "lon": -0.005188,
+      "d": 2,
+      "at": 0,
+      "clear": 62,
+      "rot": -1.071,
+      "bau": 60
+    },
+    {
+      "name": "Queen's House",
+      "type": "queenshouse",
+      "lat": 51.481203,
+      "lon": -0.00376,
+      "d": 3,
+      "at": 0,
+      "clear": 22,
+      "rot": -1.071,
+      "bau": 30
+    },
+    {
+      "name": "Royal Observatory",
+      "type": "observatory",
+      "lat": 51.477992,
+      "lon": -0.001942,
+      "d": 4,
+      "at": 0,
+      "clear": 13,
+      "weg": [
+        [
+          56,
+          30,
+          7
+        ],
+        [
+          21.3,
+          17.8,
+          4
+        ],
+        [
+          32.4,
+          18.4,
+          4
+        ],
+        [
+          39,
+          20.7,
+          3.5
+        ],
+        [
+          46.9,
+          20.1,
+          4
+        ],
+        [
+          83,
+          94,
+          9
+        ],
+        [
+          74,
+          72,
+          6
+        ],
+        [
+          98,
+          126.8,
+          18
+        ],
+        [
+          16.8,
+          27.6,
+          4.5
+        ],
+        [
+          8.2,
+          36.6,
+          3.5
+        ]
+      ],
+      "bau": 40
+    }
+  ],
+  "river": true,
+  "waterLevelM": 0.5
+}

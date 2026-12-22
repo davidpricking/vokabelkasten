@@ -1,0 +1,237 @@
+{
+ "stadt": "London",
+ "sprache": "en-GB",
+ "farbe": "#1F4E5F",
+ "busfarbe": "#C8102E",
+ "linksverkehr": true,
+ "moebel": "london",
+ "laternenfarbe": "#1E1F22",
+ "wetter": "london",
+ "eichhoernchen": "grau",
+ "rehe": { "greenwich.json": [658, 608, 45] },
+ "doppeldecker": true,
+ "taxischild": "#F2B705",
+ "boden": "#D3CCBF",
+ "teile": [
+  "greenwich.json",
+  "camden.json"
+ ],
+ "kacheln": "kacheln/",
+ "teilnamen": {
+  "greenwich": "Greenwich",
+  "camden": "Camden"
+ },
+ "teilorte": {
+  "greenwich": "in Greenwich",
+  "camden": "in Camden"
+ },
+ "teilmitte": {
+  "greenwich": [
+   51.48,
+   -0.005,
+   800,
+   "Greenwich"
+  ],
+  "camden": [
+   51.5392,
+   -0.1426,
+   840,
+   "Camden"
+  ]
+ },
+ "horizont": {
+  "name": "The Shard",
+  "lat": 51.5045,
+  "lon": -0.08649,
+  "fr": "the Shard",
+  "de": "The Shard: 310 m hoch, das höchste Haus in Großbritannien, fertig 2012."
+ },
+ "fern": [
+  {
+   "name": "St Paul's Cathedral",
+   "fr": "St Paul's Cathedral",
+   "de": "Die große Kathedrale mit der Kuppel. Sie wurde nach dem Großen Brand von 1666 neu gebaut.",
+   "lat": 51.51381,
+   "lon": -0.09841,
+   "farbe": "#9AA0A6",
+   "r": 17,
+   "dt": 64,
+   "sy": 1.3,
+   "top": 111
+  },
+  {
+   "name": "London Eye",
+   "fr": "the London Eye",
+   "de": "Das Riesenrad an der Themse, 135 m hoch.",
+   "lat": 51.50329,
+   "lon": -0.11953,
+   "farbe": "#E8ECEF",
+   "r": 6,
+   "dt": 0,
+   "sy": 1,
+   "top": 135
+  },
+  {
+   "name": "Big Ben",
+   "fr": "Big Ben",
+   "de": "Die berühmte Glocke im Uhrturm am Parlament.",
+   "lat": 51.50073,
+   "lon": -0.12463,
+   "farbe": "#C9A66B",
+   "r": 6,
+   "dt": 0,
+   "sy": 1,
+   "top": 96
+  },
+  {
+   "name": "One Canada Square",
+   "fr": "One Canada Square",
+   "de": "Der Hochhausturm in Canary Wharf mit der Pyramidenspitze, 235 m hoch.",
+   "lat": 51.50492,
+   "lon": -0.01952,
+   "farbe": "#B8C2CA",
+   "r": 15,
+   "dt": 0,
+   "sy": 1,
+   "top": 235,
+   "licht": 0.6
+  },
+  {
+   "name": "The O2",
+   "fr": "the O2",
+   "de": "Die weiße Kuppel mit den gelben Masten, eine große Halle für Konzerte.",
+   "lat": 51.50297,
+   "lon": 0.00317,
+   "farbe": "#F2F2EE",
+   "r": 160,
+   "dt": 0,
+   "sy": 0.33,
+   "top": 52
+  }
+ ],
+ "fassade": {
+  "stil": "london",
+  "waende": [
+   "#B88F5E",
+   "#C49A6C",
+   "#A8754F",
+   "#9E4F3A",
+   "#B5654A",
+   "#E9E3D6"
+  ],
+  "dach": "#5E6670",
+  "laden": "#2F4F4F",
+  "markisen": [
+   "#1F4E5F",
+   "#C8102E",
+   "#2E5E3E",
+   "#3B3B6D",
+   "#5A2E2E"
+  ]
+ },
+ "texte": {
+  "weiter": "Jedes neue Wort baut weiter.",
+  "alleOffen": "Alle Viertel sind offen."
+ },
+ "saetze": {
+  "nomen": "^(the |a |an )",
+  "rufe": [
+   "Watch out!",
+   "Here we go!",
+   "Well done!",
+   "One more brick!",
+   "Easy does it!",
+   "It's heavy!",
+   "Great!",
+   "To the right!"
+  ],
+  "satzN": [
+   [
+    "Look, {w}!",
+    "Schau, {d}!"
+   ],
+   [
+    "I love {w}!",
+    "Ich liebe {d}!",
+    1
+   ],
+   [
+    "Where is {w}?",
+    "Wo ist {d}?"
+   ],
+   [
+    "Can you see {w}?",
+    "Siehst du {d}?",
+    1
+   ],
+   [
+    "There's {w}!",
+    "Da ist {d}!"
+   ],
+   [
+    "I need {w}.",
+    "Ich brauche {d}.",
+    1
+   ]
+  ],
+  "satzX": [
+   [
+    "“{w}” – I know this word!",
+    "„{w}“ – das Wort kenne ich!"
+   ],
+   [
+    "Can you say “{w}”?",
+    "Kannst du „{w}“ sagen?"
+   ],
+   [
+    "“{w}” is easy!",
+    "„{w}“, das ist leicht!"
+   ]
+  ],
+  "satz0": [
+   [
+    "Hello!",
+    "Hallo!"
+   ],
+   [
+    "It's a lovely day today.",
+    "Heute ist ein schöner Tag."
+   ],
+   [
+    "Shall we have a cup of tea?",
+    "Trinken wir eine Tasse Tee?"
+   ],
+   [
+    "London is amazing!",
+    "London ist toll!"
+   ],
+   [
+    "Have a nice day!",
+    "Einen schönen Tag!"
+   ],
+   [
+    "See you soon!",
+    "Bis bald!"
+   ]
+  ],
+  "voila": "There's {w}!",
+  "trouve": "Find {w}!",
+  "bravoVoila": "Well done! There's {w}.",
+  "bravoCest": "Well done! That's {w}.",
+  "oui": "Yes, {w}!",
+  "toutBrille": "Well done! Everything is shining!",
+  "bienJoue": "Good job!",
+  "hoehen": "Höhen: Environment Agency (OGL v3)"
+ },
+ "quellen": [
+  "3D-Modell Grauhörnchen (Eichhörnchen in den Parks, vereinfacht): „Eastern gray squirrel“ von Fayer Wildlife 3D (faerbogdan99), Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/eastern-gray-squirrel-111eaa6a9868485bb2ae71a9b409fbb8",
+  "3D-Modell Rothirsch (Hirsche im Greenwich Park, vereinfacht): „Red deer 3d“ von SnowCrow, Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/red-deer-3d-2aacd34e7c0e43908053f54851ef3190",
+  "Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0",
+  "Gelände und Höhen: enthält Daten der Environment Agency © Environment Agency copyright and/or database right 2022, Open Government Licence v3.0",
+  "Vorbilder für die Greenwich-Wahrzeichen (nur angesehen, nicht eingebaut), Wikimedia Commons / Geograph: „Cutty Sark Hull“ (JoannaLouise, CC BY-SA 3.0), „Sunlit dome, Old Royal Naval College“ (Christine Johnstone, CC BY-SA 2.0), „Old Royal Naval College and Queen's House“ (Peter Trimming, CC BY-SA 2.0), „Grand Square, King William Court Dome“ und „Royal Observatory, View NNW on Queen's House“ (Txllxt TxllxT, CC BY-SA 4.0)",
+  "Vorbilder für Royal Observatory und Zeitball (nur angesehen, nicht eingebaut): 136 Fotos von Wikimedia Commons (CC0, gemeinfrei, CC BY, CC BY-SA), Urheber und Lizenzen je Foto in tools/staedte/fotos-greenwich-observatory-quellen.tsv im Repo",
+  "Vorbild für Meridian-Haus und Hof (nur angesehen, nicht eingebaut): 3D-Scan „20211229_Greenwich_Observatory [Quick Scene]“ von nari4d auf Sketchfab, CC BY 4.0"
+ ],
+ "wahrzeichen": {},
+ "steckbriefe": {}
+}

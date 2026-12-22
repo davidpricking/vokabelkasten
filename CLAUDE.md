@@ -9,7 +9,7 @@ Alles, was auf `main` landet, ist sofort live auf den Handys der Kinder. Darum g
 
 ## Pflicht bei jeder Änderung
 1. In `sw.js` `VERSION` erhöhen (sonst holen installierte Apps die neue Fassung nicht).
-2. Änderung unter `welt/` oder an three.js in `vendor/`: zusätzlich `WELT` in `sw.js` erhöhen. Paris-Kacheln: `KACHELN`.
+2. Änderung an Programm-Dateien unter `welt/` (`*.js`, `stadt.json`) oder an three.js in `vendor/`: zusätzlich `WELT` in `sw.js` erhöhen. Andere Dateien unter `welt/` (Viertel-Daten, Bäume, Autos, Figuren, Modelle, Reliefs, Fotos): `DATEN`. Paris-Kacheln und Bodenbilder: `KACHELN`, London: `KACHELN_L`.
 3. Neue Datei, die offline gebraucht wird: in `FILES` in `sw.js` eintragen. Große Dateien (3D, Bilder) nicht dort, sondern lazy.
 4. Spielstand-Format geändert: `SCHEMA` in `speicher.js` erhöhen und einen Schritt in `migrate()` (app.js) ergänzen; `checkBackup` in `speicher.js` anpassen. Alte Spielstände müssen immer weiter laden.
 5. Tests müssen grün sein: `node tests/einheit.mjs` (Lernlogik, ohne Browser) und `node tests/rauchtest.mjs` (Browser, braucht `npm i --no-save playwright`). Beide laufen als GitHub Action bei jedem PR.

@@ -1,0 +1,117 @@
+{
+  "name": "Camden",
+  "stadt": "London",
+  "out": "welt/london/camden.json",
+  "origin": [
+    51.5392,
+    -0.1426
+  ],
+  "radius": 840,
+  "fineStep": 2,
+  "mainRoads": [
+    "Camden High Street",
+    "Chalk Farm Road",
+    "Parkway",
+    "Camden Road",
+    "Kentish Town Road",
+    "Hampstead Road",
+    "Eversholt Street",
+    "Delancey Street",
+    "Jamestown Road",
+    "Castlehaven Road",
+    "Crowndale Road",
+    "Pratt Street"
+  ],
+  "busRoads": [
+    "Camden High Street",
+    "Chalk Farm Road",
+    "Camden Road",
+    "Kentish Town Road",
+    "Hampstead Road",
+    "Crowndale Road",
+    "Parkway"
+  ],
+  "districts": [
+    [
+      "Camden Town",
+      51.53947,
+      -0.1426,
+      110
+    ],
+    [
+      "Camden Lock",
+      51.54182,
+      -0.14506,
+      0
+    ],
+    [
+      "Parkway",
+      51.53721,
+      -0.14578,
+      0
+    ],
+    [
+      "Stables Market",
+      51.543,
+      -0.15069,
+      0
+    ],
+    [
+      "Camden Square",
+      51.53866,
+      -0.13783,
+      0
+    ],
+    [
+      "Camden Road",
+      51.54182,
+      -0.13856,
+      0
+    ],
+    [
+      "Mornington Crescent",
+      51.5345,
+      -0.13841,
+      0
+    ]
+  ],
+  "landmarks": [
+    {
+      "name": "Camden Lock",
+      "type": "label",
+      "lat": 51.54135,
+      "lon": -0.14635,
+      "d": 0,
+      "at": 4,
+      "clear": 0
+    },
+    {
+      "name": "Stables Market",
+      "type": "label",
+      "lat": 51.5426,
+      "lon": -0.1503,
+      "d": 0,
+      "at": 4,
+      "clear": 0
+    },
+    {
+      "name": "The Roundhouse",
+      "type": "label",
+      "lat": 51.54329,
+      "lon": -0.15196,
+      "d": 0,
+      "at": 8,
+      "clear": 0
+    },
+    {
+      "name": "Camden Town Station",
+      "type": "label",
+      "lat": 51.53922,
+      "lon": -0.14262,
+      "d": 0,
+      "at": 4,
+      "clear": 0
+    }
+  ],
+  "river": false
+}

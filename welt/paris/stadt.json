@@ -28,7 +28,8 @@
     "Sacré-Cœur": { "datei": "modelle/sacre-coeur.glb", "skala": 3, "dreh": 180, "mitte": [1.5, 3.8], "boden": 16, "oben": 85,
       "quelle": "„Sacre Coeur“ von 333DDD-oficial, sketchfab.com/3d-models/bd117d1bb7164bd4940af806dde08298, CC BY 4.0, verkleinert und zugeschnitten" }
   },
-  "quellen": ["Autos: Low Poly Small car – scailman (Sketchfab), CC BY 4.0; Simple european Compact van – MaG80 (Sketchfab), CC BY 4.0; French delivery van - Low poly model – DanielZhabotinsky (Sketchfab), CC BY 4.0; LowPoly Sedan – scudmorello (Sketchfab), CC BY 4.0; Lowpoly car pack – scailman (Sketchfab), CC BY 4.0; mit Blender verkleinert.", "Menschen: Low-poly Man – razvansavescu (Sketchfab), CC BY 4.0; Low-poly Woman – razvansavescu (Sketchfab), CC BY 4.0.", "Bäume (Platane, Kastanie, Linde, Spitzahorn, Schnurbaum, Zierkirsche): selbst mit dem Blender-Baumgenerator (Sapling) gebaut.", "Kellner im Café: Universal Base Characters – Quaternius (quaternius.com), CC0; Kleidung, Haltung und Licht selbst in Blender (tools/raeume/kellner.py).", 
+  "quellen": ["Autos: Low Poly Small car – scailman (Sketchfab), CC BY 4.0; Simple european Compact van – MaG80 (Sketchfab), CC BY 4.0; French delivery van - Low poly model – DanielZhabotinsky (Sketchfab), CC BY 4.0; LowPoly Sedan – scudmorello (Sketchfab), CC BY 4.0; Lowpoly car pack – scailman (Sketchfab), CC BY 4.0; mit Blender verkleinert.", "Menschen: Low-poly Man – razvansavescu (Sketchfab), CC BY 4.0; Low-poly Woman – razvansavescu (Sketchfab), CC BY 4.0.", "Bäume (Platane, Kastanie, Linde, Spitzahorn, Schnurbaum, Zierkirsche): selbst mit dem Blender-Baumgenerator (Sapling) gebaut.", 
+  "3D-Modell Grauhörnchen (Eichhörnchen in den Parks, vereinfacht): „Eastern gray squirrel“ von Fayer Wildlife 3D (faerbogdan99), Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/eastern-gray-squirrel-111eaa6a9868485bb2ae71a9b409fbb8",
     "Louvre-Pyramide nach Foto: Benh LIEU SONG, CC BY-SA 3.0 (Louvre_Museum_Wikimedia_Commons).",
     "Reiterstandbild Ludwig XIII., Arc de Triomphe du Carrousel, Saint-Eustache und Centre Pompidou nach Fotos von Wikimedia Commons (CC BY, CC BY-SA, CC0); Urheber in tools/staedte/fotos-louvre-marais-quellen.tsv.",
     "Ludwig XIII., 3D-Netz aus Sketchfab-Modellen (alle CC BY 4.0): „Equestrian statue of Marcus Aurelius“ von alessio.langella (Grundform), „Gustav II Adolf“ von blenderizm (Gesicht), „Hand Gesture1“ von Nol22 (linke Hand), „Renaissance Boots“ von RomarovArt (Stiefel), „Louis XIV à Versailles“ von pattarrian (Schweif); nach Fotos von Wikimedia Commons umgeformt.",
@@ -763,7 +764,7 @@
       ]
     },
     "cafe": {
-      "titel": "Le café", "modell": "cafe", "figur": "kellner",
+      "titel": "Le café",
       "fertig": "Du kennst jetzt das ganze Café.",
       "tafel": ["Menu", "café 2,00", "chocolat 3,00", "croissant 1,50"],
       "woerter": [

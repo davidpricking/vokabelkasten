@@ -201,8 +201,8 @@ export function pending(cards, state) {
   return cards.filter(c => c.level >= SIT && !have.has(c.id)).length + all.reduce((n, s) => n + Math.max(0, (s.built || []).length - (s.seen || 0)), 0);
 }
 
-export function makeWorld(cityUrl) {
-  return { open: (root, api) => openCity(cityUrl, root, api), pending, vorladen: st => vorladen(cityUrl, st) };
+export function makeWorld(cityUrl, opt = {}) {
+  return { open: (root, api) => openCity(cityUrl, root, api, opt), pending, vorladen: st => vorladen(cityUrl, st) };
 }
 
 // Vorladen (David 19.12.): Wer Französisch lernt, bekommt die Dateien seines Viertels schon im Hintergrund,
@@ -218,7 +218,7 @@ async function vorladen(cityUrl, state = {}) {
   return true;
 }
 
-async function openCity(cityUrl, root, api) {
+async function openCity(cityUrl, root, api, opt = {}) {
   const api0 = api;
   if (!document.getElementById("stadt-css")) { const st = document.createElement("style"); st.id = "stadt-css"; st.textContent = CSS; document.head.append(st); }
   const el = document.createElement("div"); el.className = "stw";
@@ -315,7 +315,7 @@ async function openCity(cityUrl, root, api) {
   (ROOT.tn = ROOT.tn || {})[tKey] = data.name;
   const elseIds = new Set(), elseDist = new Set(); city.teile.forEach((t, i) => { const s2 = i === tIdx ? null : stOf(i); if (s2) { (s2.built || []).forEach(b => elseIds.add(b.id)); (s2.dist || []).forEach(k => elseDist.add(k)); } });
   api = { ...api, teile: () => city.teile.slice(0, frei()).map(t => ({ key: TKEY(t), name: ROOT.tn[TKEY(t)] || (city.teilnamen || {})[TKEY(t)] || TKEY(t) })),
-    switchTeil: k => openCity(cityUrl, root, { ...api0, teil: undefined, _auf: k }) };
+    switchTeil: k => openCity(cityUrl, root, { ...api0, teil: undefined, _auf: k }, opt) };
   // Neuaufbau (David 04.12.2026): alte Spielstände einmal leeren, damit jeder die Stadt samt Baustellen neu entstehen sieht; der Lernstand bleibt, die Häuser kommen aus den sitzenden Wörtern zurück
   const NEUBAU = 1; if ((W.neubau || 0) < NEUBAU) { if (W.built?.length) { W.built = []; W.seen = 0; W.mk = []; W.tier = {}; } W.neubau = NEUBAU; }
   // Jahreszeit aus dem Datum (api.jahreszeit überschreibt, z. B. für Tests): Winter Schnee auf Dächern, Dezember Lichterketten, Frühling Blüten, Herbst buntes Laub
@@ -386,9 +386,23 @@ async function openCity(cityUrl, root, api) {
   const dispose = [];                                          // Texturen zum Aufräumen
 
   // Fassaden: eine Fensterachse je 3,6 m, ein Stockwerk je 3,1 m; Balkongitter und Fensterläden; nachts manche Fenster hell
-  const FAC = city.fassade || {};
+  // Sätze der Stadt in ihrer Sprache: ohne Angabe in stadt.json Französisch (Paris), London setzt sie in city.saetze auf Englisch
+  const SAETZE = Object.assign({ rufe: ["Attention !", "On y va !", "Bravo !", "Encore une pierre !", "Doucement !", "C'est lourd !", "Super !", "À droite !"],
+    satzN: [["Regarde, {w} !", "Schau, {d}!"], ["J'adore {w} !", "Ich liebe {d}!", 1], ["Où est {w} ?", "Wo ist {d}?"], ["Tu vois {w} ?", "Siehst du {d}?", 1], ["Voilà {w} !", "Da ist {d}!"], ["Il me faut {w}.", "Ich brauche {d}.", 1]],
+    satz0: [["Bonjour !", "Guten Tag!"], ["Il fait beau aujourd'hui.", "Heute ist schönes Wetter."], ["On va au café ?", "Gehen wir ins Café?"], ["Paris est magnifique !", "Paris ist wunderschön!"], ["Bonne journée !", "Einen schönen Tag!"], ["À bientôt !", "Bis bald!"]],
+    voila: "Voilà {w} !", trouve: "Trouve {w} !", bravoVoila: "Bravo ! Voilà {w}.", bravoCest: "Bravo ! C'est {w}.", oui: "Oui, {w} !", toutBrille: "Bravo ! Tout brille !", bienJoue: "Bien joué !",
+    hoehen: "Höhen © IGN" }, city.saetze || {}), SZ_ = (k, w) => SAETZE[k].replace("{w}", w);
+  const FAC = city.fassade || {}, LONDON = FAC.stil === "london";   // London: Backstein-Reihenhäuser mit Schiebefenstern statt Pariser Fensterläden, Balkone und Mansarden
   const facade = (night, flowers) => canvasTex(256, 256, g => {
     g.fillStyle = night ? "#000" : "#FFFFFF"; g.fillRect(0, 0, 256, 256);
+    if (LONDON) { if (!night) { g.fillStyle = "rgba(60,40,25,.13)"; for (let y = 0; y < 256; y += 4) { g.fillRect(0, y, 256, 1); for (let x = (y / 4) % 2 * 8; x < 256; x += 16) g.fillRect(x, y, 1, 4); } }
+      for (let cx = 0; cx < 4; cx++) for (let cy = 0; cy < 4; cy++) { const x = cx * 64, y = cy * 64, lit = ((cx * 7 + cy * 13) % 5) < 2;
+        if (night) { g.fillStyle = lit ? "#FFC97A" : "#000"; g.fillRect(x + 22, y + 10, 20, 42); continue; }
+        g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(x + 20, y + 6, 24, 4);                     // Sturz
+        g.fillStyle = "#F4F1EA"; g.fillRect(x + 20, y + 10, 24, 44); g.fillStyle = "#33404E"; g.fillRect(x + 23, y + 13, 18, 18); g.fillRect(x + 23, y + 34, 18, 17);   // Schiebefenster, zwei Flügel
+        g.fillStyle = "#F4F1EA"; g.fillRect(x + 31, y + 13, 2, 38); g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(x + 18, y + 54, 28, 3);   // Sprosse, Fensterbank
+        if (flowers) { for (let k = 0; k < 7; k++) { g.fillStyle = k % 3 === 2 ? "#3F7A35" : (k + cx + cy) % 2 ? "#D7263D" : "#F2F2F2"; g.beginPath(); g.arc(x + 22 + k * 3.4, y + 52 - (k % 2) * 2, 2.4, 0, 7); g.fill(); } } }
+      return; }
     for (let cx = 0; cx < 4; cx++) for (let cy = 0; cy < 4; cy++) {
       const x = cx * 64, y = cy * 64, lit = ((cx * 7 + cy * 13) % 5) < 2;
       if (!night) { g.fillStyle = "rgba(120,100,80,.10)"; g.fillRect(x, y + 60, 64, 4); }
@@ -463,7 +477,7 @@ async function openCity(cityUrl, root, api) {
         [[a, top], [b, top], [c2, top + rh], [a, top], [c2, top + rh], [d2, top + rh]].forEach(([p, y]) => vert(other, p[0] + ox, y, p[1] + oz, nx, .6, nz, rc, i));
       }
       tris.forEach(t => upTri(t, inner).forEach(k => vert(other, inner[k][0] + ox, top + rh, inner[k][1] + oz, 0, 1, 0, rc, i)));
-      if (m.h > 5) for (const f of [-.35, .3]) { const p = inner[Math.floor(hash(i + f) * n)]; box(other, lerp(p[0], m.x, .15) + ox, top + rh - .2, lerp(p[1], m.z, .15) + oz, 0, 1.1, 1.9, .8, CHIM, i); }
+      if (m.h > 5) for (const f of LONDON ? [-.35, .3, .05, .62] : [-.35, .3]) { const p = inner[Math.floor(hash(i + f) * n)]; box(other, lerp(p[0], m.x, .15) + ox, top + rh - .2, lerp(p[1], m.z, .15) + oz, 0, 1.1, 1.9, .8, CHIM, i); }
     }
     if (tier === 3) box(other, m.x + ox, top + (ok ? rh : .3), m.z + oz, 0, Math.min(4, m.r), .5, .5, C("#F2C230"), i);
     // Pariser Details: durchgehende schmiedeeiserne Balkone im 2. und 5. Stock, Dachgauben in der Mansarde
@@ -471,8 +485,8 @@ async function openCity(cityUrl, root, api) {
     for (let k = 0; k < n; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < 4) continue;
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, ry = Math.atan2(-(z1 - z0), x1 - x0), mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz;
-      for (const f of [2, 5]) if (m.h > f * 3.1 + 4 && split > lo) { const y = gy0 + 3.8 + (f - 1) * 3.1; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i); }
-      if (ok && m.h > 9) { const cnt = Math.min(6, Math.floor(len / 3.6)); for (let d = 0; d < cnt; d++) { const t = (d + .5) / cnt, px = x0 + (x1 - x0) * t + ox, pz = z0 + (z1 - z0) * t + oz;
+      for (const f of [2, 5]) if (!LONDON && m.h > f * 3.1 + 4 && split > lo) { const y = gy0 + 3.8 + (f - 1) * 3.1; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i); }
+      if (ok && m.h > 9 && !LONDON) { const cnt = Math.min(6, Math.floor(len / 3.6)); for (let d = 0; d < cnt; d++) { const t = (d + .5) / cnt, px = x0 + (x1 - x0) * t + ox, pz = z0 + (z1 - z0) * t + oz;
         box(other, px - nx * .9, top + .2, pz - nz * .9, ry, 1.3, 1.6, 1.4, GAUBE, i); box(other, px - nx * .9, top + 1.8, pz - nz * .9, ry, 1.5, .3, 1.6, rc, i); } }
     }
     // Vorderseite: die längste Wand; dort Markise und Blumenkästen
@@ -505,18 +519,27 @@ async function openCity(cityUrl, root, api) {
 
   // ---------- Boden: Hang, Straßen, Grün als Bild von oben ----------
   const EXT = EXTW, GN = GNW;
-  const TX = lite ? 1536 : small ? 2048 : 4096, groundT = canvasTex(TX, TX, g => {
-    const S = TX / (2 * EXT), X = v => (v + EXT) * S;
-    g.fillStyle = city.boden || "#D9CCB4"; g.fillRect(0, 0, TX, TX);
-    for (let k = 0; k < 9000; k++) { g.fillStyle = `rgba(${90 + hash(k) * 60},${80 + hash(k + 1) * 50},${60 + hash(k + 2) * 40},.05)`; g.fillRect(hash(k * 3) * TX, hash(k * 7) * TX, 3, 3); }
-    data.green.forEach(a => { const p = decode(a, 1); g.fillStyle = a[0] === 1 ? "#9BAA8A" : a[0] === 2 ? "#6E9A4E" : "#7FAE63"; g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.fill(); });
-    if (WL != null) { g.fillStyle = "#4F7FA3"; const st = 3; for (let z = -EXT; z < EXT; z += st) for (let x = -EXT; x < EXT; x += st) if (hGround(x + st / 2, z + st / 2) < WL + .2) g.fillRect(X(x), X(z), st * S + 1, st * S + 1); }   // Fluss
+  // Bodenbild: Grün, Fluss, Plätze und Wege. Einmal grob für das ganze Viertel, dazu ein scharfes Nahbild rund um den Blickpunkt (bodenNah)
+  const bbx = p => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, z] of p) { if (x < a) a = x; if (x > c) c = x; if (z < b) b = z; if (z > d) d = z; } return [a, b, c, d]; };
+  const BD = { green: data.green.map(a => ({ k: a[0], p: decode(a, 1) })), plazas: (data.plazas || []).map(a => ({ p: decode(a, 0) })), water: (data.water || []).map(a => ({ p: decode(a, 0) })),
+    roads: data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })), rail: data.rail.map(a => ({ p: decode(a, 0) })) };
+  for (const l of Object.values(BD)) for (const o of l) o.b = bbx(o.p);
+  function paintGround(g, TXp, x0, z0, span) {
+    const S = TXp / span, XX = x => (x - x0) * S, XZ = z => (z - z0) * S, M = 12, inB = o => o.b[2] > x0 - M && o.b[0] < x0 + span + M && o.b[3] > z0 - M && o.b[1] < z0 + span + M, sel = l => l.filter(inB);
+    const S0 = TX / (2 * EXT), dot = 3 / S0;      // Körnung in Metern wie im groben Bild, damit beide Bilder gleich aussehen
+    g.fillStyle = city.boden || "#D9CCB4"; g.fillRect(0, 0, TXp, TXp);
+    for (let k = 0; k < 9000; k++) { const x = -EXT + hash(k * 3) * 2 * EXT, z = -EXT + hash(k * 7) * 2 * EXT; if (x < x0 - dot || x > x0 + span || z < z0 - dot || z > z0 + span) continue;
+      g.fillStyle = `rgba(${90 + hash(k) * 60},${80 + hash(k + 1) * 50},${60 + hash(k + 2) * 40},.05)`; g.fillRect(XX(x), XZ(z), dot * S, dot * S); }
+    sel(BD.green).forEach(a => { g.fillStyle = a.k === 1 ? "#9BAA8A" : a.k === 2 ? "#6E9A4E" : "#7FAE63"; g.beginPath(); a.p.forEach(([x, z], k) => k ? g.lineTo(XX(x), XZ(z)) : g.moveTo(XX(x), XZ(z))); g.fill(); });
+    if (WL != null) { g.fillStyle = "#4F7FA3"; const st = Math.max(1, Math.min(3, 3 * S0 / S * 2)), xa = Math.max(-EXT, x0), za = Math.max(-EXT, z0), xb = Math.min(EXT, x0 + span), zb = Math.min(EXT, z0 + span);
+      for (let z = za; z < zb; z += st) for (let x = xa; x < xb; x += st) if (hGround(x + st / 2, z + st / 2) < WL + .2) g.fillRect(XX(x), XZ(z), st * S + 1, st * S + 1); }   // Fluss
     // Wege klar gezeichnet: Fußwege hell mit Rand, Treppen mit Stufen, Fahrstraßen dunkler Asphalt mit Bordstein, Hauptstraßen mit Mittellinie
     g.lineCap = g.lineJoin = "round";
-    const poly = (p, fill, edge) => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.closePath(); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = Math.max(1, .4 * S); g.stroke(); } };
-    (data.plazas || []).forEach(a => poly(decode(a, 0), "#E7DDCB", "#BDB09A"));                                       // Plätze gepflastert
-    (data.water || []).forEach(a => poly(decode(a, 0), "#8FC3DA", "#E9E2D4"));                                        // Brunnenbecken
-    const RD = data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })), line = r => { g.beginPath(); r.p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); };
+    const pth = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(XX(x), XZ(z)) : g.moveTo(XX(x), XZ(z))); };
+    const poly = (p, fill, edge) => { pth(p); g.closePath(); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = Math.max(1, .4 * S); g.stroke(); } };
+    sel(BD.plazas).forEach(a => poly(a.p, "#E7DDCB", "#BDB09A"));                                       // Plätze gepflastert
+    sel(BD.water).forEach(a => poly(a.p, "#8FC3DA", "#E9E2D4"));                                        // Brunnenbecken
+    const RD = sel(BD.roads), line = r => pth(r.p);
     const foot = RD.filter(r => r.k === 0 || r.k === 4), car = RD.filter(r => r.k > 0 && r.k < 4).sort((a, b) => a.w - b.w);
     foot.forEach(r => { line(r); g.strokeStyle = "#A89C88"; g.lineWidth = Math.max(2.5, (r.w + 1) * S); g.stroke(); });
     foot.forEach(r => { line(r); g.strokeStyle = r.k === 4 ? "#E6DED0" : "#F4EEE2"; g.lineWidth = Math.max(1.5, r.w * S); g.stroke();
@@ -525,13 +548,56 @@ async function openCity(cityUrl, root, api) {
     car.forEach(r => { line(r); g.strokeStyle = "#8F877B"; g.lineWidth = (r.w + .5) * S; g.stroke(); });            // Bordstein
     car.forEach(r => { line(r); g.strokeStyle = r.k === 1 ? "#77746F" : "#6B6966"; g.lineWidth = r.w * S; g.stroke(); });
     car.filter(r => r.k > 1 && r.w >= 9).forEach(r => { line(r); g.strokeStyle = "rgba(245,243,235,.85)"; g.lineWidth = Math.max(1, .18 * S); g.setLineDash([3 * S, 4 * S]); g.stroke(); g.setLineDash([]); });
-    data.rail.forEach(a => { const p = decode(a, 0); g.strokeStyle = "#B3AEA6"; g.lineWidth = 6 * S; g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(X(x), X(z)) : g.moveTo(X(x), X(z))); g.stroke(); });
-  });
+    sel(BD.rail).forEach(a => { const p = a.p; g.strokeStyle = "#B3AEA6"; g.lineWidth = 6 * S; pth(p); g.stroke(); });
+  }
+  const TX = lite ? 1536 : small ? 2048 : 4096, groundT = canvasTex(TX, TX, g => paintGround(g, TX, -EXT, -EXT, 2 * EXT));
   groundT.anisotropy = 8; dispose.push(groundT);
   const gGeo = new THREE.PlaneGeometry(2 * EXT, 2 * EXT, GN, GN).rotateX(-Math.PI / 2);
   { const P = gGeo.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, hGround(P.getX(i), P.getZ(i))); gGeo.computeVertexNormals(); }
   // Boden wird in der Tiefe leicht nach hinten geschoben: liegt ein Bauwerk genau auf Geländehöhe (Terrasse, Platz, Sockel), gewinnt immer das Bauwerk – kein Flackern
   const ground = new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({ map: groundT, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 })); ground.receiveShadow = true; scene.add(ground);
+  // Scharfes Nahbild: 320 m um den Blickpunkt, 3- bis 4-mal feiner als das grobe Bild; wird neu gemalt, wenn der Blickpunkt weit genug wandert
+  const WT = { value: 0 }, WETTER = { schatten: { value: 0 }, lampN: { value: 0 }, art: "klar", b: 0 }, NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
+  { const cv = document.createElement("canvas"); cv.width = cv.height = NAH.n; NAH.g = cv.getContext("2d"); NAH.tex = new THREE.CanvasTexture(cv); NAH.tex.colorSpace = THREE.SRGBColorSpace; NAH.tex.anisotropy = 8; dispose.push(NAH.tex);
+    NAH.map = { value: NAH.tex }; const gm = ground.material;
+    gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect; sh.uniforms.uWolkS = WETTER.schatten; sh.uniforms.uWT = WT; sh.uniforms.uLampM = NAH.lamp; sh.uniforms.uNahMask = NAH.mask; sh.uniforms.uLampN = WETTER.lampN;
+      sh.vertexShader = "varying vec2 vNahW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvNahW = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      sh.fragmentShader = "uniform sampler2D uNahM, uLampM, uNahMask; uniform vec3 uNahR; uniform float uWolkS, uWT, uLampN; varying vec2 vNahW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+  { vec2 q = (vNahW - uNahR.xy) / uNahR.z; float e = smoothstep(0.0, 0.1, min(min(q.x, q.y), min(1.0 - q.x, 1.0 - q.y)));
+    if (e > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uNahM, vec2(q.x, 1.0 - q.y)).rgb, e);
+    // Struktur aus der Nähe: Gras mit Flecken und Halmen, Steinplatten mit Fugen auf Pflaster (Maske), feine Körnung im Asphalt; blendet mit dem Abstand aus
+    float fw = length(fwidth(vNahW)), nah = e * (1.0 - smoothstep(0.06, 0.3, fw));
+    if (nah > 0.0) { vec3 c = diffuseColor.rgb; float hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)), lum = dot(c, vec3(0.3, 0.59, 0.11));
+      #define HN(v) fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453)
+      #define VN(v) mix(mix(HN(floor(v)), HN(floor(v) + vec2(1, 0)), smoothstep(0.0, 1.0, fract(v).x)), mix(HN(floor(v) + vec2(0, 1)), HN(floor(v) + vec2(1, 1)), smoothstep(0.0, 1.0, fract(v).x)), smoothstep(0.0, 1.0, fract(v).y))
+      float n1 = VN(vNahW * 1.3), n2 = VN(vNahW * 7.0 + 3.1), n3 = HN(floor(vNahW * 22.0));
+      float gras = step(c.b * 1.15, c.g) * step(c.r * 1.05, c.g), pfl = texture2D(uNahMask, vec2(q.x, 1.0 - q.y)).r * (1.0 - gras), asph = (1.0 - gras) * (1.0 - pfl) * step(hi - lo, 0.06) * step(lum, 0.25);
+      vec2 sq = vNahW / vec2(0.9, 0.6); sq.x += floor(sq.y) * 0.5; vec2 fq = (0.5 - abs(fract(sq) - 0.5)) * vec2(0.9, 0.6); float fuge = 1.0 - smoothstep(0.012, 0.03 + fw, min(fq.x, fq.y));
+      float plat = HN(floor(sq)) - 0.5;
+      diffuseColor.rgb *= 1.0 + nah * (gras * ((n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.1) + pfl * (-0.22 * fuge + plat * 0.07 + (n2 - 0.5) * 0.05) + asph * (n3 - 0.5) * 0.14); } }
+  if (uWolkS > 0.0) { vec2 w = vNahW * 0.0045 + vec2(uWT * 0.010, uWT * 0.004); vec2 i = floor(w), f = fract(w); f = f * f * (3.0 - 2.0 * f);
+    #define H2(v) fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453)
+    float n = mix(mix(H2(i), H2(i + vec2(1, 0)), f.x), mix(H2(i + vec2(0, 1)), H2(i + vec2(1, 1)), f.x), f.y);
+    diffuseColor.rgb *= 1.0 - uWolkS * smoothstep(0.45, 0.75, n); }`).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+  totalEmissiveRadiance += vec3(1.0, 0.78, 0.48) * texture2D(uLampM, vMapUv).r * uLampN * 0.55;`); };
+    gm.customProgramCacheKey = () => "bodennah"; }
+  // Lichtflecken der Laternen auf dem Boden: einmal in ein kleines Bild gemalt, nachts als warmes Leuchten dazugegeben (viel billiger als echte Lampenlichter)
+  { const LS = lite ? 512 : 1024, S = LS / (2 * EXT), lp = decode(data.lamps, 0); NAH.lamp = { value: canvasTex(LS, LS, g => { g.fillStyle = "#000"; g.fillRect(0, 0, LS, LS);
+      for (const [x, z] of lp) { const cx = (x + EXT) * S, cz = (z + EXT) * S, r = 7 * S, gr = g.createRadialGradient(cx, cz, 0, cx, cz, r); gr.addColorStop(0, "rgba(255,255,255,.9)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(cx - r, cz - r, 2 * r, 2 * r); } }, false) };
+    dispose.push(NAH.lamp.value); }
+  // Maske fürs Nahbild: weiß, wo gepflastert ist (Plätze, Fußwege, Gehsteige), damit dort aus der Nähe Steinplatten mit Fugen erscheinen
+  { const n = lite ? 512 : 1024, cv = document.createElement("canvas"); cv.width = cv.height = n; NAH.mg = cv.getContext("2d"); NAH.mn = n; NAH.mtex = new THREE.CanvasTexture(cv); NAH.mask = { value: NAH.mtex }; dispose.push(NAH.mtex); }
+  function paintMask(x0, z0, span) { const g = NAH.mg, n = NAH.mn, S = n / span, P = (x, z) => [(x - x0) * S, (z - z0) * S], M = 12, inB = o => o.b[2] > x0 - M && o.b[0] < x0 + span + M && o.b[3] > z0 - M && o.b[1] < z0 + span + M;
+    const pth = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(...P(x, z)) : g.moveTo(...P(x, z))); };
+    g.fillStyle = "#000"; g.fillRect(0, 0, n, n); g.lineCap = g.lineJoin = "round"; g.fillStyle = g.strokeStyle = "#FFF";
+    BD.plazas.filter(inB).forEach(a => { pth(a.p); g.closePath(); g.fill(); });
+    const RD = BD.roads.filter(inB); RD.filter(r => r.k === 0).forEach(r => { pth(r.p); g.lineWidth = Math.max(1, r.w * S); g.stroke(); });
+    const car = RD.filter(r => r.k > 0 && r.k < 4); car.forEach(r => { pth(r.p); g.lineWidth = (r.w + 3.2) * S; g.stroke(); }); g.strokeStyle = "#000"; car.forEach(r => { pth(r.p); g.lineWidth = (r.w + .5) * S; g.stroke(); }); }
+  function bodenNah() {
+    if (NAHAUS || cam.dist > 450) return;       // von weit oben sieht man den Unterschied nicht
+    const G = 40, cx = Math.round(cam.tx / G) * G, cz = Math.round(cam.tz / G) * G; if (Math.abs(cx - NAH.cx) < 60 && Math.abs(cz - NAH.cz) < 60) return;
+    NAH.cx = cx; NAH.cz = cz; const x0 = cx - NAH.span / 2, z0 = cz - NAH.span / 2;
+    const t0 = performance.now(); paintGround(NAH.g, NAH.n, x0, z0, NAH.span); NAH.tex.needsUpdate = true; paintMask(x0, z0, NAH.span); NAH.mtex.needsUpdate = true; NAH.rect.value.set(x0, z0, NAH.span); NAH.ms = performance.now() - t0; }
   if (DF) {      // feines Geländenetz über dem Hügel; das grobe Netz darunter wird dort etwas abgesenkt
     const W2 = (DF.nx - 1) * DF.step, D2 = (DF.nz - 1) * DF.step, st = Math.max(small ? 2.5 : 1.5, DF.step * 1.5), fGeo = new THREE.PlaneGeometry(W2, D2, Math.round(W2 / st), Math.round(D2 / st)).rotateX(-Math.PI / 2).translate(DF.x0 + W2 / 2, 0, DF.z0 + D2 / 2);
     const P = fGeo.attributes.position, UV = fGeo.attributes.uv; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, hGround(x, z)); UV.setXY(i, (x + EXT) / (2 * EXT), (EXT - z) / (2 * EXT)); }
@@ -539,8 +605,47 @@ async function openCity(cityUrl, root, api) {
     const G = gGeo.attributes.position, cell = 2 * EXT / GN; for (let i = 0; i < G.count; i++) { const x = G.getX(i), z = G.getZ(i); if (x > DF.x0 + cell && x < DF.x0 + W2 - cell && z > DF.z0 + cell && z < DF.z0 + D2 - cell) G.setY(i, G.getY(i) - 2); }
     G.needsUpdate = true; }
   // Fluss: eine Wasserfläche auf Höhe des Wasserspiegels; sie zeigt sich nur dort, wo das Gelände tiefer liegt
-  if (WL != null) { const wm = new THREE.MeshLambertMaterial({ color: "#4F7FA3", transparent: true, opacity: .92, emissive: C("#0A1A2A"), emissiveIntensity: .2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+  // Wasser bewegt sich: kleine Wellen (Summe mehrerer Sinuswellen) kippen die Normale, die Sonne glitzert darauf, flach geblickt spiegelt es den Himmel
+  if (WL != null) { const wm = new THREE.MeshPhongMaterial({ color: "#4F7FA3", specular: C("#9C9482"), shininess: 60, transparent: true, opacity: .92, emissive: C("#0A1A2A"), emissiveIntensity: .2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+    wm.onBeforeCompile = sh => { sh.uniforms.uWT = WT; sh.vertexShader = "varying vec2 vWW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      sh.fragmentShader = "uniform float uWT; varying vec2 vWW;\n" + sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+  { vec2 p = vWW; float t = uWT; vec2 d = vec2(0.0);
+    d += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 0.9 + t * 1.3) * 0.06; d += vec2(-0.5, 0.86) * cos(dot(p, vec2(-0.5, 0.86)) * 1.7 + t * 1.9) * 0.04;
+    d += vec2(0.2, -0.98) * cos(dot(p, vec2(0.2, -0.98)) * 3.1 + t * 2.6) * 0.025; d += vec2(-0.93, -0.37) * cos(dot(p, vec2(-0.93, -0.37)) * 5.3 + t * 3.4) * 0.015;
+    d += vec2(0.62, -0.78) * cos(dot(p, vec2(0.62, -0.78)) * 2.3 + sin(p.x * 0.05 + t * 0.3) * 2.0 + t * 2.1) * 0.035; d += vec2(-0.99, 0.12) * cos(dot(p, vec2(-0.99, 0.12)) * 4.1 + sin(p.y * 0.07) * 3.0 + t * 2.9) * 0.02;
+    normal = normalize(normal + (viewMatrix * vec4(d.x, 0.0, d.y, 0.0)).xyz); }`).replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0); outgoingLight = mix(outgoingLight, vec3(0.62, 0.74, 0.86) * min(1.0, 1.6 * length(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse)), fr * 0.45); }
+#include <opaque_fragment>`); };
+    wm.customProgramCacheKey = () => "wellen";
     const wp = new THREE.Mesh(new THREE.PlaneGeometry(2 * EXT, 2 * EXT, 1, 1).rotateX(-Math.PI / 2).translate(0, WL + .15, 0), wm); wp.receiveShadow = true; scene.add(wp); }
+  // Boote auf dem Fluss: Schnellboot (wie die Linienboote auf der Themse), Ausflugsschiff, Lastkahn. Sie halten einen festen Abstand zum Ufer
+  // (Abstandsfeld auf 8-m-Raster) und fahren so dem Flusslauf nach; am Rand der Welt tauchen sie an einer anderen Stelle wieder auf
+  const BOOTE = []; let zumWasser = null;
+  if (WL != null) { const st = 8, nx = Math.ceil(2 * EXT / st), D = new Float32Array(nx * nx).fill(1e4), Q = [], idx = (x, z) => clamp(Math.floor((z + EXT) / st), 0, nx - 1) * nx + clamp(Math.floor((x + EXT) / st), 0, nx - 1);
+    for (let j = 0; j < nx; j++) for (let i = 0; i < nx; i++) if (hGround(-EXT + (i + .5) * st, -EXT + (j + .5) * st) >= WL - .2) { D[j * nx + i] = 0; Q.push(j * nx + i); }
+    for (let q = 0; q < Q.length; q++) { const k = Q[q], i = k % nx, j = (k - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= nx) continue; const n = b * nx + a; if (D[n] > D[k] + st) { D[n] = D[k] + st; Q.push(n); } } }
+    let dMax = 0; for (const v of D) if (v < 1e4 && v > dMax) dMax = v;
+    { const L = new Float32Array(nx * nx).fill(1e4), Q2 = []; for (let k = 0; k < D.length; k++) if (D[k] > 0) { L[k] = 0; Q2.push(k); }       // Abstand an Land zum Wasser (für das Wasserrauschen)
+      for (let q = 0; q < Q2.length; q++) { const k = Q2[q], i = k % nx, j = (k - i) / nx; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= nx || b >= nx) continue; const m = b * nx + a; if (L[m] > L[k] + st) { L[m] = L[k] + st; Q2.push(m); } } }
+      if (Q2.length) zumWasser = (x, z) => L[idx(x, z)]; }
+    const Dt = Math.min(45, dMax * .4), dAt = (x, z) => D[idx(x, z)], grad = (x, z) => { const gx = dAt(x + st, z) - dAt(x - st, z), gz = dAt(x, z + st) - dAt(x, z - st), l = Math.hypot(gx, gz) || 1; return [gx / l, gz / l]; };
+    const ziele = []; for (let k = 0; k < D.length; k++) if (Math.abs(D[k] - Dt) < st * .6) ziele.push(k);
+    if (dMax > 24 && ziele.length > 20) {
+      const W = C("#F4F2EC"), DK = C("#22344F"), RT = C("#B5322C"), HZ = C("#5A4636"), GR = C("#3E4246"), fen = new THREE.MeshLambertMaterial({ color: "#1F2A33", emissive: C("#FFD99A"), emissiveIntensity: 0 });
+      const typ = [
+        { v: 11, teile: [[DK, 18, 1.6, 5.2, 0], [W, 12, 2.2, 4.4, 1.6], [RT, 12.2, .25, 4.5, 3.8]], fen: [11.8, .8, 4.5, 2.6] },        // Schnellboot
+        { v: 4.5, teile: [[W, 26, 2, 6.4, 0], [W, 20, 2.4, 5.6, 2], [DK, 20.4, .2, 5.8, 4.4], [W, 8, 1.4, 4, 4.6]], fen: [19.6, .9, 5.7, 3] },   // Ausflugsschiff
+        { v: 3, teile: [[GR, 34, 1.8, 7.6, 0], [HZ, 26, .9, 6.8, 1.8], [W, 3.2, 2.6, 4, 1.8]], fen: [3, .7, 4.1, 3.2] } ];               // Lastkahn mit Steuerhaus hinten
+      const mk = t => { const g = new THREE.Group(); t.teile.forEach(([c, l, h, b, y], k) => { const m = new THREE.Mesh(k ? new THREE.BoxGeometry(b, h, l) : new THREE.CylinderGeometry(1, 1, 1, 6).rotateY(Math.PI / 6).scale(b / 2, h, l / 1.73).translate(0, h / 2, 0), new THREE.MeshLambertMaterial({ color: c }));
+          m.position.y = y + (k ? h / 2 : 0); if (t === typ[2] && k === 2) m.position.z = -12; m.castShadow = true; g.add(m); });
+        const [l, h, b, y] = t.fen, f = new THREE.Mesh(new THREE.BoxGeometry(b, h, l), fen); f.position.set(0, y, t === typ[2] ? -12 : 0); g.add(f); scene.add(g); return g; };
+      const n = lite ? 3 : 6;
+      for (let k = 0; k < n; k++) { const t = typ[k % 3], b = { t, g: mk(t), x: 0, z: 0, dx: 1, dz: 0, v: t.v * (.85 + hash(k * 13) * .3) };
+        b.neu = () => { const c = ziele[Math.floor(Math.random() * ziele.length)]; b.x = -EXT + (c % nx + .5) * st; b.z = -EXT + (Math.floor(c / nx) + .5) * st; const [gx, gz] = grad(b.x, b.z), s0 = Math.random() < .5 ? 1 : -1; b.dx = -gz * s0; b.dz = gx * s0; };
+        b.neu(); BOOTE.push(b); }
+      BOOTE.schritt = dt => { fen.emissiveIntensity = NIGHT * .9; for (const b of BOOTE) { const [gx, gz] = grad(b.x, b.z), k = clamp((Dt - dAt(b.x, b.z)) * .015, -.35, .35);
+        b.dx += gx * k * dt * 3; b.dz += gz * k * dt * 3; const l = Math.hypot(b.dx, b.dz); b.dx /= l; b.dz /= l; b.x += b.dx * b.v * dt; b.z += b.dz * b.v * dt;
+        if (Math.abs(b.x) > EXT - 20 || Math.abs(b.z) > EXT - 20 || dAt(b.x + b.dx * 20, b.z + b.dz * 20) < 6) b.neu();
+        b.g.position.set(b.x, WL + .1 + Math.sin(T * 1.3 + b.v) * .05, b.z); b.g.rotation.set(Math.sin(T * .9 + b.v) * .015, Math.atan2(b.dx, b.dz), 0); } }; } }
   // Brücken: Fahrbahnplatte, Brüstung und Pfeiler im Wasser
   if (BR.length) { const bb = Bag(), sc = C("#CDBFA6"), pc = C("#BBAE95"), rc = C("#6F6B66");
     BR.forEach(b => { const ry = Math.atan2(b.bx - b.ax, b.bz - b.az), n = Math.max(1, Math.ceil(b.l / 3)), nx = (b.bz - b.az) / b.l, nz = -(b.bx - b.ax) / b.l;
@@ -608,19 +713,30 @@ async function openCity(cityUrl, root, api) {
   // Bänke (zur nächsten Straße gedreht) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
   if (data.benches) { const bp = decode(data.benches, 0), seg = [];
     data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) seg.push(p[k - 1], p[k]); });
-    const face = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < seg.length; k += 2) { const a = seg[k], b = seg[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), qx = a[0] + t * dx, qz = a[1] + t * dz, d = Math.hypot(x - qx, z - qz);
-      if (d < bd) { bd = d; ry = Math.atan2(qx - x, qz - z); } } return ry; };
+    // nächste Straße über ein 25-m-Raster suchen statt über alle Straßenstücke (gleiches Ergebnis, auch bei Gleichstand das erste Stück)
+    const BG = 25, BS = new Map(), bk = (i, j) => i * 65536 + j;
+    for (let k = 0; k < seg.length; k += 2) { const a = seg[k], b = seg[k + 1];
+      for (let i = Math.floor(Math.min(a[0], b[0]) / BG); i <= Math.floor(Math.max(a[0], b[0]) / BG); i++) for (let j = Math.floor(Math.min(a[1], b[1]) / BG); j <= Math.floor(Math.max(a[1], b[1]) / BG); j++) { const q = bk(i, j); (BS.get(q) || BS.set(q, []).get(q)).push(k); } }
+    const face = (x, z) => { let bd = 1e9, bkk = -1, ry = 0; const ci = Math.floor(x / BG), cj = Math.floor(z / BG);
+      const test = k => { const a = seg[k], b = seg[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), qx = a[0] + t * dx, qz = a[1] + t * dz, d = Math.hypot(x - qx, z - qz);
+        if (d < bd || (d === bd && k < bkk)) { bd = d; bkk = k; ry = Math.atan2(qx - x, qz - z); } };
+      for (let r = 0; r <= 200; r++) {   // Ring um Ring; fertig, sobald nichts Näheres mehr außerhalb liegen kann
+        for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) { if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r) continue; const L = BS.get(bk(i, j)); if (L) for (const k of L) test(k); }
+        if (bd < r * BG) break; }
+      return ry; };
     const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .08, .5).translate(0, .45, 0), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), back = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .45, .06).translate(0, .75, -.24), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), legs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .45, .4).translate(0, .22, 0), new THREE.MeshLambertMaterial({ color: "#2B2E31" }), bp.length);
     bp.forEach(([x, z], k) => { _m.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(0, face(x, z), 0)), _s.set(1, 1, 1)); bench.setMatrixAt(k, _m); back.setMatrixAt(k, _m); _s.set(1, 1, .25); _m.compose(_v, _q, _s); legs.setMatrixAt(k, _m); });
     bench.castShadow = back.castShadow = true; scene.add(bench, back, legs); }
   // Straßenmöbel aus OSM: Métro-Eingänge im Guimard-Stil (grünes Gusseisen, zwei Leuchten, Schild), Litfaßsäulen (Colonnes Morris), Zeitungskioske
   let streetGlow = null;
-  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [];
+  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [], tel = [], post = [], halt = [], tube = [], LON = city.moebel === "london";
     const segs = []; data.roads.forEach(r => { if (r[1] < 1) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
     const along = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < segs.length; k += 2) { const a = segs[k], b = segs[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
       if (d < bd) { bd = d; ry = Math.atan2(dx, dz); } } return ry; };
     for (let k = 0; k + 2 < data.street.length; k += 3) { const x = data.street[k] / 10, z = data.street[k + 1] / 10, kind = data.street[k + 2], y = hAt(x, z);
       if (kind === 1) { cols.push([x, y, z]); continue; } if (kind === 2) { kios.push([x, y, z, along(x, z)]); continue; }
+      if (kind >= 3) { if (LON) [tel, post, halt][kind - 3].push([x, y, z, along(x, z)]); continue; }
+      if (LON) { tube.push([x, y, z, along(x, z)]); continue; }   // London: U-Bahn-Eingang mit Roundel-Schild statt Guimard-Métro
       const ry = along(x, z), cs = Math.cos(ry), sn = Math.sin(ry), W = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs];
       // Geländer als U um die Treppe (quer 1.8 m, längs 4 m), offen an der Seite mit den Leuchten
       for (let d = -2; d <= 2.01; d += .5) for (const sx of [-.9, .9]) { const [px, pz] = W(sx, d); box(sb, px, y, pz, ry, .06, 1, .06, gI, 0); }
@@ -643,7 +759,24 @@ async function openCity(cityUrl, root, api) {
     if (kios.length) { const km = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.4, 1.4, 2.6, 6).translate(0, 1.3, 0), new THREE.MeshLambertMaterial({ color: "#2F5A45" }), kios.length),
       kr = new THREE.InstancedMesh(new THREE.ConeGeometry(1.8, 1.1, 6).translate(0, 3.15, 0), new THREE.MeshLambertMaterial({ color: "#264A39" }), kios.length),
       kb = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 1, .1).translate(0, 1.6, 1.25), new THREE.MeshLambertMaterial({ color: "#F3E9D2" }), kios.length);
-      kios.forEach(([a, b2, c2, ry], k) => { _m.compose(_v.set(a, b2, c2), _q.setFromEuler(_e.set(0, ry + Math.PI / 2, 0)), _s.set(1, 1, 1)); km.setMatrixAt(k, _m); kr.setMatrixAt(k, _m); kb.setMatrixAt(k, _m); }); km.castShadow = true; scene.add(km, kr, kb); } }
+      kios.forEach(([a, b2, c2, ry], k) => { _m.compose(_v.set(a, b2, c2), _q.setFromEuler(_e.set(0, ry + Math.PI / 2, 0)), _s.set(1, 1, 1)); km.setMatrixAt(k, _m); kr.setMatrixAt(k, _m); kb.setMatrixAt(k, _m); }); km.castShadow = true; scene.add(km, kr, kb); }
+    // London: rote Telefonzelle K6 (Sprossenfenster, gewölbtes Dach, weißes Schild „TELEPHONE“), roter Briefkasten (Pillar Box), Bushaltestelle mit Roundel, U-Bahn-Schild
+    const setz = (list, ...ims) => { list.forEach(([a, b2, c2, ry], k) => { _m.compose(_v.set(a, b2, c2), _q.setFromEuler(_e.set(0, ry + Math.PI / 2, 0)), _s.set(1, 1, 1)); ims.forEach(im => im.setMatrixAt(k, _m)); }); ims.forEach(im => { im.castShadow = true; scene.add(im); }); };
+    if (tel.length) { const tt = canvasTex(64, 128, c2 => { c2.fillStyle = "#C8102E"; c2.fillRect(0, 0, 64, 128); c2.fillStyle = "#26323C"; for (let r = 0; r < 8; r++) for (let q2 = 0; q2 < 3; q2++) c2.fillRect(9 + q2 * 16, 22 + r * 11, 13, 9);
+        c2.fillStyle = "#F4F1E8"; c2.fillRect(8, 4, 48, 12); c2.fillStyle = "#1A1A1A"; c2.font = "bold 8px sans-serif"; c2.textAlign = "center"; c2.fillText("TELEPHONE", 32, 13); }); dispose.push(tt);
+      const rot = new THREE.MeshLambertMaterial({ color: "#C8102E" });
+      setz(tel, new THREE.InstancedMesh(new THREE.BoxGeometry(.9, 2.25, .9).translate(0, 1.27, 0), new THREE.MeshLambertMaterial({ map: tt }), tel.length),
+        new THREE.InstancedMesh(new THREE.BoxGeometry(1.04, .15, 1.04).translate(0, .07, 0), rot, tel.length),
+        new THREE.InstancedMesh(new THREE.SphereGeometry(.62, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .45, 1).translate(0, 2.36, 0), rot, tel.length)); }
+    if (post.length) setz(post, new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .25, 1.25, 12).translate(0, .75, 0), new THREE.MeshLambertMaterial({ color: "#C8102E" }), post.length),
+      new THREE.InstancedMesh(new THREE.SphereGeometry(.29, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .55, 1).translate(0, 1.37, 0), new THREE.MeshLambertMaterial({ color: "#B80E28" }), post.length),
+      new THREE.InstancedMesh(new THREE.CylinderGeometry(.3, .31, .14, 12).translate(0, .07, 0), new THREE.MeshLambertMaterial({ color: "#1A1A1A" }), post.length));
+    if (halt.length || tube.length) { const ro = (blau, txt) => canvasTex(128, 128, c2 => { c2.fillStyle = blau ? "#F4F1E8" : "#FFFFFF"; c2.fillRect(0, 0, 128, 128); c2.strokeStyle = "#DC241F"; c2.lineWidth = 16; c2.beginPath(); c2.arc(64, 64, 40, 0, Math.PI * 2); c2.stroke();
+        c2.fillStyle = blau ? "#0019A8" : "#DC241F"; c2.fillRect(8, 54, 112, 20); c2.fillStyle = "#FFFFFF"; c2.font = "bold 14px sans-serif"; c2.textAlign = "center"; c2.fillText(txt, 64, 69); });
+      const pfahl = new THREE.MeshLambertMaterial({ color: "#5C6066" });
+      for (const [list, blau, txt, h] of [[halt, 0, "BUS STOP", 2.6], [tube, 1, "UNDERGROUND", 3.2]]) { if (!list.length) continue; const tx = ro(blau, txt); dispose.push(tx);
+        setz(list, new THREE.InstancedMesh(new THREE.CylinderGeometry(.05, .05, h, 6).translate(0, h / 2, 0), pfahl, list.length),
+          new THREE.InstancedMesh(new THREE.BoxGeometry(.06, .62, .62).translate(0, h + .2, .36), new THREE.MeshLambertMaterial({ map: tx }), list.length)); } } }
   if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
     for (let k = 0; k + 2 < data.fountains.length; k += 3) { const x = data.fountains[k] / 10, z = data.fountains[k + 1] / 10, y = hAt(x, z);
       if (data.fountains[k + 2]) { for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2; box(fb, x + Math.sin(t) * 2.6, y - .2, z + Math.cos(t) * 2.6, t, 1.4, .8, .35, sC, 0); }
@@ -755,10 +888,10 @@ async function openCity(cityUrl, root, api) {
     xmas = new THREE.Points(g2, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false })); scene.add(xmas); }
   const glowT = glowTexMake(); dispose.push(glowT);
   const lampPts = decode(data.lamps, 0); let lampHead = null;
-  // Pariser Laternen: dunkelgrüner Mast mit Laternenkopf (Licht kommt nachts dazu)
-  if (lampPts.length) { const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .13, 4.4, 6).translate(0, 2.2, 0), new THREE.MeshLambertMaterial({ color: "#2E3B33" }), lampPts.length),
+  // Laternen: dunkelgrüner (Paris) bzw. schwarzer Mast (London, city.laternenfarbe) mit Laternenkopf (Licht kommt nachts dazu)
+  if (lampPts.length) { const LAMPC = city.laternenfarbe || "#2E3B33", post = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .13, 4.4, 6).translate(0, 2.2, 0), new THREE.MeshLambertMaterial({ color: LAMPC }), lampPts.length),
       head = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .18, .6, 6).translate(0, 4.75, 0), new THREE.MeshLambertMaterial({ color: "#F5E7B8", emissive: C("#FFD98A"), emissiveIntensity: .15 }), lampPts.length),
-      cap = new THREE.InstancedMesh(new THREE.ConeGeometry(.38, .35, 6).translate(0, 5.2, 0), new THREE.MeshLambertMaterial({ color: "#2E3B33" }), lampPts.length);
+      cap = new THREE.InstancedMesh(new THREE.ConeGeometry(.38, .35, 6).translate(0, 5.2, 0), new THREE.MeshLambertMaterial({ color: LAMPC }), lampPts.length);
     lampPts.forEach(([x, z], k) => { _m.makeTranslation(x, hAt(x, z), z); post.setMatrixAt(k, _m); head.setMatrixAt(k, _m); cap.setMatrixAt(k, _m); });
     post.castShadow = true; scene.add(post, head, cap); lampHead = head.material; }
   // Café-Terrassen: vor jedem Café runde Tischchen mit zwei Stühlen auf der Seite zur nächsten Straße
@@ -2451,6 +2584,8 @@ async function openCity(cityUrl, root, api) {
       g.userData = { cabins, paths: lines, base: [mk.x, by, mk.z], bed: BED, top: 14 }; return g;
     }
   };
+  // Wahrzeichen anderer Städte (z. B. welt/london/bauten.js) kommen als eigenes Modul dazu, mit den Helfern von hier
+  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt }));
   const marks = MARKS.map(mk => {
     const o = (BUILD[mk.type] || BUILD.label)(mk); if (mk.type !== "funicular" && !window.__noMerge) mergeStatic(o); o.rotation.y = mk.rot || 0;
     const ba = o.userData.baseAt, bp = ba ? new THREE.Vector3(ba[0], 0, ba[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), o.rotation.y) : null;   // Bauten auf Sockel: Höhe vom Vorplatz
@@ -2475,7 +2610,7 @@ async function openCity(cityUrl, root, api) {
     floodMat = new THREE.MeshBasicMaterial({ color: "#FFF1C2", transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
     lampMat = new THREE.MeshBasicMaterial({ color: "#FFF6D8" });
   const BAU_WORTE = [["le chantier", "die Baustelle"], ["la grue", "der Kran"], ["l'ouvrier", "der Bauarbeiter"], ["l'échafaudage", "das Gerüst"], ["la pierre", "der Stein"], ["le casque", "der Helm"]],
-    RUFE = ["Attention !", "On y va !", "Bravo !", "Encore une pierre !", "Doucement !", "C'est lourd !", "Super !", "À droite !"];
+    RUFE = SAETZE.rufe;
   function signTex(name) { const c = document.createElement("canvas"); c.width = 512; c.height = 320; const x = c.getContext("2d");
     x.fillStyle = "#F7F3E8"; x.fillRect(0, 0, 512, 320); x.fillStyle = "#F2B233"; x.fillRect(0, 0, 512, 70); for (let i = -2; i < 14; i++) { x.fillStyle = i % 2 ? "#F2B233" : "#222"; x.beginPath(); x.moveTo(i * 40, 320); x.lineTo(i * 40 + 20, 300); x.lineTo(i * 40 + 60, 300); x.lineTo(i * 40 + 40, 320); x.fill(); }
     x.fillStyle = "#1C1C1C"; x.font = "bold 46px sans-serif"; x.textAlign = "center"; x.fillText("🏗️ LE CHANTIER", 256, 52); x.fillStyle = "#1C3F94"; x.font = "bold 30px sans-serif"; x.fillText(name, 256, 112, 490);
@@ -2834,7 +2969,8 @@ async function openCity(cityUrl, root, api) {
   function okInZone(zn, x, z) { const q = zn.o.userData.crowd, rot = zn.o.rotation.y, dx = x - zn.mk.x, dz = z - zn.mk.z, lx = dx * Math.cos(rot) - dz * Math.sin(rot), lz = dx * Math.sin(rot) + dz * Math.cos(rot);
     return q.rects.some(r => lx > r[0] && lx < r[2] && lz > r[1] && lz < r[3]) && (!q.ok || q.ok(lx, lz)); }
 
-  // ---------- Verkehr: Autos, Taxis, Motorroller (Rechtsverkehr), Busse auf den Busstraßen ----------
+  // ---------- Verkehr: Autos, Taxis, Motorroller, Busse auf den Busstraßen; Rechtsverkehr, in London (city.linksverkehr) Linksverkehr ----------
+  const SEITE = city.linksverkehr ? -1 : 1;   // 1 = rechte Fahrbahnseite; Rechtsvektor zur Fahrtrichtung (sin a, cos a) ist (−cos a, sin a)
   const carWays = roadsAll.filter(r => (r.k === 1 || r.k === 2 || r.k === 3) && r.len > 30);
   const ends = new Map(); const key = ([x, z]) => Math.round(x / 4) + "," + Math.round(z / 4);
   carWays.forEach(r => { for (const [pt, e] of [[r.p[0], 0], [r.p.at(-1), 1]]) { const kk = key(pt); if (!ends.has(kk)) ends.set(kk, []); ends.get(kk).push([r, e]); } });
@@ -2882,7 +3018,7 @@ async function openCity(cityUrl, root, api) {
           mat.customProgramCacheKey = () => "rad"; }
         im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
       AUTO.typen.push(ty); }
-    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26).translate(0, 0, 0), new THREE.MeshLambertMaterial({ color: "#F4F1E4", emissive: C("#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
+    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26).translate(0, 0, 0), new THREE.MeshLambertMaterial({ color: city.taxischild || "#F4F1E4", emissive: C(city.taxischild || "#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
     AUTO.an = true; } catch (e) { console.warn("Autos nicht geladen", e); } })();
   const _ac = new THREE.Color(), _tm = new THREE.Matrix4(), TAXI = C("#16181C");
   function autoModell(c) {
@@ -2902,13 +3038,16 @@ async function openCity(cityUrl, root, api) {
       c.d = 0;
     }
     const dd = c.dir > 0 ? c.d : c.r.len - c.d, p = at(c.r, dd), yaw = p.a + (c.dir > 0 ? 0 : Math.PI), lane = Math.min(2.6, c.r.w / 4);
-    placeCar(c, p.x + Math.cos(yaw) * lane * -1 * -1, p.z - Math.sin(yaw) * lane, yaw);
+    placeCar(c, p.x - Math.cos(yaw) * lane * SEITE, p.z + Math.sin(yaw) * lane * SEITE, yaw);
   }
   // Busse auf der längsten Busstraße
   const busRoads = roadsAll.filter(r => r.k === 3);
   const busPath = busRoads.length ? (() => { let best = busRoads[0]; busRoads.forEach(r => { if (r.len > best.len) best = r; }); return best; })() : null;
   const buses = busPath ? [0, 1, 2].map(k => { const g = new THREE.Group();
-    [[new THREE.BoxGeometry(2.5, 1.4, 12).translate(0, 1.1, 0), "#F4EFE6"], [new THREE.BoxGeometry(2.52, 1.0, 11.6).translate(0, 2.3, 0), city.busfarbe || "#2E8B57"], [new THREE.BoxGeometry(2.54, .7, 11.4).translate(0, 2.25, 0), "#22303C"], [new THREE.BoxGeometry(2.4, .15, 11.8).translate(0, 2.88, 0), "#E9EEF0"]]
+    (city.doppeldecker   // London: roter Doppeldecker (ganz rot, zwei dunkle Fensterbänder, schwarzes Zielschild vorn)
+      ? [[new THREE.BoxGeometry(2.5, 4.1, 11.2).translate(0, 2.45, 0), city.busfarbe], [new THREE.BoxGeometry(2.54, .95, 10.6).translate(0, 1.95, -.2), "#22303C"], [new THREE.BoxGeometry(2.54, .9, 10.8).translate(0, 3.55, 0), "#22303C"],
+         [new THREE.BoxGeometry(2.2, .42, .06).translate(0, 4.15, 5.62), "#111214"], [new THREE.BoxGeometry(1.6, .2, .04).translate(0, 4.15, 5.66), "#F2B705"], [new THREE.BoxGeometry(2.46, .08, 11.1).translate(0, 4.53, 0), "#B00E26"]]
+      : [[new THREE.BoxGeometry(2.5, 1.4, 12).translate(0, 1.1, 0), "#F4EFE6"], [new THREE.BoxGeometry(2.52, 1.0, 11.6).translate(0, 2.3, 0), city.busfarbe || "#2E8B57"], [new THREE.BoxGeometry(2.54, .7, 11.4).translate(0, 2.25, 0), "#22303C"], [new THREE.BoxGeometry(2.4, .15, 11.8).translate(0, 2.88, 0), "#E9EEF0"]])
       .forEach(([geo, c]) => { const m = new THREE.Mesh(geo, L(c)); m.castShadow = true; g.add(m); });
     for (const wz of [-4, 4]) for (const wx of [-1.2, 1.2]) { const w = new THREE.Mesh(cGeo.wheel, L("#1A1A1E")); w.scale.setScalar(1.5); w.position.set(wx, .5, wz); g.add(w); }
     scene.add(g); return { g, d: busPath.len * k / 3, dir: k === 1 ? -1 : 1 }; }) : [];
@@ -2922,6 +3061,66 @@ async function openCity(cityUrl, root, api) {
   const plaza = () => ({ x: home.x - 24 + Math.random() * 48, z: home.z + 34 + Math.random() * 10 });
   const birds = Array.from({ length: BIRDS }, (_, k) => k < FLY ? { fly: 1, r: 26 + hash(k) * 30, a: hash(k + 1) * 6.28, y: homeY + 30 + hash(k + 2) * 18, v: .3 + hash(k + 3) * .2, scatter: 0, ph: hash(k + 4) * 6 }
     : { fly: 0, ...plaza(), yaw: hash(k) * 6.28, ph: hash(k + 5) * 6, up: 0 });
+
+  // ---------- Tiere im Park: Eichhörnchen hüpfen bei den Bäumen in Grünflächen nahe am Blickpunkt; Rehe grasen im Gehege (city.rehe je Teil: [x, z, r]) ----------
+  const TIERE = (() => { const inGruen = (x, z) => BD.green.some(a => a.k !== 2 && x > a.b[0] && x < a.b[2] && z > a.b[1] && z < a.b[3] && (() => { let c = false; const p = a.p; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, zi] = p[i], [xj, zj] = p[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; })());
+    const Lm = c => new THREE.MeshLambertMaterial({ color: c }), grauM = Lm("#8D8A86"), hellM = Lm("#D8D2C8"), braunM = Lm("#8A5E3C"), dunkelM = Lm("#3A2A20"), fellM = Lm("#A07048");
+    const teil = (g, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+    // Eichhörnchen (etwas größer als echt, damit man es sieht): Körper, Kopf, Ohren, buschiger Schwanz aus drei Kugeln
+    const eich = () => { const g = new THREE.Group(), k = new THREE.Group(); g.add(k); teil(k, new THREE.SphereGeometry(.16, 8, 6).scale(.8, .8, 1.3), grauM, 0, .17, 0); teil(k, new THREE.SphereGeometry(.1, 8, 6), grauM, 0, .3, .2);
+      teil(k, new THREE.SphereGeometry(.07, 6, 4).scale(.9, .7, 1), hellM, 0, .12, .1); for (const sx of [-.05, .05]) teil(k, new THREE.ConeGeometry(.025, .07, 4), grauM, sx, .41, .2);
+      teil(k, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, .14, -.16], [0, .2, -.34], [0, .42, -.4], [0, .56, -.28], [0, .58, -.16]].map(q => new THREE.Vector3(...q))), 10, .085, 6), grauM, 0, 0, 0);
+      for (const sx of [-.055, .055]) teil(k, new THREE.SphereGeometry(.022, 5, 4), dunkelM, sx, .33, .28); g.userData.k = k; g.scale.setScalar(1.5); scene.add(g); return g; };
+    // Damhirsch: Körper, Hals, Kopf, vier Beine, heller Spiegel hinten; Kopf senkt sich zum Grasen
+    const reh = (k) => { const g = new THREE.Group(); teil(g, new THREE.CapsuleGeometry(.32, .9, 4, 8).rotateX(Math.PI / 2), fellM, 0, .95, 0); teil(g, new THREE.SphereGeometry(.2, 6, 5), hellM, 0, .95, -.62);
+      for (const [x, z] of [[-.17, .42], [.17, .42], [-.17, -.42], [.17, -.42]]) teil(g, new THREE.CylinderGeometry(.045, .035, .8, 5), braunM, x, .42, z);
+      const hals = new THREE.Group(); hals.position.set(0, 1.12, .5); g.add(hals); teil(hals, new THREE.CylinderGeometry(.1, .14, .6, 6).rotateX(-.6), fellM, 0, .22, .14);
+      const kopf = teil(hals, new THREE.SphereGeometry(.15, 7, 5).scale(.8, .8, 1.4), fellM, 0, .48, .36); teil(hals, new THREE.SphereGeometry(.05, 5, 4), dunkelM, 0, .44, .56);
+      if (k % 3 === 0) for (const sx of [-1, 1]) { teil(hals, new THREE.CylinderGeometry(.02, .025, .45, 4).rotateZ(sx * .5), dunkelM, sx * .12, .74, .28); teil(hals, new THREE.BoxGeometry(.2, .03, .12).rotateZ(sx * .3), dunkelM, sx * .24, .94, .28); }
+      g.userData.hals = hals; scene.add(g); return g; };
+    const NE = lite ? 6 : 12, eh = Array.from({ length: NE }, () => ({ g: eich(), x: 0, z: 0, tx: 0, tz: 0, t: 0, ph: Math.random() * 6, ok: false })); let mitte = [1e9, 1e9];
+    const verteilen = () => { mitte = [cam.tx, cam.tz]; let rr = 0; const nah = treePts.filter(([x, z]) => Math.abs(x - cam.tx) < 70 && Math.abs(z - cam.tz) < 70 && inGruen(x, z)).sort((a, b) => Math.hypot(a[0] - cam.tx, a[1] - cam.tz) - Math.hypot(b[0] - cam.tx, b[1] - cam.tz)).slice(0, 8);
+      eh.forEach((e, i) => { const t = nah.length ? nah[rr++ % nah.length] : null; e.ok = !!t; e.g.visible = e.ok; if (!t) return; e.bx = t[0]; e.bz = t[1]; e.x = e.tx = t[0] + (Math.random() - .5) * 10; e.z = e.tz = t[1] + (Math.random() - .5) * 10; e.t = Math.random() * 3; }); };
+    const rd = city.rehe?.[teilFile], NR = rd ? (lite ? 3 : 6) : 0, rehe = Array.from({ length: NR }, (_, k) => { const a = k / NR * 6.28, r = rd[2] * .4 * Math.random(); return { g: reh(k), x: rd[0] + Math.cos(a) * r, z: rd[1] + Math.sin(a) * r, yaw: Math.random() * 6.28, t: Math.random() * 5, gehen: 0, ph: Math.random() * 6 }; });
+    // Echte Modelle (Sketchfab, CC BY, Quelle in stadt.json): Grauhörnchen und Rothirsch, erst laden, wenn Tiere zu sehen sind; bis dahin bleiben die einfachen Formen
+    // Hirsch: Beine schwingen beim Gehen und der Hals senkt sich zum Grasen, beides im Vertex-Shader (Modell: Kopf zeigt nach +z, Füße bei y 0)
+    let modelle = 0;
+    const tierShader = (m, u, ganz) => { m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uPh, uGehen, uKopf;").replace("#include <begin_vertex>", `#include <begin_vertex>
+        { float hw = smoothstep(.85, .25, transformed.y) * (1. - step(1., ${ganz ? "1." : "0."}));
+          float s = sin(uPh + (transformed.z > 0. ? 0. : 3.14) + (transformed.x > 0. ? 3.14 : 0.)) * .32 * uGehen;
+          transformed.z += (.85 - transformed.y) * s * hw;
+          float kw = ${ganz ? "1." : "smoothstep(.3, .62, transformed.z) * smoothstep(.8, 1.1, transformed.y)"};
+          vec2 q = transformed.yz - vec2(1.1, .42); float c = cos(uKopf * kw), sn = sin(uKopf * kw);
+          transformed.yz = vec2(1.1, .42) + vec2(q.x * c - q.y * sn, q.x * sn + q.y * c); }`); };
+      m.customProgramCacheKey = () => "hirsch" + (ganz ? 1 : 0); };
+    const ladeModelle = async () => { modelle = 1;
+      try { const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
+        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), url = f => new URL("tiere/" + f, import.meta.url).href;
+        const lam = (old, farbe) => { const mat = new THREE.MeshLambertMaterial({ map: old.map, color: C(farbe || "#FFFFFF") }); old.dispose(); return mat; };
+        const [eG, hG] = await Promise.all([loader.loadAsync(url("eichhoernchen.glb")), rehe.length ? loader.loadAsync(url("hirsch.glb")) : null]); if (!alive) return;
+        // Paris hat rote Eichhörnchen, London graue: das graue Modell wird in Paris rotbraun getönt
+        const eM = []; eG.scene.traverse(c => { if (c.isMesh) { c.material = lam(c.material, city.eichhoernchen === "grau" ? "#FFFFFF" : "#E0A070"); eM.push(c); } });
+        for (const e of eh) { const m = eG.scene.clone(); m.traverse(c => { if (c.isMesh) c.castShadow = true; }); e.g.userData.k.children.forEach(c => { c.visible = false; }); e.g.userData.k.add(m); e.g.scale.setScalar(1.25); }
+        if (hG) rehe.forEach((r, k) => { const u = { uPh: { value: 0 }, uGehen: { value: 0 }, uKopf: { value: 0 } }, m = hG.scene.clone(); r.u = u;
+          m.traverse(c => { if (!c.isMesh) return; const geweih = /Geweih/.test(c.material.name), ganz = geweih || /Augen/.test(c.material.name);
+            if (geweih && k % 3) { c.visible = false; return; }   // nur jeder dritte ist ein Hirsch mit Geweih, die anderen sind Hirschkühe (etwas kleiner)
+            c.material = lam(c.material, geweih ? "#C9B79A" : null); tierShader(c.material, u, ganz); c.castShadow = true; });
+          r.g.children.forEach(c => { c.visible = false; }); r.g.add(m); r.g.userData.hals.visible = false; r.g.scale.setScalar(k % 3 ? .88 : 1); });
+        modelle = 2; } catch (e) { console.warn("Tiermodelle nicht geladen", e); } };
+    return { info: () => eh.filter(e => e.ok).map(e => [Math.round(e.x), Math.round(e.z)]), step(dt) {
+      const zeigen = cam.dist < 260 && NIGHT < .5; if (!modelle && (zeigen || (rehe.length && cam.dist < 450))) ladeModelle(); if (zeigen && Math.hypot(cam.tx - mitte[0], cam.tz - mitte[1]) > 70) verteilen();
+      for (const e of eh) { e.g.visible = zeigen && e.ok; if (!e.g.visible) continue; e.t -= dt;
+        if (e.t < 0) { if (Math.hypot(e.tx - e.x, e.tz - e.z) < .1) { e.tx = e.bx + (Math.random() - .5) * 12; e.tz = e.bz + (Math.random() - .5) * 12; e.t = .6 + Math.random() * 2.5; } }
+        const dx = e.tx - e.x, dz = e.tz - e.z, l = Math.hypot(dx, dz), hop = l > .05 && e.t < 0;
+        if (hop) { const v = Math.min(l, 2.6 * dt); e.x += dx / l * v; e.z += dz / l * v; e.g.rotation.y = Math.atan2(dx, dz); e.ph += dt * 14; } else e.ph = 0;
+        e.g.position.set(e.x, hAt(e.x, e.z) + (hop ? Math.abs(Math.sin(e.ph)) * .25 : 0), e.z); e.g.userData.k.rotation.x = hop ? 0 : -.25 * (Math.sin(T * .7 + e.x) > .6 ? 1 : 0); }
+      for (const r of rehe) { const sicht = Math.hypot(camera.position.x - r.x, camera.position.z - r.z) < 450; r.g.visible = sicht; if (!sicht) continue; r.t -= dt;
+        if (r.t < 0) { r.gehen = Math.random() < .35 ? 1 : 0; r.t = 3 + Math.random() * 7; if (r.gehen) r.yaw += (Math.random() - .5) * 2; }
+        const dxr = r.x - rd[0], dzr = r.z - rd[1]; if (Math.hypot(dxr, dzr) > rd[2] * .8) r.yaw = Math.atan2(-dxr, -dzr);
+        if (r.gehen) { r.x += Math.sin(r.yaw) * .7 * dt; r.z += Math.cos(r.yaw) * .7 * dt; }
+        r.g.position.set(r.x, hAt(r.x, r.z), r.z); r.g.rotation.y = r.yaw; r.g.userData.hals.rotation.x = r.gehen ? 0 : .9 + Math.sin(T * 2 + r.ph) * .08;
+        if (r.u) { r.ph += dt * (r.gehen ? 5.5 : 0); r.u.uPh.value = r.ph; r.u.uGehen.value += ((r.gehen ? 1 : 0) - r.u.uGehen.value) * Math.min(1, dt * 4); r.u.uKopf.value += ((r.gehen ? 0 : 1.75 + Math.sin(T * .8 + r.ph) * .08) - r.u.uKopf.value) * Math.min(1, dt * 1.5); } } } }; })();
 
   // ---------- Wolken am Himmel, Nebel über geschlossenen Vierteln, Sterne ----------
   const puff = puffTex(); dispose.push(puff);
@@ -2946,11 +3145,11 @@ async function openCity(cityUrl, root, api) {
     g.userData = { a: hash(k + 3) * 6.28, r: 160 + k * 90, y: 150 + k * 35, sp: .012 + k * .004, eM }; scene.add(g); balloons.push(g); }
   let fwT = 2;
   // Leute auf der Straße sagen kurze französische Sätze mit gelernten Wörtern (antippen = vorlesen)
-  const NOUN = /^(le |la |les |l'|l’|un |une |des )/i;
+  const NOUN = city.saetze?.nomen ? new RegExp(city.saetze.nomen, "i") : /^(le |la |les |l'|l’|un |une |des )/i;
   // [französisch, deutsch, Akkusativ?]: gesagt wird nur, was der Spieler schon kann (eigene Wörter) plus feste Wendungen; antippen zeigt erst den Satz, auf Wunsch die Bedeutung
-  const SATZ_N = [["Regarde, {w} !", "Schau, {d}!"], ["J'adore {w} !", "Ich liebe {d}!", 1], ["Où est {w} ?", "Wo ist {d}?"], ["Tu vois {w} ?", "Siehst du {d}?", 1], ["Voilà {w} !", "Da ist {d}!"], ["Il me faut {w}.", "Ich brauche {d}.", 1]],
-    SATZ_X = [["« {w} » – je connais ce mot !", "„{w}“ – das Wort kenne ich!"], ["Tu sais dire « {w} » ?", "Kannst du „{w}“ sagen?"], ["« {w} », c'est facile !", "„{w}“, das ist leicht!"]],
-    SATZ_0 = [["Bonjour !", "Guten Tag!"], ["Il fait beau aujourd'hui.", "Heute ist schönes Wetter."], ["On va au café ?", "Gehen wir ins Café?"], ["Paris est magnifique !", "Paris ist wunderschön!"], ["Bonne journée !", "Einen schönen Tag!"], ["À bientôt !", "Bis bald!"]];
+  const SATZ_N = SAETZE.satzN,
+    SATZ_X = SAETZE.satzX || [["« {w} » – je connais ce mot !", "„{w}“ – das Wort kenne ich!"], ["Tu sais dire « {w} » ?", "Kannst du „{w}“ sagen?"], ["« {w} », c'est facile !", "„{w}“, das ist leicht!"]],
+    SATZ_0 = SAETZE.satz0;
   const deAkk = (d, akk) => akk ? d.replace(/^der /, "den ").replace(/^ein /, "einen ") : d;
   const satzSheet = (fr, de) => { sheet(`<div class="s-h">Jemand sagt:</div><div class="s-en" style="font-size:24px">${esc(fr)}</div><div class="s-de" id="s-sde" hidden>${esc(de)}</div><div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-ssay">🔊 Noch mal</button>` : ""}<button class="s-btn" id="s-sde-b">Was heißt das?</button></div>`);
     api.say?.(fr); if ($("#s-ssay")) $("#s-ssay").onclick = () => api.say(fr); $("#s-sde-b").onclick = () => { $("#s-sde").hidden = false; $("#s-sde-b").hidden = true; }; };
@@ -2999,8 +3198,20 @@ async function openCity(cityUrl, root, api) {
   function peal(n = 6) { if (!snd.ac) return; const t = snd.ac.currentTime + .05; for (let k = 0; k < n; k++) bell(t + k * 1.1, [392, 330, 294][k % 3], .1); }
   function chirp() { const ac = snd.ac, t = ac.currentTime + .02, f = 2600 + Math.random() * 1600; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) { const o = ac.createOscillator(), g = ac.createGain(), a = t + k * .13;
     o.frequency.setValueAtTime(f, a); o.frequency.exponentialRampToValueAtTime(f * (1.3 + Math.random() * .4), a + .08); g.gain.setValueAtTime(.0001, a); g.gain.exponentialRampToValueAtTime(.025, a + .015); g.gain.exponentialRampToValueAtTime(.0001, a + .1); o.connect(g); g.connect(ac.destination); o.start(a); o.stop(a + .12); } }
+  // Wasser: gefiltertes Rauschen, das in Wellen an- und abschwillt; Möwen: kurze, abfallende Rufe. Beides nur nahe am Fluss, Möwen nur am Tag
+  function wasserTon() { const ac = snd.ac, n = ac.sampleRate * 3, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 650; bp.Q.value = .7; const g = ac.createGain(); g.gain.value = 0;
+    src.connect(bp); bp.connect(g); g.connect(ac.destination); src.start(); snd.wasser = g; snd.wbp = bp; }
+  function moewe(v) { const ac = snd.ac, t = ac.currentTime + .02, f0 = 1400 + Math.random() * 600, n = 2 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) { const a = t + k * (.28 + Math.random() * .1), o = ac.createOscillator(), bp = ac.createBiquadFilter(), g = ac.createGain(); o.type = "sawtooth";
+      o.frequency.setValueAtTime(f0 * 1.3, a); o.frequency.exponentialRampToValueAtTime(f0 * .72, a + .24); bp.type = "bandpass"; bp.frequency.value = f0 * 1.2; bp.Q.value = 2.5;
+      g.gain.setValueAtTime(.0001, a); g.gain.exponentialRampToValueAtTime(.05 * v, a + .03); g.gain.exponentialRampToValueAtTime(.0001, a + .27); o.connect(bp); bp.connect(g); g.connect(ac.destination); o.start(a); o.stop(a + .3); } }
   function stepSound(dt) { if (!snd.ac) return; const on = api.soundOn?.() && !document.hidden, near = clamp(1 - (cam.dist - 120) / 1100, 0, 1);
-    snd.hum.gain.setTargetAtTime(on ? .035 * near * (1 - NIGHT * .6) : 0, snd.ac.currentTime, .4); if (!on) return;
+    snd.hum.gain.setTargetAtTime(on ? .035 * near * (1 - NIGHT * .6) : 0, snd.ac.currentTime, .4);
+    if (zumWasser) { if (!snd.wasser) wasserTon(); const nw = clamp(1 - zumWasser(cam.tx, cam.tz) / 140, 0, 1) * clamp(1 - (cam.dist - 60) / 600, 0, 1), sw = .5 + .5 * Math.sin(T * 1.1) * Math.sin(T * .37 + 1);
+      snd.wasser.gain.setTargetAtTime(on ? .06 * nw * (.45 + .55 * sw) : 0, snd.ac.currentTime, .25); snd.wbp.frequency.setTargetAtTime(500 + 300 * sw, snd.ac.currentTime, .3);
+      if (on && NIGHT < .3 && nw > .15 && (snd.moeweT = (snd.moeweT ?? 4) - dt) < 0) { snd.moeweT = 4 + Math.random() * 9; moewe(nw); } }
+    if (!on) return;
     if (NIGHT < .3 && near > .5 && (snd.birdT -= dt) < 0) { snd.birdT = 2 + Math.random() * 6; chirp(); }
     const h = new Date().getHours(); if (h !== snd.hour) { snd.hour = h; if (MARKS.some(m => KIRCHE.has(m.type) && markDone(m)) && h >= 8 && h <= 21) peal(Math.min(12, h % 12 || 12)); } }
   function stepTalk(dt) { if (runde || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
@@ -3046,7 +3257,7 @@ async function openCity(cityUrl, root, api) {
       <button class="s-btn" id="s-find" aria-label="Suchauftrag auf Französisch">🔎</button>
       <button class="s-btn" id="s-home" aria-label="Zur Übersicht">⌂</button>
     </div>
-    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · Höhen © IGN" : ""}${city.modelle || city.quellen ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
+    <div class="s-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende${DEM ? " · " + SAETZE.hoehen : ""}${city.modelle || city.quellen ? ` · <a href="#" id="s-src">Quellen</a>` : ""}</div>
     <div class="s-bottom" id="s-bottom">
       <button class="s-btn s-hint" id="s-hint" hidden></button>
       <button class="s-btn s-hint" id="s-fix" hidden></button>
@@ -3087,7 +3298,7 @@ async function openCity(cityUrl, root, api) {
     api.sound?.("tap"); if ($("#s-fsay")) $("#s-fsay").onclick = () => api.say(f.fr || f.name); api.say?.(f.fr || f.name);
     if ($("#s-ffly")) $("#s-ffly").onclick = () => { hideSheet(); cam.frei = true; flyTo(p.x, p.y * .45, p.z, clamp(p.y * 3, 180, 420), 1.1, undefined, 3.2).then(() => arrive(f)); }; };
   // Ankunft (David 17.12.2026): ein kurzer Satz zum Bauwerk, gesprochen und als Banner (deutsch klein darunter)
-  const arrive = f => { const nm = (f.fr || f.name).replace(/^(Le|La|Les|L')\b/, m => m.toLowerCase()), fr = `Voilà ${nm} !`, de = (f.de || "").split(/(?<=\.)\s/)[0];
+  const arrive = f => { const nm = (f.fr || f.name).replace(/^(Le|La|Les|L'|The)\b/, m => m.toLowerCase()), fr = SZ_("voila", nm), de = (f.de || "").split(/(?<=\.)\s/)[0];
     api.say?.(fr); api.sound?.("up"); banner(fr, de, 3200); };
   const fernAll = fernPos.slice(); if (eiffel && city.horizont) fernAll.push({ f: city.horizont, x: eiffel.x, y: eiffel.top, z: eiffel.z });
   fernPos.forEach(p => p.lb = label(p.f.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(p.f, p)));
@@ -3230,7 +3441,7 @@ async function openCity(cityUrl, root, api) {
     const box = $("#s-task");
     if (!cand.length) { box.hidden = false; box.innerHTML = `<div style="flex:1">Bau erst ein paar Häuser, dann gibt es Suchaufträge.</div><button class="s-btn" id="s-tx">✕</button>`; $("#s-tx").onclick = () => { box.hidden = true; }; task = null; return; }
     task = cand[Math.floor(Math.random() * cand.length)];
-    const fr = `Trouve ${task.fr} !`;
+    const fr = SZ_("trouve", task.fr);
     box.hidden = false; box.innerHTML = `<div style="flex:1">🔎 ${esc(fr)}${task.de ? `<small>Finde ${esc(task.de)} und tipp darauf.</small>` : `<small>${task.word ? "Such das Haus mit diesem Wort-Schild und tipp darauf." : task.fern ? "Finde das Schild am berühmten Gebäude und tipp darauf." : "Finde das Wahrzeichen und tipp darauf."}</small>`}</div>${api.say ? `<button class="s-btn" id="s-tsay" aria-label="Anhören">🔊</button>` : ""}<button class="s-btn" id="s-tx" aria-label="Beenden">✕</button>`;
     if ($("#s-tsay")) $("#s-tsay").onclick = () => api.say(fr); api.say?.(fr);
     $("#s-tx").onclick = () => { box.hidden = true; task = null; };
@@ -3239,7 +3450,7 @@ async function openCity(cityUrl, root, api) {
     if (!task) return false; const fq = fernAll.find(q => q.f === task.fern), hit = task.word ? i != null && owner[i] >= 0 && W.built[owner[i]].en === task.word.en : task.fern ? mk && mk.fern === task.fern : task.mk ? mk === task.mk : i != null && meta[i].shop === task.shop; if (!hit) return false;
     const x = fq ? fq.x : mk ? mk.x : meta[i].x, z = fq ? fq.z : mk ? mk.z : meta[i].z, y = fq ? fq.y : mk ? hAt(mk.x, mk.z) + 20 : meta[i].top + 3;
     burst(x, y, z, 120, "conf"); api.sound?.("up"); W.funde = (W.funde || 0) + 1; api.save();
-    const msg = task.mk || task.fern || task.word ? `Bravo ! Voilà ${task.fr}.` : `Bravo ! C'est ${task.fr}.`; api.say?.(msg);
+    const msg = task.mk || task.fern || task.word ? SZ_("bravoVoila", task.fr) : SZ_("bravoCest", task.fr); api.say?.(msg);
     banner(msg, `${W.funde}. Fund · gleich kommt der nächste Auftrag`, 1800).then(() => { if (task) newTask(); }); return true; }
   // ---------- Wort am Haus (David 17.12.2026): nah trägt jedes eigene Haus sein französisches Wort als Ladenschild; antippen = vorlesen + Haus ----------
   const signs = new Map(), SIGN_N = lite ? 4 : small ? 7 : 10; let signT = 0;
@@ -3267,7 +3478,7 @@ async function openCity(cityUrl, root, api) {
     let fertig = false;
     const done = (ok, gesagt) => { if (fertig) return; fertig = true; el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(x => { x.disabled = true; if (opts[+x.dataset.k] === sol) x.classList.add("ok"); }); if ($("#s-mic")) $("#s-mic").disabled = true;
       const { lv } = reviewWord(w, ok); W.antw = (W.antw || 0) + (ok ? 1 : 0); api.save();
-      api.sound?.(ok ? "good" : "bad"); api.say?.(ok ? `Oui, ${w.en} !` : w.en); if (ok) { const m = meta[w.b]; burst(m.x, m.top + 3, m.z, 60, "conf"); }
+      api.sound?.(ok ? "good" : "bad"); api.say?.(ok ? SZ_("oui", w.en) : w.en); if (ok) { const m = meta[w.b]; burst(m.x, m.top + 3, m.z, 60, "conf"); }
       const r = $("#s-qres"); r.hidden = false; r.innerHTML = ok ? `${gesagt ? "Super ausgesprochen! " : "Richtig! "}${esc(w.en)} = ${esc(w.de)}${lv != null ? ` · Fach ${lv}` : ""}` : `„${esc(w.de)}“ heißt <b>${esc(w.en)}</b>.`; };
     el.querySelectorAll("#s-sheet .s-quiz .s-btn").forEach(b => b.onclick = () => { const ok = opts[+b.dataset.k] === sol; if (!ok) b.classList.add("no"); done(ok, false); });
     if ($("#s-mic")) $("#s-mic").onclick = () => { const btn = $("#s-mic"), r = $("#s-qres"); let rec; try { rec = new SRC(); } catch (e) { btn.hidden = true; return; }
@@ -3290,7 +3501,7 @@ async function openCity(cityUrl, root, api) {
     walk = { list, k: 0, ok: 0 }; $("#s-fix").hidden = true; walkNext(); }
   function walkNext() { if (!walk) return; if (walk.k >= walk.list.length) { const w0 = walk; walk = null; hideSheet();
       w0.list.forEach(i => { if ((shownTier[i] ?? 1) > 0) burst(meta[i].x, meta[i].top + 3, meta[i].z, 50, "conf"); });
-      api.say?.(w0.ok === w0.list.length ? "Bravo ! Tout brille !" : "Bien joué !"); banner(w0.ok === w0.list.length ? "Tout brille ! Alles leuchtet wieder" : `${w0.ok} von ${w0.list.length} gerettet`, w0.ok === w0.list.length ? "Deine Straße strahlt" : "Die grauen kommen beim nächsten Spaziergang dran", 2600); return; }
+      api.say?.(w0.ok === w0.list.length ? SAETZE.toutBrille : SAETZE.bienJoue); banner(w0.ok === w0.list.length ? "Tout brille ! Alles leuchtet wieder" : `${w0.ok} von ${w0.list.length} gerettet`, w0.ok === w0.list.length ? "Deine Straße strahlt" : "Die grauen kommen beim nächsten Spaziergang dran", 2600); return; }
     const i = walk.list[walk.k++]; select(i, false); quizHouse(i); }
 
   // Haus antippen → „Abfrage“: Wie heißt das deutsche Wort auf Französisch? 4 Antworten aus den eigenen Häusern.
@@ -3378,11 +3589,33 @@ async function openCity(cityUrl, root, api) {
     if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT); if (xmas) xmas.material.opacity = NIGHT > .15 ? Math.min(1, NIGHT * 1.3) : 0;
     skyC.forEach(c => c.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7));
     clouds.forEach(c => c && c.children.forEach(s => s.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7)));
+    wetterSetzen(d, h, sky);
     $("#s-hour").value = h; $("#s-clock").textContent = `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; $("#s-now").hidden = hourOverride === null;
   }
   $("#s-hour").oninput = e => { hourOverride = +e.target.value; applyTime(); };
   $("#s-now").onclick = () => { hourOverride = null; applyTime(); };
   const timeTimer = setInterval(() => { if (hourOverride === null) applyTime(); }, 60000);
+
+  // ---------- Wetter: ohne Internet aus Datum und Stunde gewürfelt (je 3 Stunden ein Wetter), London öfter grau und nieselig ----------
+  // klar: Wolkenschatten ziehen über den Boden; wolkig: weniger Sonne, mehr Wolken; dunstig: Dunst, morgens Bodennebel; Niesel: grau, feiner Regen
+  const WARTEN = { klar: { b: .1, sch: .22 }, wolkig: { b: .5, sch: .38 }, dunstig: { b: .6, sch: 0 }, niesel: { b: .9, sch: 0 } };
+  const WMIX = city.wetter === "london" ? [["klar", .25], ["wolkig", .35], ["dunstig", .15], ["niesel", .25]] : [["klar", .45], ["wolkig", .35], ["dunstig", .1], ["niesel", .1]];
+  const WFEST = (location.search.match(/[?&]wetter=(\w+)/) || [])[1];
+  const regen = (() => { const n = lite ? 500 : 1500, R = 70, Hh = 50, pos = new Float32Array(n * 6), drop = []; for (let k = 0; k < n; k++) drop.push([(hash(k) - .5) * 2 * R, hash(k + .3) * Hh, (hash(k + .7) - .5) * 2 * R]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const ls = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: "#C8D2DC", transparent: true, opacity: .45, depthWrite: false })); ls.frustumCulled = false; ls.visible = false; scene.add(ls);
+    return { ls, step(dt) { if (!ls.visible) return; const c = camera.position, p = geo.attributes.position.array, sx = -.12, v = 11;
+      for (let k = 0; k < n; k++) { const d = drop[k]; d[1] -= v * dt; if (d[1] < 0) d[1] += Hh;
+        const x = c.x + ((d[0] - c.x) % (2 * R) + 3 * R) % (2 * R) - R, z = c.z + ((d[2] - c.z) % (2 * R) + 3 * R) % (2 * R) - R, y = c.y - Hh / 2 + d[1], i = k * 6;
+        p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = x + sx; p[i + 4] = y - 1.1; p[i + 5] = z; } geo.attributes.position.needsUpdate = true; } }; })();
+  function wetterSetzen(d, h, sky) {
+    let art = WFEST && WARTEN[WFEST] ? WFEST : null;
+    if (!art) { const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5), blk = Math.floor((doy * 24 + Math.floor(h)) / 3); let r = hash(blk * 7.31 + d.getFullYear()), acc = 0; art = WMIX[WMIX.length - 1][0]; for (const [a, p] of WMIX) { acc += p; if (r < acc) { art = a; break; } } }
+    const W = WARTEN[art], b = W.b; WETTER.art = art; WETTER.b = b; WETTER.schatten.value = W.sch * (1 - NIGHT); WETTER.lampN.value = NIGHT * (art === "niesel" ? 1.25 : 1);
+    sun.intensity *= 1 - .6 * b; hemi.intensity *= 1 + .15 * b; const grau = C("#B9C0C6").multiplyScalar(1 - NIGHT * .85);
+    const top = sky.top.clone().lerp(grau, b * .7), hor = sky.hor.clone().lerp(grau, b * .6); scene.fog.color.copy(hor); el.style.background = `linear-gradient(#${top.getHexString()},#${hor.getHexString()} 75%)`;
+    const morgen = art === "dunstig" && h >= 5 && h < 10.5; scene.fog.near = morgen ? 15 : art === "dunstig" ? 100 : art === "niesel" ? 300 : 900; scene.fog.far = morgen ? 330 : art === "dunstig" ? 950 : art === "niesel" ? 1800 : 3200;
+    skyC.forEach(c => c.material.opacity = .7 + .25 * b); regen.ls.visible = art === "niesel"; }
 
   // ---------- Tagesschatz ----------
   let treasure = null;
@@ -3689,9 +3922,10 @@ async function openCity(cityUrl, root, api) {
     else if (!tour && !ptrs.size && !reduce && !STIL.nb) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
     const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
     placeCam();
+    bodenNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -3700,7 +3934,8 @@ async function openCity(cityUrl, root, api) {
       if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
       if (u.cabins) { const ph = clamp((Math.sin(T * .18) * 1.25 + 1) / 2, 0, 1); u.cabins.forEach((c, k) => { const path = u.paths[k], d = path.len * (6 + (path.len - 12) * ease(k ? ph : 1 - ph)) / path.len, p = at(path, d);
         c.position.set(p.x - u.base[0], hAt(p.x, p.z) + u.bed + .3 - u.base[1], p.z - u.base[2]); c.rotation.y = p.a; }); } });
-    stepViewSwap();
+    stepViewSwap(); const uhr = new Date(), STD = hourOverride ?? uhr.getHours() + uhr.getMinutes() / 60 + uhr.getSeconds() / 3600;
+    for (const o of marks) if (o.visible && o.userData.tick) o.userData.tick(T, NIGHT, STD);   // bewegte Teile an Wahrzeichen (Zeitball, Laser)
     baumLod(); ARTEN.zeit.value += dt;
     // Menschen
     figurenStart();
@@ -3716,7 +3951,7 @@ async function openCity(cityUrl, root, api) {
     // Verkehr
     autosStart(); cars.forEach(c => stepCar(c, dt)); autosEnde(); for (const k in car) car[k].instanceMatrix.needsUpdate = true; headGlow.geometry.attributes.position.needsUpdate = true;
     buses.forEach(b => { b.d += 6 * dt * b.dir; if (b.d > busPath.len) { b.d = busPath.len; b.dir = -1; } if (b.d < 0) { b.d = 0; b.dir = 1; } const p = at(busPath, b.d), yaw = p.a + (b.dir > 0 ? 0 : Math.PI), lane = 4;
-      b.g.position.set(p.x - Math.cos(yaw) * lane, hAt(p.x, p.z), p.z + Math.sin(yaw) * lane); b.g.rotation.y = yaw; });
+      b.g.position.set(p.x - Math.cos(yaw) * lane * SEITE, hAt(p.x, p.z), p.z + Math.sin(yaw) * lane * SEITE); b.g.rotation.y = yaw; });
     // Tauben
     birds.forEach((b, k) => {
       let x, y, z, yaw, pitch = 0, flap, sc = .8, sit = false;
@@ -3764,12 +3999,14 @@ async function openCity(cityUrl, root, api) {
   const onVis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!raf && alive) { clock.getDelta(); frame(); } };
   document.addEventListener("visibilitychange", onVis);
 
-  rebuild(); hud(); applyTime(); placeCam(); frame(); intro();
+  rebuild(); hud(); applyTime(); placeCam();
+  // Bis alle Shader übersetzt sind, bleibt der Hinweis stehen; das erste Bild kommt erst danach (siehe Ende von openCity)
+  const ladeHinweis = document.createElement("div"); ladeHinweis.className = "s-load"; ladeHinweis.textContent = "Die Stadt wird gebaut …"; el.append(ladeHinweis);
 
   function restart() {
     if (!alive) return;
     try { close(true); } catch (e) {}
-    if (relaunch === "lite") return openCity(cityUrl, root, api);
+    if (relaunch === "lite") return openCity(cityUrl, root, api, opt);
     const m = document.createElement("div"); m.className = "stw"; m.innerHTML = `<div class="s-load">Dein Gerät schafft die 3D-Welt leider nicht.</div>`;
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { m.remove(); api.onClose(); }; m.append(b); root.append(m);
   }
@@ -3901,6 +4138,11 @@ async function openCity(cityUrl, root, api) {
     bereit: () => !tour
   };
   ML.bereit = true; lookBtn(); if (modellLook) modellAn(true);
-  return { close, runde: rundeApi, stil: stilApi, _probe: { gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  // Shader vorab übersetzen (David 22.12.: Paris braucht beim Öffnen lange). Mit KHR_parallel_shader_compile übersetzt das Handy
+  // im Hintergrund, statt beim ersten Bild alle Programme nacheinander zu bauen. Höchstens 10 s warten, dann einfach anfangen.
+  try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 10000))]); } catch (e) {}
+  ladeHinweis.remove();
+  if (alive) { if (!raf) frame(); intro(); }
+  return { close, runde: rundeApi, stil: stilApi, _probe: { tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
