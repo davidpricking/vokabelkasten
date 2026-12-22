@@ -555,15 +555,24 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Boden wird in der Tiefe leicht nach hinten geschoben: liegt ein Bauwerk genau auf Geländehöhe (Terrasse, Platz, Sockel), gewinnt immer das Bauwerk – kein Flackern
   const ground = new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({ map: groundT, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 })); ground.receiveShadow = true; scene.add(ground);
   // Scharfes Nahbild: 320 m um den Blickpunkt, 3- bis 4-mal feiner als das grobe Bild; wird neu gemalt, wenn der Blickpunkt weit genug wandert
-  const WT = { value: 0 }, NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
+  const WT = { value: 0 }, WETTER = { schatten: { value: 0 }, lampN: { value: 0 }, art: "klar", b: 0 }, NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
   { const cv = document.createElement("canvas"); cv.width = cv.height = NAH.n; NAH.g = cv.getContext("2d"); NAH.tex = new THREE.CanvasTexture(cv); NAH.tex.colorSpace = THREE.SRGBColorSpace; NAH.tex.anisotropy = 8; dispose.push(NAH.tex);
     NAH.map = { value: NAH.tex }; const gm = ground.material;
-    gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect;
+    gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect; sh.uniforms.uWolkS = WETTER.schatten; sh.uniforms.uWT = WT; sh.uniforms.uLampM = NAH.lamp; sh.uniforms.uLampN = WETTER.lampN;
       sh.vertexShader = "varying vec2 vNahW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvNahW = (modelMatrix * vec4(transformed, 1.0)).xz;");
-      sh.fragmentShader = "uniform sampler2D uNahM; uniform vec3 uNahR; varying vec2 vNahW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      sh.fragmentShader = "uniform sampler2D uNahM, uLampM; uniform vec3 uNahR; uniform float uWolkS, uWT, uLampN; varying vec2 vNahW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
   { vec2 q = (vNahW - uNahR.xy) / uNahR.z; float e = smoothstep(0.0, 0.1, min(min(q.x, q.y), min(1.0 - q.x, 1.0 - q.y)));
-    if (e > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uNahM, vec2(q.x, 1.0 - q.y)).rgb, e); }`); };
+    if (e > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uNahM, vec2(q.x, 1.0 - q.y)).rgb, e); }
+  if (uWolkS > 0.0) { vec2 w = vNahW * 0.0045 + vec2(uWT * 0.010, uWT * 0.004); vec2 i = floor(w), f = fract(w); f = f * f * (3.0 - 2.0 * f);
+    #define H2(v) fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453)
+    float n = mix(mix(H2(i), H2(i + vec2(1, 0)), f.x), mix(H2(i + vec2(0, 1)), H2(i + vec2(1, 1)), f.x), f.y);
+    diffuseColor.rgb *= 1.0 - uWolkS * smoothstep(0.45, 0.75, n); }`).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+  totalEmissiveRadiance += vec3(1.0, 0.78, 0.48) * texture2D(uLampM, vMapUv).r * uLampN * 0.55;`); };
     gm.customProgramCacheKey = () => "bodennah"; }
+  // Lichtflecken der Laternen auf dem Boden: einmal in ein kleines Bild gemalt, nachts als warmes Leuchten dazugegeben (viel billiger als echte Lampenlichter)
+  { const LS = lite ? 512 : 1024, S = LS / (2 * EXT), lp = decode(data.lamps, 0); NAH.lamp = { value: canvasTex(LS, LS, g => { g.fillStyle = "#000"; g.fillRect(0, 0, LS, LS);
+      for (const [x, z] of lp) { const cx = (x + EXT) * S, cz = (z + EXT) * S, r = 7 * S, gr = g.createRadialGradient(cx, cz, 0, cx, cz, r); gr.addColorStop(0, "rgba(255,255,255,.9)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(cx - r, cz - r, 2 * r, 2 * r); } }, false) };
+    dispose.push(NAH.lamp.value); }
   function bodenNah() {
     if (NAHAUS || cam.dist > 450) return;       // von weit oben sieht man den Unterschied nicht
     const G = 40, cx = Math.round(cam.tx / G) * G, cz = Math.round(cam.tz / G) * G; if (Math.abs(cx - NAH.cx) < 60 && Math.abs(cz - NAH.cz) < 60) return;
@@ -3491,11 +3500,33 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT); if (xmas) xmas.material.opacity = NIGHT > .15 ? Math.min(1, NIGHT * 1.3) : 0;
     skyC.forEach(c => c.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7));
     clouds.forEach(c => c && c.children.forEach(s => s.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7)));
+    wetterSetzen(d, h, sky);
     $("#s-hour").value = h; $("#s-clock").textContent = `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; $("#s-now").hidden = hourOverride === null;
   }
   $("#s-hour").oninput = e => { hourOverride = +e.target.value; applyTime(); };
   $("#s-now").onclick = () => { hourOverride = null; applyTime(); };
   const timeTimer = setInterval(() => { if (hourOverride === null) applyTime(); }, 60000);
+
+  // ---------- Wetter: ohne Internet aus Datum und Stunde gewürfelt (je 3 Stunden ein Wetter), London öfter grau und nieselig ----------
+  // klar: Wolkenschatten ziehen über den Boden; wolkig: weniger Sonne, mehr Wolken; dunstig: Dunst, morgens Bodennebel; Niesel: grau, feiner Regen
+  const WARTEN = { klar: { b: .1, sch: .22 }, wolkig: { b: .5, sch: .38 }, dunstig: { b: .6, sch: 0 }, niesel: { b: .9, sch: 0 } };
+  const WMIX = city.wetter === "london" ? [["klar", .25], ["wolkig", .35], ["dunstig", .15], ["niesel", .25]] : [["klar", .45], ["wolkig", .35], ["dunstig", .1], ["niesel", .1]];
+  const WFEST = (location.search.match(/[?&]wetter=(\w+)/) || [])[1];
+  const regen = (() => { const n = lite ? 500 : 1500, R = 70, Hh = 50, pos = new Float32Array(n * 6), drop = []; for (let k = 0; k < n; k++) drop.push([(hash(k) - .5) * 2 * R, hash(k + .3) * Hh, (hash(k + .7) - .5) * 2 * R]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const ls = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: "#C8D2DC", transparent: true, opacity: .45, depthWrite: false })); ls.frustumCulled = false; ls.visible = false; scene.add(ls);
+    return { ls, step(dt) { if (!ls.visible) return; const c = camera.position, p = geo.attributes.position.array, sx = -.12, v = 11;
+      for (let k = 0; k < n; k++) { const d = drop[k]; d[1] -= v * dt; if (d[1] < 0) d[1] += Hh;
+        const x = c.x + ((d[0] - c.x) % (2 * R) + 3 * R) % (2 * R) - R, z = c.z + ((d[2] - c.z) % (2 * R) + 3 * R) % (2 * R) - R, y = c.y - Hh / 2 + d[1], i = k * 6;
+        p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = x + sx; p[i + 4] = y - 1.1; p[i + 5] = z; } geo.attributes.position.needsUpdate = true; } }; })();
+  function wetterSetzen(d, h, sky) {
+    let art = WFEST && WARTEN[WFEST] ? WFEST : null;
+    if (!art) { const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5), blk = Math.floor((doy * 24 + Math.floor(h)) / 3); let r = hash(blk * 7.31 + d.getFullYear()), acc = 0; art = WMIX[WMIX.length - 1][0]; for (const [a, p] of WMIX) { acc += p; if (r < acc) { art = a; break; } } }
+    const W = WARTEN[art], b = W.b; WETTER.art = art; WETTER.b = b; WETTER.schatten.value = W.sch * (1 - NIGHT); WETTER.lampN.value = NIGHT * (art === "niesel" ? 1.25 : 1);
+    sun.intensity *= 1 - .6 * b; hemi.intensity *= 1 + .15 * b; const grau = C("#B9C0C6").multiplyScalar(1 - NIGHT * .85);
+    const top = sky.top.clone().lerp(grau, b * .7), hor = sky.hor.clone().lerp(grau, b * .6); scene.fog.color.copy(hor); el.style.background = `linear-gradient(#${top.getHexString()},#${hor.getHexString()} 75%)`;
+    const morgen = art === "dunstig" && h >= 5 && h < 10.5; scene.fog.near = morgen ? 15 : art === "dunstig" ? 100 : art === "niesel" ? 300 : 900; scene.fog.far = morgen ? 330 : art === "dunstig" ? 950 : art === "niesel" ? 1800 : 3200;
+    skyC.forEach(c => c.material.opacity = .7 + .25 * b); regen.ls.visible = art === "niesel"; }
 
   // ---------- Tagesschatz ----------
   let treasure = null;
@@ -3732,7 +3763,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bodenNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    WT.value += dt; BOOTE.schritt?.(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
