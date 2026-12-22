@@ -3813,7 +3813,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
     objs.forEach(o => { if (o.userData.w < 0) o.userData.w = null; });
     const R = { sc, objs: objs.filter(o => o.userData.w != null), lbls, def, anim, found: new Set(W.raum?.[kind] || []) };
     if (def.modell) roomModel(R, def.modell, statics, W_).catch(e => console.warn("Laden-Modell", e));
-    if (def.figur) roomFigur(R, def.figur, who, arm, wh).catch(e => console.warn("Figur", e));   // echte Figur ersetzt die Klötzchen-Person   // bis es da ist (oder falls es fehlt), bleibt der einfache Raum
+    if (def.figur) roomFigur(R, def.figur, who, arm, wh).catch(e => console.warn("Figur", e));
+    if (def.tier) roomTier(R, def.tier, pet, wp).catch(e => console.warn("Tier", e));   // echte Figur ersetzt die Klötzchen-Person   // bis es da ist (oder falls es fehlt), bleibt der einfache Raum
     return R;
   }
   // Laden als fertiges Modell aus Blender (welt/paris/raeume/<name>.glb): Licht ist in die Bilder eingebrannt, daher unbeleuchtete Materialien.
@@ -3834,19 +3835,34 @@ async function openCity(cityUrl, root, api, opt = {}) {
     for (const c of meshes) { let u = c; while (u && !u.userData.w && u !== gl.scene) u = u.parent; const w = u && u.userData.w ? W_(u.userData.w) : -1; if (w >= 0) { c.userData.w = w; R.objs.push(c); } }   // gltfpack hängt die Angaben an den Elternknoten
   }
   // Figur aus Blender (Licht eingebrannt): Körper + Winkarm (Drehpunkt Schulter), Bild raeume/<name>.webp
-  async function roomFigur(R, name, who, arm, wh) {
+  // Figuren aus Blender (Licht eingebrannt), Bild raeume/<name>.webp; ersetzen die Klötzchen-Figuren
+  async function loadFigur(name) {
     const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
     const base = new URL("raeume/" + name, cityUrl).href;
     const [gl, map] = await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(base + ".glb"), new THREE.TextureLoader().loadAsync(base + ".webp")]);
-    if (!alive) return;
     map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.anisotropy = 4;
-    const k = gl.scene.getObjectByName("k_koerper"), a = gl.scene.getObjectByName("k_arm"); if (!k || !a) return;
-    const old = who.children.filter(c => c !== arm).concat(arm.children);
-    old.forEach(o => { o.removeFromParent(); o.geometry?.dispose(); }); R.objs = R.objs.filter(o => !old.includes(o));
-    [k, a].forEach(n => n.traverse(c => { if (!c.isMesh) return; const om = c.material.map, t = map.clone();
+    gl.scene.traverse(c => { if (!c.isMesh) return; const om = c.material.map, t = map.clone();
       if (om) { t.offset.copy(om.offset); t.repeat.copy(om.repeat); t.rotation = om.rotation; t.center.copy(om.center); om.dispose(); } t.needsUpdate = true;
-      c.material.dispose(); c.material = new THREE.MeshBasicMaterial({ map: t }); c.userData.w = wh; c.userData.oben = .5; R.objs.push(c); }));
+      c.material.dispose(); c.material = new THREE.MeshBasicMaterial({ map: t }); });
+    return gl.scene;
+  }
+  function swapParts(R, old, nodes, w, oben) {
+    old.forEach(o => { o.removeFromParent(); o.geometry?.dispose(); }); R.objs = R.objs.filter(o => !old.includes(o));
+    nodes.forEach(n => n.traverse(c => { if (c.isMesh) { c.userData.w = w; if (oben) c.userData.oben = oben; R.objs.push(c); } }));
+  }
+  // Kellner: Körper + Winkarm (Drehpunkt Schulter)
+  async function roomFigur(R, name, who, arm, wh) {
+    const sc = await loadFigur(name); if (!alive) return;
+    const k = sc.getObjectByName("k_koerper"), a = sc.getObjectByName("k_arm"); if (!k || !a) return;
+    swapParts(R, who.children.filter(c => c !== arm).concat(arm.children), [k, a], wh, .5);
     who.add(k); arm.position.copy(a.position); a.position.set(0, 0, 0); arm.add(a);
+  }
+  // Tier: steht auf dem Boden (springt beim Antippen wie vorher)
+  async function roomTier(R, name, pet, wp) {
+    const sc = await loadFigur(name); if (!alive) return;
+    const k = sc.getObjectByName("h_koerper"); if (!k) return;
+    swapParts(R, [...pet.children], [k], wp, 0);
+    pet.add(k); pet.position.set(.75, 0, -1.2); pet.rotation.y = -1.25; R.anim.petY = 0;   // im Profil, frei vor der Theke
   }
   function hitWord(i) {
     if (i == null || i < 0 || !room) return;
