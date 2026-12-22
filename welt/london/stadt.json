@@ -7,6 +7,7 @@
  "moebel": "london",
  "laternenfarbe": "#1E1F22",
  "wetter": "london",
+ "eichhoernchen": "grau",
  "rehe": { "greenwich.json": [658, 608, 45] },
  "doppeldecker": true,
  "taxischild": "#F2B705",
@@ -223,6 +224,8 @@
   "hoehen": "Höhen: Environment Agency (OGL v3)"
  },
  "quellen": [
+  "3D-Modell Grauhörnchen (Eichhörnchen in den Parks, vereinfacht): „Eastern gray squirrel“ von Fayer Wildlife 3D (faerbogdan99), Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/eastern-gray-squirrel-111eaa6a9868485bb2ae71a9b409fbb8",
+  "3D-Modell Rothirsch (Hirsche im Greenwich Park, vereinfacht): „Red deer 3d“ von SnowCrow, Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/red-deer-3d-2aacd34e7c0e43908053f54851ef3190",
   "Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0",
   "Gelände und Höhen: enthält Daten der Environment Agency © Environment Agency copyright and/or database right 2022, Open Government Licence v3.0",
   "Vorbilder für die Greenwich-Wahrzeichen (nur angesehen, nicht eingebaut), Wikimedia Commons / Geograph: „Cutty Sark Hull“ (JoannaLouise, CC BY-SA 3.0), „Sunlit dome, Old Royal Naval College“ (Christine Johnstone, CC BY-SA 2.0), „Old Royal Naval College and Queen's House“ (Peter Trimming, CC BY-SA 2.0), „Grand Square, King William Court Dome“ und „Royal Observatory, View NNW on Queen's House“ (Txllxt TxllxT, CC BY-SA 4.0)",
