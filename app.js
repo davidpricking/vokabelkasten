@@ -101,19 +101,23 @@ Wenn du dir bei einer Angabe nicht sicher bist, lass sie weg.`;
 }
 function photoPrompt() {
   const n = L().name;
-  return `Im Anhang ist eine Vokabelliste aus einem ${n}-Schulbuch (Foto, PDF oder Datei). Schreib alle Vokabeln als Liste, eine Vokabel pro Zeile, in diesem Format:
+  return `Im Anhang ist eine Vokabelliste aus einem ${n}-Schulbuch (ein oder mehrere Fotos, PDF oder Datei). Schreib alle Vokabeln als Liste, eine Vokabel pro Zeile, in diesem Format:
 ${n.toLowerCase()} ; deutsch ; Beispielsatz ; #tag #tag${waPrompt() ? " ; @angaben" : ""}
 
 Regeln:
+- Lies alle Bilder bzw. Seiten vollständig, in der Reihenfolge der Vorlage. Lass kein Wort aus und erfinde keins dazu.
 - Übernimm den Beispielsatz auf ${n}, wenn einer dasteht. Sonst lass das Feld leer, aber behalte das Semikolon: ${n.toLowerCase()} ; deutsch ; ; #tag
 - Lass Lautschrift und Seitenzahlen weg. Mehrere deutsche Bedeutungen trennst du mit Komma.
-- Wenn die Vorlage eine Überschrift wie „Unit 2“ hat, schreib sie in die erste Zeile mit # und Leerzeichen davor: # Unit 2
+- Units: Vor die Wörter jeder Unit (Lektion, Unité, Kapitel) kommt eine eigene Zeile mit # und Leerzeichen davor, z. B. # Unit 2. Beginnt in der Vorlage eine neue Unit, schreib wieder so eine Zeile. Steht keine Unit da, lass die Zeile weg.
+- Abschnitte: Ist eine Unit in Abschnitte geteilt (z. B. Part A, Station 1, Teil B), schreib vor deren Wörter eine Zeile mit ## und dem kurzen Namen, z. B. ## A
 - Tags: Ein Tag ist ein kleingeschriebenes deutsches Wort mit # davor, ohne Leerzeichen. Jede Vokabel bekommt genau einen Themen-Tag und, wenn es passt, einen Wortart-Tag, z. B. #tiere #nomen.
 - Themen-Tags: ${[...new Set([...tagListForPrompt().filter(t => !GRAM_TAGS.includes(t)), ...THEME_TAGS])].map(t => "#" + t).join(" ")}
 - Wortart-Tags: ${GRAM_TAGS.map(t => "#" + t).join(" ")}
 - Wenn in der Vorlage schon Themen oder Kategorien stehen, nimm den passenden Themen-Tag dafür.
 - Passt kein Thema, nimm #allgemein. Erfinde keine neuen Tags.${waPrompt()}
-Gib nur die Liste als Codeblock aus, ohne weiteren Text.`;
+- Schluss: Schreib als letzte Zeile !!! FERTIG und die Anzahl aller Vokabelzeilen, z. B. !!! FERTIG 54
+- Wird die Antwort zu lang, hör nach einer ganzen Zeile auf und schreib als letzte Zeile !!! WEITER. Wenn ich dann „weiter“ schreibe, machst du genau dort weiter, wieder als Codeblock, mit der Zeile # für die laufende Unit am Anfang.
+Gib nur die Liste als Codeblock aus, ohne weiteren Text. Wenn du Dateien erstellen kannst, biete dieselbe Liste zusätzlich als .txt-Datei zum Herunterladen an.`;
 }
 
 const BOTS = {
@@ -2218,16 +2222,20 @@ function sound(k) {
 }
 
 // ---------- Vokabeln hinzufügen ----------
-let rows = [], photo = null, importName = "";
+let rows = [], photos = [], importName = "", expect = 0, more = false;
 function parseList(text) {
-  const out = []; let name = "", part = "";
+  const out = []; let name = "", part = "", unit = "", more = false, total = 0;
   for (let line of String(text).split(/\r?\n/)) {
     line = line.trim();
     if (!line || line.startsWith("```")) continue;
+    // Schlusszeilen aus dem KI-Auftrag: „!!! FERTIG 54“ (Anzahl zum Nachzählen) oder „!!! WEITER“ (Antwort war zu lang)
+    const fin = /^!{2,}\s*(FERTIG|WEITER)\D*(\d*)/i.exec(line);
+    if (fin) { if (/^w/i.test(fin[1])) more = true; else { more = false; total = +fin[2] || 0; } continue; }
     // „## Teil 2“ (zwei oder mehr #) = Abschnitt im Buch, alle folgenden Wörter gehören dazu; „# Unit 2“ = Name der Unit
     const sub = /^#{2,}\s*(?:(?:Teil|Part|Partie|Abschnitt)\s+)?(.+)$/i.exec(line);
     if (sub) { part = sub[1].trim().slice(0, 12); continue; }
-    if (/^#\s/.test(line) || /^#[^\p{L}\d]/u.test(line) || line === "#") { if (!name) name = line.replace(/^#+\s*/, "").trim(); continue; }
+    // Jede Zeile „# Unit 2“ beginnt eine neue Unit; so kann eine Antwort mehrere Units enthalten
+    if (/^#\s/.test(line) || /^#[^\p{L}\d]/u.test(line) || line === "#") { const u = line.replace(/^#+\s*/, "").trim(); if (u) { unit = u.slice(0, 60); part = ""; if (!name) name = unit; } continue; }
     line = line.replace(/^(?:[-*•]|\d+[.)])\s+/, "");
     let parts = line.split(/\s*;\s*/);
     if (parts.length < 2) parts = line.split(/\s*(?:\t|\s=\s|\s[–—-]\s|\|)\s*/);
@@ -2241,19 +2249,19 @@ function parseList(text) {
     if (tags.length) r.tags = tags.slice(0, 5);
     if (wa.length) r.wa = waClean(wa.join(" ")) || undefined;
     if (part) r.part = part;
+    if (unit) r.unit = unit;
     if (r.de) out.push(r);
   }
-  return { name, rows: out };
+  return { name, rows: out, more, total };
 }
 // Zurück aus dem KI-Chat: Liegt eine Vokabelliste in der Zwischenablage, wird sie gleich geprüft (ein Tipp weniger).
-let clipWatch = false;
+let clipWatch = false, lastClip = "";
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden || !clipWatch || !$("#paste") || !navigator.clipboard || !navigator.clipboard.readText) return;
   try {
     const t = await navigator.clipboard.readText();
-    if (!t || t === photoPrompt() || !parseList(t).rows.length) return;
-    clipWatch = false; $("#paste").value = t; addParsed(t);
-    toast(`${parseList(t).rows.length} Wörter gefunden. Prüfen und übernehmen.`);
+    if (!t || t === photoPrompt() || t === lastClip || !parseList(t).rows.length) return;
+    clipWatch = false; lastClip = t; $("#paste").value = t; addParsed(t);
   } catch (e) {}
 });
 function renderImport(prefill) {
@@ -2263,15 +2271,16 @@ function renderImport(prefill) {
     <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Vokabeln hinzufügen</h2></div>
     ${prefill ? `<p class="status">Jemand hat dir diese Unit geschickt. Prüf die Liste und tipp auf „Übernehmen“.</p>` : ""}
     <p class="muted small">Für deinen Kasten <b>${esc(L().name)}</b></p>
-    <label class="f">Name der Unit<input class="input" id="unitName" placeholder="z. B. Unit 2" value="${esc(importName)}"></label>
+    <label class="f" id="unitNameRow">Name der Unit<input class="input" id="unitName" placeholder="z. B. Unit 2" value="${esc(importName)}"></label>
     ${prefill ? "" : `
     <details class="panel" id="parents">
       <summary><b>Für Eltern: Buchseite mit einem KI-Chat umwandeln</b></summary>
       <p class="muted small">Über dein eigenes Konto, nicht das deines Kindes. Die App schickt nichts selbst weg. Du entscheidest, an welchen Chat das Foto oder die Datei geht. Der Auftrag bittet den Chat auch um Tags wie #tiere oder #verb.</p>
-      <label class="btn wide" for="photo">${ICON.camera}<span id="photoLabel">Foto aufnehmen oder wählen</span></label>
+      <label class="btn wide" for="photo">${ICON.camera}<span id="photoLabel">Foto aufnehmen</span></label>
       <input type="file" id="photo" accept="image/*" capture="environment" hidden>
-      <label class="btn ghost wide" for="srcFile"><span id="fileLabel">Datei wählen (PDF, Word, Excel …)</span></label>
-      <input type="file" id="srcFile" accept="image/*,application/pdf,.pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,.csv,.txt" hidden>
+      <label class="btn ghost wide" for="srcFile"><span id="fileLabel">Fotos oder Dateien wählen (auch mehrere)</span></label>
+      <input type="file" id="srcFile" accept="image/*,application/pdf,.pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,.csv,.txt" multiple hidden>
+      <p class="small" id="photoCount" hidden></p>
       <button class="btn ghost wide" id="sharePhoto" hidden>${ICON.share}Datei und Auftrag an KI-Chat senden</button>
       <p class="muted small" id="shareHint" hidden>Im Teilen-Menü wählst du ChatGPT, Claude oder Gemini. Der Auftrag liegt außerdem in der Zwischenablage, falls die Chat-App nur das Bild übernimmt.</p>
       <details id="selfOpen">
@@ -2283,7 +2292,7 @@ function renderImport(prefill) {
           <button class="btn ghost small" id="copy">Auftrag kopieren</button>
         </div>
       </details>
-      <p class="muted small">Kopier danach die Antwort im Chat und komm zurück. Die App holt sie sich selbst aus der Zwischenablage.</p>
+      <p class="muted small">Kopier danach die Antwort im Chat und komm zurück. Die App holt sie sich selbst aus der Zwischenablage. Ist die Liste lang, schreibt der Chat am Ende „WEITER“: Dann schreib ihm „weiter“ und hol den Rest genauso.</p>
     </details>
     <section class="panel">
       <h3>Eigene Liste</h3>
@@ -2298,27 +2307,32 @@ function renderImport(prefill) {
     </section>`}
     <section class="panel" id="reviewPanel" hidden>
       <div class="spread"><h3>${prefill ? "Vokabeln der Unit" : "Erkannte Vokabeln"}</h3><span class="small muted" id="rcount"></span></div>
+      <p class="small" id="rnote" hidden></p>
       <div class="review" id="review"></div>
       <button class="btn wide" id="save">Übernehmen</button>
     </section>
   `));
-  $("#back").onclick = () => { rows = []; photo = null; importName = ""; renderHome(); };
+  const reset = () => { rows = []; photos = []; importName = ""; expect = 0; more = false; lastClip = ""; };
+  $("#back").onclick = () => { reset(); renderHome(); };
   $("#unitName").oninput = e => importName = e.target.value;
   if (!prefill) {
+    // Fotos sammeln: Jedes neue Foto oder jede gewählte Datei kommt dazu, damit eine ganze Unit (mehrere Seiten) in einem Rutsch geht
     $("#photo").onchange = $("#srcFile").onchange = e => {
-      photo = e.target.files[0] || null; e.target.value = "";
-      if (!photo) return;
-      $("#photoLabel").textContent = "Anderes Foto wählen";
-      $("#fileLabel").textContent = photo.type.startsWith("image/") ? "Datei wählen (PDF, Word, Excel …)" : "Gewählt: " + photo.name;
-      const can = shareFiles && navigator.canShare({ files: [photo] });
+      const add = [...e.target.files]; e.target.value = "";
+      if (!add.length) return;
+      photos = photos.concat(add).slice(-10);
+      $("#photoLabel").textContent = "Noch ein Foto aufnehmen";
+      $("#photoCount").hidden = false;
+      $("#photoCount").textContent = (photos.length === 1 ? "1 Datei gewählt: " : photos.length + " Dateien gewählt: ") + photos.map(f => f.name).join(", ");
+      const can = shareFiles && navigator.canShare({ files: photos });
       $("#sharePhoto").hidden = !can; $("#shareHint").hidden = !can;
       if (!can) { $("#selfOpen").open = true; toast("Teilen geht hier nicht. Öffne den Chat und häng die Datei an."); }
     };
     $("#sharePhoto").onclick = async () => {
-      if (!photo) return;
+      if (!photos.length) return;
       clipWatch = true;
       await copyText(photoPrompt());
-      try { await navigator.share({ files: [photo], text: photoPrompt() }); }
+      try { await navigator.share({ files: photos, text: photoPrompt() }); }
       catch (err) { if (err && err.name !== "AbortError") { $("#selfOpen").open = true; toast("Teilen hat nicht geklappt. Öffne den Chat selbst."); } }
     };
     $$("[data-bot]").forEach(a => a.onclick = () => { clipWatch = true; copyText(photoPrompt()); if (BOTS[a.dataset.bot].copyFirst) toast("Auftrag kopiert. Füge ihn im Chat ein."); });
@@ -2335,13 +2349,24 @@ function renderImport(prefill) {
     $("#answerFile").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const t = await f.text(); $("#paste").value = t; addParsed(t); };
   }
   $("#save").onclick = () => {
-    const unit = $("#unitName").value.trim() || "Neue Unit";
     const good = rows.filter(r => r.en.trim() && r.de.trim());
     if (!good.length) { toast("Die Liste ist leer"); return; }
-    const added = addCards(unit, good), parted = good.some(r => r.part);
-    if (parted) bookOrder(unit, good);   // mit Abschnitten: Reihenfolge wie in der Liste, damit „Wie weit seid ihr?“ stimmt
-    save(); rows = []; photo = null; importName = "";
-    toast(added ? `${added} Vokabeln übernommen` : parted ? "Schon in der Unit. Abschnitte sind jetzt ergänzt." : "Diese Vokabeln sind schon in der Unit"); renderHome();
+    // Mehrere Units aus der KI-Antwort („# Unit 1“, „# Unit 2“) kommen getrennt in den Kasten; sonst gilt der Name im Feld
+    const fallback = $("#unitName").value.trim() || "Neue Unit", groups = new Map();
+    const multi = unitsOf(good).length > 1;
+    good.forEach(r => { const u = multi && r.unit || fallback; if (!groups.has(u)) groups.set(u, []); groups.get(u).push(r); });
+    let added = 0, parted = false;
+    const had = new Set(cardsAll().map(c => c.unit)), l = L();
+    groups.forEach((list, unit) => {
+      // Mehrere neue Units (z. B. ein ganzes Buch) warten erst einmal; gleich danach tippt man an, wie weit die Klasse ist
+      if (groups.size > 1 && !had.has(unit)) { l.paused = l.paused || []; if (!l.paused.includes(unit)) l.paused.push(unit); }
+      added += addCards(unit, list);
+      if (list.some(r => r.part)) { parted = true; bookOrder(unit, list); }   // mit Abschnitten: Reihenfolge wie in der Liste, damit „Wie weit seid ihr?“ stimmt
+    });
+    save(); reset();
+    const where = groups.size > 1 ? ` in ${groups.size} Units` : "";
+    toast(added ? `${added} Vokabeln übernommen${where}` : parted ? "Schon in der Unit. Abschnitte sind jetzt ergänzt." : "Diese Vokabeln sind schon in der Unit");
+    if (groups.size > 1) renderPos([...groups.keys()][0]); else renderHome();
   };
   if (rows.length) renderReview();
 }
@@ -2413,17 +2438,34 @@ function renderBook(p) {
   };
   window.scrollTo(0, 0);
 }
+// Namen der Units in einer Liste, in der Reihenfolge des ersten Auftretens
+function unitsOf(list) { return [...new Set(list.map(r => r.unit).filter(Boolean))]; }
 function addParsed(text) {
   const p = parseList(text);
   if (!p.rows.length) { toast(`Keine Zeile im Format ${L().name.toLowerCase()} ; deutsch gefunden`); return; }
+  // Fortsetzung („weiter“) ohne eigene Unit-Zeile gehört zur zuletzt gelesenen Unit
+  const lastUnit = rows.length ? rows[rows.length - 1].unit : "";
+  if (lastUnit) p.rows.forEach(r => { if (!r.unit) r.unit = lastUnit; });
   rows = rows.concat(p.rows);
+  more = p.more; if (p.total) expect = p.total;
   if (p.name && !$("#unitName").value.trim()) { $("#unitName").value = p.name; importName = p.name; }
+  if (more) { clipWatch = true; toast("Die Liste ist noch nicht fertig. Schreib im Chat „weiter“ und hol den Rest genauso."); }
+  else toast(`${rows.length} Wörter gefunden. Prüfen und übernehmen.`);
   renderReview();
   $("#reviewPanel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function renderReview() {
   $("#reviewPanel").hidden = !rows.length;
-  $("#rcount").textContent = rows.length + " Wörter";
+  const us = unitsOf(rows);
+  $("#rcount").textContent = rows.length + " Wörter" + (us.length > 1 ? ` in ${us.length} Units` : "");
+  // Hinweise: mehrere Units, fehlender Rest, Zahl stimmt nicht mit der Zählung des Chats überein
+  const note = [];
+  if (us.length > 1) note.push("Units: " + us.map(u => `${u} (${rows.filter(r => r.unit === u).length})`).join(", ") + ". Jede kommt einzeln in den Kasten.");
+  if (more) note.push("⚠️ Es fehlt noch ein Teil. Schreib im Chat „weiter“ und hol den Rest.");
+  else if (expect && expect !== rows.length) note.push(`⚠️ Der Chat hat ${expect} Wörter gezählt, hier sind ${rows.length}. Vergleich die Liste lieber mit dem Buch.`);
+  const rn = $("#rnote"); if (rn) { rn.hidden = !note.length; rn.textContent = note.join(" "); }
+  // Bei mehreren Units kommen die Namen aus der Liste; das Namensfeld würde nur verwirren
+  if ($("#unitNameRow")) $("#unitNameRow").hidden = us.length > 1 && rows.every(r => r.unit);
   const box = $("#review");
   box.replaceChildren(h(`<div class="rrow small muted"><span>${esc(L().name)}</span><span>Deutsch</span><span></span></div>` +
     rows.map((r, i) => `<div class="rrow"><input class="input" data-k="en" data-i="${i}" value="${esc(r.en)}" aria-label="${esc(L().name)}">

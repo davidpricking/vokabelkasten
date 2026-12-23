@@ -257,7 +257,7 @@ async function vorladen(cityUrl, state = {}) {
   const city = await (await fetch(cityUrl)).json(), fr = Math.min(city.teile.length, state.frei || 1), TK = t => t.replace(/\.json$/, "");
   const teil = city.teile.slice(0, fr).find(t => TK(t) === state.auf) || city.teile[fr - 1] || city.teile[0];
   const urls = [new URL(teil, cityUrl), new URL("boden-" + TK(teil) + ".webp", cityUrl), ...(city.daecher ? [new URL(city.daecher + teil, cityUrl)] : []),
-    ...["baeume.json", "autos.json", "figuren.json", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url))];
+    ...["baeume.json", "autos4.json", "figuren-fern.json", "figuren3.json", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url))];
   for (const u of urls) { try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch (e) {} }   // nacheinander, damit das Handy nicht stockt
   await stadtVorladen(city, cityUrl);
   return true;
@@ -467,27 +467,41 @@ async function openCity(cityUrl, root, api, opt = {}) {
     voila: "Voilà {w} !", trouve: "Trouve {w} !", bravoVoila: "Bravo ! Voilà {w}.", bravoCest: "Bravo ! C'est {w}.", oui: "Oui, {w} !", toutBrille: "Bravo ! Tout brille !", bienJoue: "Bien joué !",
     hoehen: "Höhen © IGN" }, city.saetze || {}), SZ_ = (k, w) => SAETZE[k].replace("{w}", w);
   const FAC = city.fassade || {}, LONDON = FAC.stil === "london";   // London: Backstein-Reihenhäuser mit Schiebefenstern statt Pariser Fensterläden, Balkone und Mansarden
-  const facade = (night, flowers) => canvasTex(256, 256, g => {
-    g.fillStyle = night ? "#000" : "#FFFFFF"; g.fillRect(0, 0, 256, 256);
-    if (LONDON) { if (!night) { g.fillStyle = "rgba(60,40,25,.13)"; for (let y = 0; y < 256; y += 4) { g.fillRect(0, y, 256, 1); for (let x = (y / 4) % 2 * 8; x < 256; x += 16) g.fillRect(x, y, 1, 4); } }
+  // Fassadenbilder: gerechnet in 64 Einheiten je Fensterachse, gemalt mit FQ-facher Schärfe (auf Augenhöhe sieht man sie aus zwei Metern)
+  const FQ = lite ? 2 : 4;
+  // Glas mit gespiegeltem Himmel, Vorhang oder dunklem Zimmer dahinter
+  const glas = (g, x, y, w, h, z) => { const v = g.createLinearGradient(x, y, x + w * .4, y + h); v.addColorStop(0, "#8FA6B8"); v.addColorStop(.35, "#5B6E80"); v.addColorStop(.6, "#36434F"); v.addColorStop(1, "#4B5A68"); g.fillStyle = v; g.fillRect(x, y, w, h);
+    if (z % 3 === 0) { g.fillStyle = "rgba(240,235,224,.55)"; g.fillRect(x, y, w * .2, h); g.fillRect(x + w * .8, y, w * .2, h); g.fillStyle = "rgba(120,110,95,.25)"; for (let k = 0; k < 3; k++) { g.fillRect(x + w * .05 * (k + .6), y, .25, h); g.fillRect(x + w * (.83 + .05 * k), y, .25, h); } }
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = "rgba(255,255,255,.13)"; g.beginPath(); g.moveTo(x + w * .15, y + h); g.lineTo(x + w * .6, y); g.lineTo(x + w * .85, y); g.lineTo(x + w * .4, y + h); g.fill(); g.restore();
+    g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x, y, w, .7); g.fillRect(x, y, .5, h); };
+  const putz = (g, w, h) => { for (let k = 0; k < 900; k++) { g.fillStyle = k % 2 ? "rgba(90,70,50,.035)" : "rgba(255,255,255,.05)"; g.fillRect(hash(k * 1.7) * w, hash(k * 2.9) * h, 1 + hash(k) * 5, .5 + hash(k + 3) * 2); } };
+  const blumen = (g, x, y, n, dx, f) => { for (let k = 0; k < n * 3; k++) { g.fillStyle = ["#3F7A35", "#2F6428", "#5B9447"][k % 3]; g.beginPath(); g.ellipse(x + k * dx / 3, y + hash(k * 3.1) * 2.4, 1.5, .9, hash(k) * 3, 0, 7); g.fill(); }
+    for (let k = 0; k < n * 2; k++) { g.fillStyle = (k + f) % 3 ? "#D7263D" : "#F0708A"; const bx = x + (k + hash(k * 5.3) * .6) * dx / 2, by = y - 1.6 + hash(k * 7.7) * 3; for (const [q, w] of [[-.55, 0], [.55, 0], [0, -.55], [0, .5]]) { g.beginPath(); g.arc(bx + q, by + w, .62, 0, 7); g.fill(); } g.fillStyle = "rgba(255,235,190,.8)"; g.fillRect(bx - .2, by - .2, .4, .4); } };
+  const facade = (night, flowers) => canvasTex(256 * (night ? 1 : FQ), 256 * (night ? 1 : FQ), g => {
+    if (!night) g.scale(FQ, FQ); g.fillStyle = night ? "#000" : "#FFFFFF"; g.fillRect(0, 0, 256, 256); if (!night) putz(g, 256, 256);
+    if (LONDON) { if (!night) { for (let y = 0; y < 256; y += 4) for (let x = (y / 4) % 2 * 8 - 8; x < 256; x += 16) { const t = hash(((x + 256) % 256) * .37 + y * 1.3); g.fillStyle = t < .5 ? `rgba(60,30,15,${.13 * (1 - t * 2)})` : `rgba(255,235,210,${.16 * (t * 2 - 1)})`; g.fillRect(x, y, 16, 4); }
+        g.fillStyle = "rgba(235,225,210,.30)"; for (let y = 0; y < 256; y += 4) { g.fillRect(0, y, 256, .5); for (let x = (y / 4) % 2 * 8; x < 256; x += 16) g.fillRect(x, y, .5, 4); } g.fillStyle = "rgba(50,30,20,.16)"; for (let y = 0; y < 256; y += 4) g.fillRect(0, y + .5, 256, .35); }
       for (let cx = 0; cx < 4; cx++) for (let cy = 0; cy < 4; cy++) { const x = cx * 64, y = cy * 64, lit = ((cx * 7 + cy * 13) % 5) < 2;
         if (night) { g.fillStyle = lit ? "#FFC97A" : "#000"; g.fillRect(x + 22, y + 10, 20, 42); continue; }
-        g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(x + 20, y + 6, 24, 4);                     // Sturz
-        g.fillStyle = "#F4F1EA"; g.fillRect(x + 20, y + 10, 24, 44); g.fillStyle = "#33404E"; g.fillRect(x + 23, y + 13, 18, 18); g.fillRect(x + 23, y + 34, 18, 17);   // Schiebefenster, zwei Flügel
-        g.fillStyle = "#F4F1EA"; g.fillRect(x + 31, y + 13, 2, 38); g.fillStyle = "rgba(255,255,255,.8)"; g.fillRect(x + 18, y + 54, 28, 3);   // Sprosse, Fensterbank
-        if (flowers) { for (let k = 0; k < 7; k++) { g.fillStyle = k % 3 === 2 ? "#3F7A35" : (k + cx + cy) % 2 ? "#D7263D" : "#F2F2F2"; g.beginPath(); g.arc(x + 22 + k * 3.4, y + 52 - (k % 2) * 2, 2.4, 0, 7); g.fill(); } } }
+        g.fillStyle = "rgba(247,240,226,.8)"; g.fillRect(x + 18, y + 4.5, 28, 5.5); g.fillStyle = "rgba(80,60,40,.35)"; for (let k = 1; k < 7; k++) g.fillRect(x + 18 + k * 4, y + 4.5, .3, 5.5);   // Sturz aus Ziegeln
+        g.fillStyle = "rgba(0,0,0,.28)"; g.fillRect(x + 19, y + 9.6, 26, 45); g.fillStyle = "#F4F1EA"; g.fillRect(x + 20, y + 10.4, 24, 44);
+        glas(g, x + 22.5, y + 12.8, 19, 18.6, cx + cy * 2); glas(g, x + 22.5, y + 33.4, 19, 18.4, cx + cy * 2);   // Schiebefenster, zwei Flügel
+        g.fillStyle = "#F4F1EA"; g.fillRect(x + 31.4, y + 12.8, 1.2, 39); g.fillRect(x + 22.5, y + 21.6, 19, .8); g.fillRect(x + 22.5, y + 42.2, 19, .8); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(x + 20, y + 33, 24, .5);   // Sprossen
+        g.fillStyle = "#EFEBE1"; g.fillRect(x + 18, y + 54, 28, 2.6); g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(x + 18, y + 56.6, 28, .9);   // Fensterbank
+        if (flowers) { g.fillStyle = "#3B3A38"; g.fillRect(x + 21, y + 50.5, 22, 3.8); blumen(g, x + 22, y + 48.6, 7, 2.9, cx + cy); } }
       return; }
     for (let cx = 0; cx < 4; cx++) for (let cy = 0; cy < 4; cy++) {
       const x = cx * 64, y = cy * 64, lit = ((cx * 7 + cy * 13) % 5) < 2;
-      if (!night) { g.fillStyle = "rgba(120,100,80,.10)"; g.fillRect(x, y + 60, 64, 4); }
-      g.fillStyle = night ? (lit ? "#FFC97A" : "#000") : "#3E4A5C"; g.fillRect(x + 20, y + 12, 24, 38);
-      if (!night) {
-        g.fillStyle = "#F8F3EA"; g.fillRect(x + 20, y + 12, 24, 3); g.fillRect(x + 31, y + 12, 2, 38);
-        g.fillStyle = FAC.laden || "#7D95AC"; g.fillRect(x + 12, y + 12, 7, 38); g.fillRect(x + 45, y + 12, 7, 38);
-        g.strokeStyle = "#1C1E24"; g.lineWidth = 2; g.strokeRect(x + 16, y + 40, 32, 10);
-        for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(x + 18 + k * 5.5, y + 40); g.lineTo(x + 18 + k * 5.5, y + 50); g.stroke(); }
-        if (flowers) { g.fillStyle = "#6B4A2E"; g.fillRect(x + 17, y + 46, 30, 5); for (let k = 0; k < 9; k++) { g.fillStyle = k % 3 === 2 ? "#3F7A35" : (k + cx + cy) % 2 ? "#D7263D" : "#E85D75"; g.beginPath(); g.arc(x + 19 + k * 3.3, y + 44 - (k % 2) * 2, 2.6, 0, 7); g.fill(); } }
-      }
+      if (night) { g.fillStyle = lit ? "#FFC97A" : "#000"; g.fillRect(x + 20, y + 12, 24, 38); continue; }
+      g.fillStyle = "rgba(120,100,80,.16)"; g.fillRect(x, y + 60, 64, .8); g.fillStyle = "rgba(255,255,255,.7)"; g.fillRect(x, y + 60.8, 64, 2); g.fillStyle = "rgba(90,70,50,.22)"; g.fillRect(x, y + 62.8, 64, .9);   // Gesims
+      g.fillStyle = "rgba(110,90,70,.20)"; g.fillRect(x + 17.4, y + 9, 29.2, 42); g.fillStyle = "#FFFFFF"; g.fillRect(x + 18, y + 9.5, 28, 41); g.fillStyle = "rgba(90,70,50,.35)"; g.fillRect(x + 18, y + 11.4, 28, .6);   // Steinrahmen
+      glas(g, x + 20, y + 12, 24, 38, cx + cy * 3); g.fillStyle = "#F3EDE1"; g.fillRect(x + 20, y + 12, 24, 1.4); g.fillRect(x + 20, y + 12, 1.3, 38); g.fillRect(x + 42.7, y + 12, 1.3, 38); g.fillRect(x + 31, y + 12, 2, 38); g.fillRect(x + 20, y + 22, 24, 1); g.fillRect(x + 20, y + 33, 24, 1);
+      g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(x + 31.9, y + 13.4, .3, 36);
+      for (const lx of [x + 11.6, x + 45]) { g.fillStyle = "rgba(60,45,30,.3)"; g.fillRect(lx + .5, y + 12.6, 7.6, 38.4); g.fillStyle = FAC.laden || "#7D95AC"; g.fillRect(lx, y + 12, 7.4, 38);   // Läden mit Lamellen
+        for (let k = 0; k < 24; k++) { if (k === 11 || k === 12) continue; g.fillStyle = "rgba(0,0,0,.20)"; g.fillRect(lx + 1, y + 13.6 + k * 1.46, 5.4, .55); g.fillStyle = "rgba(255,255,255,.20)"; g.fillRect(lx + 1, y + 14.15 + k * 1.46, 5.4, .3); } }
+      g.fillStyle = "#1C1E24"; g.fillRect(x + 18, y + 39.6, 28, .9); g.fillRect(x + 18, y + 49, 28, .7); for (let k = 0; k <= 14; k++) g.fillRect(x + 18 + k * 1.97, y + 40, .45, 9.4);   // Fenstergitter
+      g.strokeStyle = "#1C1E24"; g.lineWidth = .4; for (let k = 0; k < 7; k++) { g.beginPath(); g.arc(x + 20 + k * 3.94, y + 44.6, 1.4, 0, 7); g.stroke(); }
+      if (flowers) { g.fillStyle = "#6B4A2E"; g.fillRect(x + 17, y + 46.4, 30, 5); g.fillStyle = "rgba(255,255,255,.14)"; g.fillRect(x + 17, y + 46.4, 30, .8); blumen(g, x + 18.5, y + 44.4, 9, 3.1, cx + cy); }
     }
   }, !night);
   const facT = facade(false), facF = facade(false, true), facN = facade(true); [facT, facF, facN].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; dispose.push(t); });
@@ -498,7 +512,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       sh.fragmentShader = "uniform float uGlanz;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
         float glas = 0.0;
         #ifdef USE_MAP
-        { vec3 sc = sampledDiffuseColor.rgb; float lm = dot(sc, vec3(0.3, 0.59, 0.11)); glas = step(lm, 0.12) * smoothstep(0.02, 0.04, sc.b - sc.r); }
+        { vec3 sc = sampledDiffuseColor.rgb; float lm = dot(sc, vec3(0.3, 0.59, 0.11)); float bd = sc.b - sc.r; glas = step(lm, 0.22) * smoothstep(0.03, 0.055, bd) * (1.0 - smoothstep(0.15, 0.19, bd)); }   // Fensterläden sind blauer und heller: nicht Glas
         #endif`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
         #ifdef USE_FOG
         { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); fr = 0.2 + 0.8 * fr * fr * fr;
@@ -507,15 +521,36 @@ async function openCity(cityUrl, root, api, opt = {}) {
     mat.customProgramCacheKey = () => pk + "|glas"; mat.needsUpdate = true; return mat; }
   const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: facT, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));
   const wallMatF = glasPatch(new THREE.MeshLambertMaterial({ map: facF, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));   // mit Geranien (ab Fach 5)
-  // Erdgeschoss: Ladenfronten, Haustüren, Steinsockel (eine Achse je 3,6 m)
-  const shopTex = night => canvasTex(256, 64, g => {
-    g.fillStyle = night ? "#000" : "#E6DCCB"; g.fillRect(0, 0, 256, 64);
-    for (let k = 0; k < 4; k++) { const x = k * 64, kind = [0, 1, 0, 2][k], fr = ["#1F4D3A", "#7A1F2B", "#1F2A44"][k % 3];
-      if (kind === 1) { if (!night) { g.fillStyle = "#4A3424"; g.fillRect(x + 22, 14, 20, 50); g.fillStyle = "#C9A227"; g.fillRect(x + 38, 40, 2, 3); } else { g.fillStyle = "#6A4A20"; g.fillRect(x + 24, 16, 16, 12); } }
-      else { if (!night) { g.fillStyle = fr; g.fillRect(x + 6, 10, 52, 54); } g.fillStyle = night ? "#FFD08A" : "#5D7082"; g.fillRect(x + 10, 18, 44, 40); if (!night) { g.fillStyle = fr; g.fillRect(x + 31, 18, 2, 40); g.fillRect(x + 6, 10, 52, 6); } }
-      if (!night) { g.fillStyle = "rgba(0,0,0,.12)"; g.fillRect(x, 0, 64, 4); g.fillRect(x, 60, 64, 4); } } });
+  // Erdgeschoss: untere Bildhälfte Ladenfronten und Haustüren (eine Achse je 3,6 m), obere Hälfte schmiedeeisernes Balkongitter (durchsichtig zwischen den Stäben)
+  const shopTex = night => canvasTex(256 * (night ? 1 : FQ), 128 * (night ? 1 : FQ), g => {
+    if (!night) g.scale(FQ, FQ); g.clearRect(0, 0, 256, 128); g.fillStyle = night ? "#000" : "#E6DCCB"; g.fillRect(0, 60, 256, 68); if (night) g.fillRect(0, 0, 256, 128);
+    if (!night) { g.save(); g.beginPath(); g.rect(0, 64, 256, 64); g.clip(); g.translate(0, 64); putz(g, 256, 64); g.restore();
+      const E = "#24272C"; g.fillStyle = E; g.fillRect(0, .4, 256, 5); g.fillRect(0, 9.5, 256, 1.6); g.fillRect(0, 50, 256, 4.5); for (let k = 0; k < 128; k++) g.fillRect(k * 2, 5, .82, 46);
+      g.strokeStyle = E; g.lineWidth = .7; for (let k = 0; k < 32; k++) { const x = k * 8 + 4.4; for (const w of [-1, 1]) { g.beginPath(); g.ellipse(x + w * 2, 24, 1.9, 7, 0, 0, 7); g.stroke(); g.beginPath(); g.ellipse(x + w * 2, 38, 1.9, 5, 0, 0, 7); g.stroke(); } g.beginPath(); g.ellipse(x, 31, 1.2, 3.4, 0, 0, 7); g.fill(); } }
+    for (let k = 0; k < 4; k++) { const x = k * 64, Y = 64, kind = [0, 1, 0, 2][k], fr = ["#1F4D3A", "#7A1F2B", "#1F2A44"][k % 3];
+      if (night) { if (kind === 1) { g.fillStyle = "#6A4A20"; g.fillRect(x + 24, Y + 16, 16, 9); } else { g.fillStyle = "#FFD08A"; g.fillRect(x + 10, Y + 18, 44, 34); } continue; }
+      if (kind === 1) {                                                           // Haustür mit Oberlicht, Kassetten, Messinggriff und Stufe
+        g.fillStyle = "rgba(90,70,50,.25)"; g.fillRect(x + 18, Y + 10, 28, 54); g.fillStyle = "#F4EDDF"; g.fillRect(x + 19, Y + 10, 26, 54); g.fillStyle = "rgba(60,40,25,.6)"; g.fillRect(x + 21.4, Y + 13.4, 21.2, 50);
+        g.fillStyle = "#5A3E2A"; g.fillRect(x + 22, Y + 14, 20, 48); glas(g, x + 23.4, Y + 15.4, 17.2, 8.6, 1); g.fillStyle = "#5A3E2A"; g.fillRect(x + 31.6, Y + 15, .8, 9);
+        for (const px of [x + 23.6, x + 33]) for (const [py, h] of [[27, 13], [42, 5], [49, 10]]) { g.fillStyle = "rgba(0,0,0,.38)"; g.fillRect(px, Y + py, 7.4, h); g.fillStyle = "#6B4B33"; g.fillRect(px + .6, Y + py + .7, 6.4, h - 1); g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(px + .6, Y + py + h - .6, 6.4, .3); }
+        g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(x + 31.8, Y + 25, .4, 37); g.fillStyle = "#D9B23A"; g.beginPath(); g.arc(x + 34, Y + 44.5, .8, 0, 7); g.fill(); g.fillRect(x + 28.6, Y + 38, 2.2, .7);
+        g.fillStyle = "#BDB3A2"; g.fillRect(x + 18, Y + 61.6, 28, 2.4); g.fillStyle = "rgba(255,255,255,.4)"; g.fillRect(x + 18, Y + 61.6, 28, .5); continue; }
+      g.fillStyle = "rgba(60,45,30,.35)"; g.fillRect(x + 5.4, Y + 9.4, 53.2, 54.6); g.fillStyle = fr; g.fillRect(x + 6, Y + 10, 52, 54);   // Holzfront: Schildband, Auslage, Sockel
+      g.fillStyle = "rgba(255,255,255,.10)"; g.fillRect(x + 6, Y + 10, 52, .7); g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x + 6, Y + 17, 52, .8); g.strokeStyle = "#C9A227"; g.lineWidth = .35; g.strokeRect(x + 9, Y + 11.5, 46, 4.4);
+      const tuer = x + 40; for (const [gx, w] of [[x + 9.5, 28.5]]) { const v = g.createLinearGradient(0, Y + 19, 0, Y + 51); v.addColorStop(0, "#5B6B78"); v.addColorStop(.5, "#6F6455"); v.addColorStop(1, "#8A7253"); g.fillStyle = v; g.fillRect(gx, Y + 19, w, 32.5);
+        if (k === 0) for (const [ry, n] of [[33, 9], [42.5, 7], [51, 8]]) { for (let q = 0; q < n; q++) { const h = 2.4 + hash(q * 3.3 + ry + k) * 4, bw = w / n * .72; g.fillStyle = ["#C98B4A", "#E8D9B8", "#B4483A", "#5F8A5A", "#D9B65A", "#8FA9BF"][Math.floor(hash(q * 1.9 + ry * 2 + k * 5) * 6)]; g.fillRect(gx + w / n * (q + .14), Y + ry - h, bw, h); g.fillStyle = "rgba(255,255,255,.2)"; g.fillRect(gx + w / n * (q + .14), Y + ry - h, bw * .3, h); } g.fillStyle = "#4A3828"; g.fillRect(gx, Y + ry, w, .6); }   // Regale
+        else if (k === 2) { for (const lx of [5, 14, 23]) { g.fillStyle = "#2A2420"; g.fillRect(gx + lx - .15, Y + 19, .3, 7); g.fillStyle = "#FFE3A8"; g.beginPath(); g.arc(gx + lx, Y + 27, 1.7, 0, 7); g.fill(); }   // Café: Lampen, Theke, halbhoher Vorhang
+          g.fillStyle = "#5A3F2C"; g.fillRect(gx + 3, Y + 36, w - 6, 6); g.fillStyle = "#EFE7D6"; g.fillRect(gx, Y + 40, w, 11.5); g.fillStyle = "rgba(120,100,75,.28)"; for (let q = 0; q < 15; q++) g.fillRect(gx + q * w / 15, Y + 40, .7, 11.5); g.fillStyle = "#C9A227"; g.fillRect(gx, Y + 39.4, w, .7); }
+        else { for (const [px, c] of [[5, "#A33B4C"], [11.5, "#2F5D7A"], [22, "#D8C39A"]]) { g.fillStyle = "#E7DCC8"; g.beginPath(); g.ellipse(gx + px, Y + 27.4, 1.1, 1.5, 0, 0, 7); g.fill(); g.fillRect(gx + px - .4, Y + 28.6, .8, 1.6); g.fillStyle = c; g.beginPath(); g.moveTo(gx + px - 2.4, Y + 30); g.lineTo(gx + px + 2.4, Y + 30); g.lineTo(gx + px + 1.5, Y + 36); g.lineTo(gx + px + 3, Y + 44); g.lineTo(gx + px - 3, Y + 44); g.lineTo(gx + px - 1.5, Y + 36); g.fill(); g.fillStyle = "#3A3430"; g.fillRect(gx + px - .25, Y + 44, .5, 6); g.fillRect(gx + px - 1.6, Y + 49.6, 3.2, .6); }   // Mode: Büsten mit Kleidern
+          g.fillStyle = "#6E5A45"; g.fillRect(gx, Y + 50.2, w, 1.3); }
+        g.save(); g.beginPath(); g.rect(gx, Y + 19, w, 32.5); g.clip(); g.fillStyle = "rgba(190,212,230,.26)"; g.fillRect(gx, Y + 19, w, 10); g.fillStyle = "rgba(255,255,255,.15)"; g.beginPath(); g.moveTo(gx + 3, Y + 52); g.lineTo(gx + 15, Y + 19); g.lineTo(gx + 22, Y + 19); g.lineTo(gx + 10, Y + 52); g.fill(); g.restore();
+        g.fillStyle = fr; g.fillRect(gx + w / 2 - .5, Y + 19, 1, 32.5); g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(gx, Y + 19, w, .8); g.fillRect(gx, Y + 19, .5, 32.5); }
+      for (let q = 0; q < 2; q++) { g.fillStyle = "rgba(0,0,0,.28)"; g.fillRect(x + 10 + q * 14.4, Y + 54, 13, 7.4); g.fillStyle = "rgba(255,255,255,.07)"; g.fillRect(x + 10.7 + q * 14.4, Y + 54.7, 11.6, 6); }
+      g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(tuer - .6, Y + 18.6, 15.6, 45.4); g.fillStyle = fr; g.fillRect(tuer, Y + 19, 14.4, 45); glas(g, tuer + 2, Y + 21, 10.4, 29, 1); g.fillStyle = "rgba(0,0,0,.28)"; g.fillRect(tuer + 2, Y + 53, 10.4, 8.4); g.fillStyle = "#D9B23A"; g.fillRect(tuer + 1, Y + 40, .7, 5);
+      g.fillStyle = "rgba(60,45,30,.35)"; g.fillRect(x + 6, Y + 62.8, 52, 1.2); }
+  });
   const shopT = shopTex(false), shopN = shopTex(true); [shopT, shopN].forEach(t => { t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; dispose.push(t); });
-  const groundMat = new THREE.MeshLambertMaterial({ map: shopT, vertexColors: true, emissive: C("#FFC070"), emissiveMap: shopN, emissiveIntensity: 0, side: THREE.DoubleSide });
+  const groundMat = new THREE.MeshLambertMaterial({ map: shopT, alphaTest: .4, vertexColors: true, emissive: C("#FFC070"), emissiveMap: shopN, emissiveIntensity: 0, side: THREE.DoubleSide });
   wallMat.side = wallMatF.side = THREE.DoubleSide;
   const flatMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   // ---------- Dach-Baustein (David 22.12.2026: „Dächer schön, nicht nur flach und einfarbig“) ----------
@@ -555,7 +590,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const FD = m.df?.length > 2 ? dachBau(pts, m.df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])) : null, gT = m.g + oy;
     // Fensterreihen = echte Stockwerke (Paris: BD TOPO), sonst aus der Höhe; immer ganze Reihen, keine halben Fenster unter dem Dach (David 23.12.)
     const upH = top - split, nF = (() => { const g = Math.max(1, Math.round(upH / 3.1)); if (!m.st) return g; for (const k of [m.st - (split > lo ? 1 : 0), m.st - (split > lo ? 2 : 1)]) if (k >= 1 && upH / k >= 2.6 && upH / k <= 4.4) return k; return g; })(), fh = upH / nF;
-    let u = 0, longest = 0, le = 0;
+    const GV = gnd === walls ? 1 : .5; let u = 0, longest = 0, le = 0;                // Erdgeschoss-Bild: untere Hälfte Läden, obere Balkongitter
     // fb < 1: unten dunkler (am Wandfuß kommt weniger Himmelslicht an), Häuser stehen dann fest auf der Straße
     const quad = (bag, x0, z0, x1, z1, y0, y1, nx, nz, u0, u1, v0, v1, c, fb = 1) => { const cb = fb < 1 ? c.clone().multiplyScalar(fb) : c;
       [[x0, y0, z0, u0, v0, cb], [x1, y0, z1, u1, v0, cb], [x1, y1, z1, u1, v1, c], [x0, y0, z0, u0, v0, cb], [x1, y1, z1, u1, v1, c], [x0, y1, z0, u0, v1, c]]
@@ -564,7 +599,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < .05) continue;
       if (len > longest) { longest = len; le = k; }
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, u0 = u / 14.4, u1 = (u + len) / 14.4;
-      if (split > lo) quad(gnd, x0, z0, x1, z1, lo, split, nx, nz, u0, u1, (lo - split) / 3.8 + 1, 1, wc, .68);
+      if (split > lo) quad(gnd, x0, z0, x1, z1, lo, split, nx, nz, u0, u1, ((lo - split) / 3.8 + 1) * GV, GV, wc, .68);
       if (FD) { const S = FD.wand(pts[k], pts[(k + 1) % n]), ud = q => u + Math.hypot(q[0] - x0, q[1] - z0);
         for (let q = 0; q + 1 < S.length; q++) { const a = S[q], b = S[q + 1], ya = Math.max(split, gT + a[2]), yb = Math.max(split, gT + b[2]), ua = ud(a) / 14.4, ub = ud(b) / 14.4;
           [[a, split, ua], [b, split, ub], [b, yb, ub], [a, split, ua], [b, yb, ub], [a, ya, ua]].forEach(([p, y, uu]) => vert(walls, p[0] + ox, y, p[1] + oz, nx, 0, nz, wc, i, uu, (y - split) / 12.4)); } }
@@ -609,7 +644,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
     for (let k = 0; k < n; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < 4) continue;
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, ry = Math.atan2(-(z1 - z0), x1 - x0), mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz;
-      for (const f of [2, 5]) if (!LONDON && nF >= f && split > lo) { const y = split + (f - 1) * fh; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i); }
+      for (const f of [2, 5]) if (!LONDON && nF >= f && split > lo) { const y = split + (f - 1) * fh; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); 
+        if (GV === 1) box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i);
+        else { const ex = (x1 - x0) / len, ez = (z1 - z0) / len, A = [x0 + ex * .2 + nx * .88, z0 + ez * .2 + nz * .88], B = [x1 - ex * .2 + nx * .88, z1 - ez * .2 + nz * .88], W = C("#FFFFFF"); quad(gnd, A[0], A[1], B[0], B[1], y + .07, y + 1, nx, nz, 0, (len - .4) / 14.4, .54, .998, W);   // Gitter mit Stäben, dazu die kurzen Seiten
+          for (const Q of [A, B]) quad(gnd, Q[0], Q[1], Q[0] - nx * .86, Q[1] - nz * .86, y + .07, y + 1, ex, ez, 0, .06, .54, .998, W); } }
       if (ok && !steil && MS.d >= .8 && m.h > 9 && !LONDON) { const cnt = Math.min(6, Math.floor(len / 3.6)); for (let d = 0; d < cnt; d++) { const t = (d + .5) / cnt, px = x0 + (x1 - x0) * t + ox, pz = z0 + (z1 - z0) * t + oz;
         box(other, px - nx * .9, top + .2, pz - nz * .9, ry, 1.3, 1.6, 1.4, GAUBE, i); box(other, px - nx * .9, top + 1.8, pz - nz * .9, ry, 1.5, .3, 1.6, rc, i); } }
     }
@@ -665,11 +703,11 @@ async function openCity(cityUrl, root, api, opt = {}) {
     sel(BD.water).forEach(a => poly(a.p, "#8FC3DA", "#E9E2D4"));                                        // Brunnenbecken
     const RD = sel(BD.roads), line = r => pth(r.p);
     const foot = RD.filter(r => r.k === 0 || r.k === 4), car = RD.filter(r => r.k > 0 && r.k < 4).sort((a, b) => a.w - b.w);
-    foot.forEach(r => { line(r); g.strokeStyle = "#A89C88"; g.lineWidth = Math.max(2.5, (r.w + 1) * S); g.stroke(); });
+    foot.forEach(r => { line(r); g.strokeStyle = "#A89C88"; g.lineWidth = Math.max(2.5, (r.w + (span < 200 ? .36 : 1)) * S); g.stroke(); });
     foot.forEach(r => { line(r); g.strokeStyle = r.k === 4 ? "#E6DED0" : "#F4EEE2"; g.lineWidth = Math.max(1.5, r.w * S); g.stroke();
       if (r.k === 4) { g.lineCap = "butt"; g.strokeStyle = "#9C907C"; g.setLineDash([.18 * S, .42 * S]); g.stroke(); g.setLineDash([]); g.lineCap = "round"; } });
     car.forEach(r => { line(r); g.strokeStyle = "#CFC6B6"; g.lineWidth = (r.w + 3.2) * S; g.stroke(); });           // Gehsteig
-    car.forEach(r => { line(r); g.strokeStyle = "#8F877B"; g.lineWidth = (r.w + .5) * S; g.stroke(); });            // Bordstein
+    car.forEach(r => { line(r); g.strokeStyle = "#8F877B"; g.lineWidth = (r.w + (span < 200 ? .3 : .5)) * S; g.stroke(); });            // Bordstein
     car.forEach(r => { line(r); g.strokeStyle = r.k === 1 ? "#77746F" : "#6B6966"; g.lineWidth = r.w * S; g.stroke(); });
     car.filter(r => r.k > 1 && r.w >= 9).forEach(r => { line(r); g.strokeStyle = "rgba(245,243,235,.85)"; g.lineWidth = Math.max(1, .18 * S); g.setLineDash([3 * S, 4 * S]); g.stroke(); g.setLineDash([]); });
     // Nur im scharfen Nahbild: Zebrastreifen an Kreuzungen und Gullys am Bordstein (David 23.12.)
@@ -709,9 +747,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
       #define VN(v) mix(mix(HN(floor(v)), HN(floor(v) + vec2(1, 0)), smoothstep(0.0, 1.0, fract(v).x)), mix(HN(floor(v) + vec2(0, 1)), HN(floor(v) + vec2(1, 1)), smoothstep(0.0, 1.0, fract(v).x)), smoothstep(0.0, 1.0, fract(v).y))
       float n1 = VN(vNahW * 1.3), n2 = VN(vNahW * 7.0 + 3.1), n3 = HN(floor(vNahW * 22.0));
       float gras = step(c.b * 1.15, c.g) * step(c.r * 1.05, c.g), pfl = texture2D(uNahMask, vec2(q.x, 1.0 - q.y)).r * (1.0 - gras), asph = (1.0 - gras) * (1.0 - pfl) * step(hi - lo, 0.06) * step(lum, 0.25);
-      vec2 sq = vNahW / vec2(0.9, 0.6); sq.x += floor(sq.y) * 0.5; vec2 fq = (0.5 - abs(fract(sq) - 0.5)) * vec2(0.9, 0.6); float fuge = 1.0 - smoothstep(0.012, 0.03 + fw, min(fq.x, fq.y));
+      vec2 sq = vNahW / vec2(0.6, 0.4); sq.x += floor(sq.y) * 0.5; vec2 fq = (0.5 - abs(fract(sq) - 0.5)) * vec2(0.6, 0.4); float fuge = 1.0 - smoothstep(0.004, 0.012 + fw, min(fq.x, fq.y));
       float plat = HN(floor(sq)) - 0.5;
-      diffuseColor.rgb *= 1.0 + nah * (gras * ((n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.1) + pfl * (-0.22 * fuge + plat * 0.07 + (n2 - 0.5) * 0.05) + asph * (n3 - 0.5) * 0.14); } }
+      diffuseColor.rgb *= 1.0 + nah * (gras * ((n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.1) + pfl * (-0.22 * fuge + plat * 0.07 + (n2 - 0.5) * 0.05) + asph * ((n3 - 0.5) * 0.10 + (VN(vNahW * 60.0) - 0.5) * 0.30 * (1.0 - smoothstep(0.004, 0.02, fw)) + (n1 - 0.5) * 0.10)); } }
   if (uWolkS > 0.0) { vec2 w = vNahW * 0.0045 + vec2(uWT * 0.010, uWT * 0.004); vec2 i = floor(w), f = fract(w); f = f * f * (3.0 - 2.0 * f);
     #define H2(v) fract(sin(dot(v, vec2(127.1, 311.7))) * 43758.5453)
     float n = mix(mix(H2(i), H2(i + vec2(1, 0)), f.x), mix(H2(i + vec2(0, 1)), H2(i + vec2(1, 1)), f.x), f.y);
@@ -731,9 +769,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const RD = BD.roads.filter(inB); RD.filter(r => r.k === 0).forEach(r => { pth(r.p); g.lineWidth = Math.max(1, r.w * S); g.stroke(); });
     const car = RD.filter(r => r.k > 0 && r.k < 4); car.forEach(r => { pth(r.p); g.lineWidth = (r.w + 3.2) * S; g.stroke(); }); g.strokeStyle = "#000"; car.forEach(r => { pth(r.p); g.lineWidth = (r.w + .5) * S; g.stroke(); }); }
   function bodenNah() {
-    if (NAHAUS || cam.dist > 450) return;       // von weit oben sieht man den Unterschied nicht
-    const G = 40, cx = Math.round(cam.tx / G) * G, cz = Math.round(cam.tz / G) * G; if (Math.abs(cx - NAH.cx) < 60 && Math.abs(cz - NAH.cz) < 60) return;
-    NAH.cx = cx; NAH.cz = cz; const x0 = cx - NAH.span / 2, z0 = cz - NAH.span / 2;
+    if (NAHAUS || !geh.an && cam.dist > 450) return;       // von weit oben sieht man den Unterschied nicht
+    // Beim Spazieren reicht ein kleiner Ausschnitt um einen herum, dafür 3-mal so scharf (rund 5 cm je Bildpunkt)
+    const span = geh.an ? 104 : 320, G = span / 8, cx = Math.round(cam.tx / G) * G, cz = Math.round(cam.tz / G) * G; if (span === NAH.span && Math.abs(cx - NAH.cx) < G * 1.5 && Math.abs(cz - NAH.cz) < G * 1.5) return;
+    NAH.span = span; NAH.cx = cx; NAH.cz = cz; const x0 = cx - NAH.span / 2, z0 = cz - NAH.span / 2;
     const t0 = performance.now(); paintGround(NAH.g, NAH.n, x0, z0, NAH.span); NAH.tex.needsUpdate = true; paintMask(x0, z0, NAH.span); NAH.mtex.needsUpdate = true; NAH.rect.value.set(x0, z0, NAH.span); NAH.ms = performance.now() - t0; }
   if (DF) {      // feines Geländenetz über dem Hügel; das grobe Netz darunter wird dort etwas abgesenkt
     const W2 = (DF.nx - 1) * DF.step, D2 = (DF.nz - 1) * DF.step, st = Math.max(small ? 2.5 : 1.5, DF.step * 1.5), fGeo = new THREE.PlaneGeometry(W2, D2, Math.round(W2 / st), Math.round(D2 / st)).rotateX(-Math.PI / 2).translate(DF.x0 + W2 / 2, 0, DF.z0 + D2 / 2);
@@ -1032,6 +1071,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     lampPts.forEach(([x, z], k) => { _m.makeTranslation(x, hAt(x, z), z); post.setMatrixAt(k, _m); head.setMatrixAt(k, _m); cap.setMatrixAt(k, _m); });
     post.castShadow = true; scene.add(post, head, cap); lampHead = head.material; }
   // Café-Terrassen: vor jedem Café runde Tischchen mit zwei Stühlen auf der Seite zur nächsten Straße
+  let cafeNah = () => {};
   { const segs = []; data.roads.forEach(r => { if (r[1] === 4) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
     // Raster 25 m: jede Strecke liegt in allen Zellen, die sie mit 25 m Rand berührt (vorher jede Strecke für jede Café-Kante: auf dem Handy viele Sekunden)
     const SG = new Map(), sk = (x, z) => Math.floor(x / 25) + "," + Math.floor(z / 25);
@@ -1047,11 +1087,21 @@ async function openCity(cityUrl, root, api, opt = {}) {
           if (d < bd) { bd = d; best = { a, ex, ez, el, nx, nz }; } } }
       if (!best) continue; const n = Math.min(4, Math.floor(best.el / 2.6));
       for (let j = 0; j < n; j++) { const f = (j + .5) / n, x = best.a[0] + best.ex * f + best.nx * 1.9, z = best.a[1] + best.ez * f + best.nz * 1.9, y = hAt(x, z);
-        tables.push([x, y, z]); chairs.push([x + best.ex / best.el * .55, y, z + best.ez / best.el * .55], [x - best.ex / best.el * .55, y, z - best.ez / best.el * .55]); } }
+        tables.push([x, y, z]); const wi = Math.atan2(best.ex, best.ez), dr = q => (hash(tables.length * 3.7 + q) - .5) * .5; chairs.push([x + best.ex / best.el * .55, y, z + best.ez / best.el * .55, wi + Math.PI + dr(1)], [x - best.ex / best.el * .55, y, z - best.ez / best.el * .55, wi + dr(2)]); } }
     if (tables.length) { const T1 = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .06, .74, 10).translate(0, .37, 0), new THREE.MeshLambertMaterial({ color: "#D9D4CB" }), tables.length),
         C1 = new THREE.InstancedMesh(new THREE.BoxGeometry(.38, .82, .38).translate(0, .41, 0), new THREE.MeshLambertMaterial({ color: "#8A3B2E" }), chairs.length);
-      tables.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); T1.setMatrixAt(k, _m); }); chairs.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); C1.setMatrixAt(k, _m); });
-      T1.castShadow = C1.castShadow = true; scene.add(T1, C1); } }
+      const setz = (im, L) => { L.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); im.setMatrixAt(k, _m); }); im.castShadow = true; im.frustumCulled = false; scene.add(im); }; setz(T1, tables); setz(C1, chairs);
+      // Aus der Nähe echte Bistrotische und Stühle mit Lehne und Beinen (nur rund um die Kamera, sonst die einfachen Formen)
+      const FR = lite ? 45 : 70, fein = (teile, max) => { const b = Bag(); teile.forEach(([x, y, z, w, h, d, c, rx = 0]) => box(b, x, y, z, 0, w, h, d, C(c), 0, rx)); const im = new THREE.InstancedMesh(meshOf(b, flatMat).geometry, new THREE.MeshLambertMaterial({ vertexColors: true }), max); im.count = 0; im.frustumCulled = false; im.castShadow = true; scene.add(im); return im; };
+      const HO = LONDON ? "#4A3526" : "#8C5A33", SI = LONDON ? "#6B4A33" : "#D8C39A", LE = LONDON ? "#6B4A33" : "#A33B2C", EI = "#23262B";
+      const T2 = fein([[0, .7, 0, .5, .035, .5, "#E9E5DC"], [0, .7, 0, .62, .035, .3, "#E9E5DC"], [0, .7, 0, .3, .035, .62, "#E9E5DC"], [0, .04, 0, .05, .67, .05, EI], [0, 0, 0, .44, .04, .07, EI], [0, 0, 0, .07, .04, .44, EI], [.12, .735, .06, .075, .07, .075, "#FFFFFF"], [-.13, .735, -.08, .075, .07, .075, "#FFFFFF"]], 60);
+      const C2 = fein([[0, .43, 0, .38, .035, .38, SI], [-.165, 0, .165, .03, .43, .03, HO], [.165, 0, .165, .03, .43, .03, HO], [-.165, 0, -.165, .03, .86, .03, HO], [.165, 0, -.165, .03, .86, .03, HO], [0, .56, -.165, .3, .11, .02, LE], [0, .74, -.165, .36, .13, .025, LE]], 120);
+      let ox = 1e9, oz = 1e9; const alt = [new Set(), new Set()];
+      cafeNah = () => { const { x, z } = camera.position; if (Math.hypot(x - ox, z - oz) < 8) return; ox = x; oz = z;
+        [[tables, T1, T2], [chairs, C1, C2]].forEach(([L, grob, f2], q) => { for (const k of alt[q]) { _m.makeTranslation(...L[k]); grob.setMatrixAt(k, _m); } alt[q].clear(); let n = 0;
+          const N2 = []; L.forEach((p, k) => { const d = Math.hypot(p[0] - x, p[1] - camera.position.y, p[2] - z); if (d < FR) N2.push([d, k]); }); N2.sort((a, b) => a[0] - b[0]);
+          for (const [, k] of N2) { if (n >= f2.instanceMatrix.count) break; const p = L[k]; _m.makeRotationY(p[3] || 0).setPosition(p[0], p[1], p[2]); f2.setMatrixAt(n++, _m); _m.makeScale(0, 0, 0); grob.setMatrixAt(k, _m); alt[q].add(k); }
+          f2.count = n; f2.instanceMatrix.needsUpdate = grob.instanceMatrix.needsUpdate = true; }); }; } }
   const lamps = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(lampPts.flatMap(([x, z]) => [x, hAt(x, z) + 5, z]), 3)),
     new THREE.PointsMaterial({ map: glowT, size: 14, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
   scene.add(lamps);
@@ -2730,12 +2780,12 @@ async function openCity(cityUrl, root, api, opt = {}) {
         const add = (geo, mat) => { const o = new THREE.Mesh(shear(geo), mat); o.castShadow = true; c.add(o); return o; };
         const part = (w, h, d, y, mat, x = 0, z = 0) => add(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), mat);
         add(new THREE.ExtrudeGeometry(hex, { depth: 10, bevelEnabled: false }).translate(0, 0, -5), metal);          // Wagenkasten
-        for (const sx of [-1, 1]) { part(.05, 1.55, 9.3, 1.62, glass, sx * 1.39); for (const mz of [-3.5, -1.2, 1.2, 3.5]) part(.07, 1.6, .16, 1.6, L("#3B4248"), sx * 1.41, mz); for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.04, .04, 9.8).translate(sx * (.85 + k * .15), .55 + k * .24, 0), ridge); }
-        for (const sz of [-1, 1]) { part(2.3, 1.55, .05, 1.62, glass, 0, sz * 5.02); part(1.5, .22, .05, 1.3, lampM, 0, sz * 5.03);           // Frontfenster und Leuchtband
+        for (const sx of [-1, 1]) { part(.05, 1.55, 9.3, 1.62, glass, sx * 1.39); for (const mz of [-3.5, -1.2, 1.2, 3.5]) part(.2, 1.6, .16, 1.6, L("#3B4248"), sx * 1.38, mz); for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.04, .04, 9.8).translate(sx * (.85 + k * .15), .55 + k * .24, 0), ridge); }
+        for (const sz of [-1, 1]) { part(2.3, 1.55, .2, 1.62, glass, 0, sz * 5); part(1.5, .22, .2, 1.3, lampM, 0, sz * 5);           // Frontfenster und Leuchtband
           for (let k = 0; k < 3; k++) part(2.1 - k * .3, .05, .05, .55 + k * .25, ridge, 0, sz * 5.03);
-          part(1.9, .85, 1.3, -.45, black, 0, sz * 4.4); part(.3, .3, .1, -.35, L("#D0D0C8"), -.6, sz * 5.06); part(.3, .3, .1, -.35, L("#D0D0C8"), .6, sz * 5.06); }   // schwarzer Keil mit Puffern
-        part(1.6, .5, 7, -.2, black);                                                                                // Fahrgestell
-        for (const z of [-3.2, 3.2]) for (const x of [-.72, .72]) part(.18, .45, .6, -.25, black, x, z);              // Räder
+          part(1.76, .85, 1.3, -.45, black, 0, sz * 4.4); part(.3, .3, .1, -.35, L("#D0D0C8"), -.6, sz * 5.06); part(.3, .3, .1, -.35, L("#D0D0C8"), .6, sz * 5.06); }   // schwarzer Keil mit Puffern
+        part(1.2, .5, 7, -.2, black);                                                                                // Fahrgestell
+        for (const z of [-3.2, 3.2]) for (const x of [-.72, .72]) part(.3, .45, .6, -.25, black, x, z);              // Räder; alle Teile mindestens 5 cm neben Schienen und Balken, sonst flackert es
         g.add(c); return c; });
       g.userData = { cabins, paths: lines, base: [mk.x, by, mk.z], bed: BED, top: 14 }; return g;
     }
@@ -2986,7 +3036,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     shoe: new THREE.BoxGeometry(.17, .09, .28).translate(0, -.86, .04) };
   const ppl = {}; for (const k in pGeo) { ppl[k] = new THREE.InstancedMesh(pGeo[k], new THREE.MeshLambertMaterial(), /leg|arm|shoe/.test(k) ? ALLP * 2 : ALLP); ppl[k].visible = showPeople; ppl[k].castShadow = !/hair|shoe/.test(k); ppl[k].frustumCulled = false; scene.add(ppl[k]); }
   const SKIN = ["#F1C9A5", "#E0AC84", "#C68863", "#8D5A3B", "#5C3A26", "#F5D6BE"], JACKET = ["#1F2A44", "#D7263D", "#F2B705", "#2E7D4F", "#F4EFE6", "#6C4AB6", "#E07A5F", "#3D405B", "#1C3F94", "#8E9AAF", "#B5452A", "#2A9D8F"];
-  const PANTS = ["#2B3A55", "#1E1E24", "#4A5568", "#6B4F3A", "#3B5B92"], HAIR = ["#1B1410", "#3B2417", "#6B4423", "#B5894E", "#D8C08A", "#8A8A8A"];
+  const PANTS = ["#2B3A55", "#1E1E24", "#4A5568", "#7A7466", "#3B5B92"], HAIR = ["#1B1410", "#3B2417", "#6B4423", "#B5894E", "#D8C08A", "#8A8A8A"];
   const people = [];
   function pickWay() { const near = walkways.filter(r => nearOpen(r.p[0][0], r.p[0][1])), pool = near.length ? near : walkways; return pool[Math.floor(Math.random() * pool.length)]; }
   for (let k = 0; k < PEOPLE; k++) {
@@ -2999,7 +3049,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   }
   const pM = new THREE.Matrix4(), pL = new THREE.Matrix4(), pR = new THREE.Matrix4();
   function placePerson(p, x, z, yaw, swing, bob, arm) {
-    p.px = x; p.pz = z;
+    const zu = geh.an; if (zu) { const dx = x - camera.position.x, dz = z - camera.position.z, sn = Math.sin(yaw), cs = Math.cos(yaw), vor = Math.abs(dx * sn + dz * cs), quer = dx * cs - dz * sn;   // beim Spazieren weichen sie aus
+      if (vor < 4 && Math.abs(quer) < 1.1) { const m = (quer < 0 ? -1.1 : 1.1) - quer, w = m * clamp((4 - vor) / 2.4, 0, 1); x += cs * w; z -= sn * w; } }
+    p.weg = (p.weg || 0) + Math.min(1, Math.hypot(x - (p.px ?? x), z - (p.pz ?? z))); p.px = x; p.pz = z; p.yw = yaw;
     pM.compose(_v.set(x, (p.y ?? hAt(x, z)) + .86 * p.s + bob, z), _q.setFromEuler(_e.set(0, yaw, 0)), _s.setScalar(p.s * 1.25)); pM.multiply(pL.makeTranslation(0, -.86, 0));
     for (const k of ["body", "hip", "head", "hair"]) ppl[k].setMatrixAt(p.k, pM);
     for (const side of [0, 1]) { const sg = side ? 1 : -1;
@@ -3011,39 +3063,77 @@ async function openCity(cityUrl, root, api, opt = {}) {
     figur(p, swing, arm);
   }
 
-  // ---------- Echte Figuren in der Nähe (frei lizenzierte Low-Poly-Figuren, welt/figuren.json): Beine/Arme bewegt der Shader ----------
-  // Ferne Menschen bleiben einfache Klötzchen; die nächsten FIGN je Figur werden als echte Figur gezeichnet (Farben aus den Klötzchen übernommen).
-  const FIG = { an: false, slots: [], R: lite ? 70 : 110, N: lite ? 16 : small ? 28 : 40 };
+  // ---------- Echte Figuren (frei lizenzierte Modelle) in zwei Stufen ----------
+  // Nah: welt/figuren3.json (tools/figuren/figuren3.py), fünf Menschen mit Gesicht, Händen und echter Gehbewegung; Knochenmatrizen je Bild liegen in einer kleinen Textur.
+  // Weiter weg: welt/figuren-fern.json (tools/figuren/fern.py), einfache Figuren, Beine/Arme bewegt der Shader. Klötzchen sieht man nur noch winzig in der Ferne (David 23.12.).
+  const FIG = { an: false, slots: [], nah: [], R: lite ? 45 : small ? 70 : 90, r: 40, N: lite ? 24 : small ? 40 : 60, z: 0, RF: lite ? 180 : small ? 280 : 400 };
+  const FIGT = ["Haut", "Haar", "Oben", "Unten", "Schuh"];
   (async () => { try {
-    const d = await (await fetch(new URL("./figuren.json", import.meta.url))).json(); if (!alive) return;
+    const d = await (await fetch(new URL("./figuren-fern.json", import.meta.url))).json(); if (!alive) return;
     const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer;
-    d.figuren.forEach((f, fi) => {
+    d.figuren.forEach(f => { const NN = ALLP;
       const V = k => new THREE.Vector3(...f.piv[k]), uni = { uLL: { value: V("legL") }, uLR: { value: V("legR") }, uAL: { value: V("armL") }, uAR: { value: V("armR") } };
-      const fig = { teile: {}, pose: null, n: 0, kopf: f.kopf };
-      const poseA = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N * 4), 4); poseA.setUsage(THREE.DynamicDrawUsage); fig.pose = poseA;
+      const fig = { teile: {}, pose: null, n: 0, max: NN, kopf: f.kopf };
+      const poseA = new THREE.InstancedBufferAttribute(new Float32Array(NN * 4), 4); poseA.setUsage(THREE.DynamicDrawUsage); fig.pose = poseA;
       const mk = (geo, cls) => { const m = new THREE.MeshLambertMaterial({ flatShading: true }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, uni);
           sh.vertexShader = "attribute float teil; attribute vec4 pose; uniform vec3 uLL, uLR, uAL, uAR;\nmat3 rX(float a){ float c = cos(a), s = sin(a); return mat3(1.,0.,0., 0.,c,s, 0.,-s,c); }\nmat3 rZ(float a){ float c = cos(a), s = sin(a); return mat3(c,s,0., -s,c,0., 0.,0.,1.); }\n" +
             sh.vertexShader.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
             mat3 fR = mat3(1.0); vec3 fP = vec3(0.0);
             if (teil > 0.5) { if (teil < 1.5) { fP = uLL; fR = rX(pose.x); } else if (teil < 2.5) { fP = uLR; fR = rX(-pose.x); } else if (teil < 3.5) { fP = uAL; fR = rX(pose.y) * rZ(pose.w); } else { fP = uAR; fR = rX(pose.z) * rZ(-pose.w); } }
             objectNormal = fR * objectNormal;`).replace("#include <begin_vertex>", "#include <begin_vertex>\nif (teil > 0.5) transformed = fP + fR * (transformed - fP);"); };
-        m.customProgramCacheKey = () => "figur"; const im = new THREE.InstancedMesh(geo, m, FIG.N); geo.setAttribute("pose", poseA); im.count = 0; im.frustumCulled = false; im.castShadow = cls !== "schuh"; im.visible = showPeople; scene.add(im); return im; };
-      for (const [cls, g] of Object.entries(f.klassen)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(g.p))).map(v => v / 4000), 3));
+        m.customProgramCacheKey = () => "figur"; const im = new THREE.InstancedMesh(geo, m, NN); geo.setAttribute("pose", poseA); im.count = 0; im.frustumCulled = false; im.castShadow = cls === "oben" || cls === "unten"; im.visible = showPeople; scene.add(im); return im; };
+      for (const [cls, g] of Object.entries(f.fern)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(g.p))).map(v => v / 4000), 3));
         geo.setAttribute("teil", new THREE.BufferAttribute(new Float32Array(new Uint8Array(u8(g.t))), 1)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(u8(g.i)), 1)); geo.computeVertexNormals(); fig.teile[cls] = mk(geo, cls); }
       if (!fig.teile.haar) { const [x, y, z, r] = f.kopf; fig.teile.haar = mk(new THREE.SphereGeometry(r * 1.12, 10, 6, 0, 6.3, 0, 1.45).scale(1, .9, 1.05).translate(x, y - r * .78, z - r * .08).toNonIndexed(), "haar");
         fig.teile.haar.geometry.setAttribute("teil", new THREE.BufferAttribute(new Float32Array(fig.teile.haar.geometry.attributes.position.count), 1)); }
       FIG.slots.push(fig); });
-    FIG.an = true; } catch (e) { console.warn("Figuren nicht geladen", e); } })();
+    FIG.an = true;
+    const n = await (await fetch(new URL("./figuren3.json", import.meta.url))).json(); if (!alive) return;
+    n.figuren.forEach(f => FIG.nah.push(figurNah(f, n.knochen, n.bilder, u8))); } catch (e) { console.warn("Figuren nicht geladen", e); } })();
+  function figurNah(f, NB, bilder, u8) {
+    const geo = new THREE.BufferGeometry(), M = new Int16Array(u8(f.m)), tex = new THREE.DataTexture(new Float32Array(M).map(v => v / 12000), NB * 3, M.length / (NB * 12), THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true;
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(f.p))).map(v => v / 12000), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(u8(f.n)), 3, true));
+    geo.setAttribute("kn", new THREE.BufferAttribute(new Uint8Array(u8(f.k)), 4)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(u8(f.i)), 1));
+    const farben = FIGT.map(t => { const a = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N * 3), 3); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("f" + t, a); return a; });
+    const bild = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N), 1); bild.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("bild", bild);
+    const patch = (m, bunt) => { m.onBeforeCompile = sh => { sh.uniforms.uKn = { value: tex };
+        sh.vertexShader = `uniform highp sampler2D uKn; attribute vec4 kn; attribute float bild;${bunt ? FIGT.map(t => ` attribute vec3 f${t};`).join("") + " varying vec3 vFig;" : ""}
+          mat4 knM(float b, int z){ int x = int(b + .5) * 3; return transpose(mat4(texelFetch(uKn, ivec2(x, z), 0), texelFetch(uKn, ivec2(x + 1, z), 0), texelFetch(uKn, ivec2(x + 2, z), 0), vec4(0., 0., 0., 1.))); }
+          mat4 knB(int z){ return knM(kn.y, z) + (knM(kn.x, z) - knM(kn.y, z)) * (kn.z / 255.); }\n` +
+          sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mat3(fgM) * objectNormal;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = (fgM * vec4(transformed, 1.)).xyz;")
+            .replace("void main() {", `void main() {
+            int z0 = int(bild), z1 = z0 >= ${bilder} ? z0 : (z0 + 1) % ${bilder}; mat4 fgM = knB(z0); if (z1 != z0) fgM += (knB(z1) - fgM) * fract(bild);
+            ${bunt ? "vFig = kn.w < .5 ? fHaut : kn.w < 1.5 ? fHaar : kn.w < 2.5 ? fOben : kn.w < 3.5 ? fUnten : kn.w < 4.5 ? fSchuh : kn.w < 5.5 ? vec3(.88) : kn.w < 6.5 ? vec3(.02) : fHaut * vec3(.8, .5, .48);" : ""}`);
+        if (bunt) sh.fragmentShader = "varying vec3 vFig;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vFig;"); };
+      m.customProgramCacheKey = () => "figurNah" + bunt; return m; };
+    const im = new THREE.InstancedMesh(geo, patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), true), FIG.N); im.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false);
+    im.count = 0; im.frustumCulled = false; im.castShadow = true; im.visible = showPeople; scene.add(im);
+    return { im, farben, bild, n: 0, schritt: f.schritt, frau: f.frau, hand: f.hand, kopf: f.kopf, bilder };
+  }
   const _fc = new THREE.Color();
   function figur(p, swing, arm) {
-    if (!FIG.an || !showPeople || Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) > FIG.R) return;
-    const fig = FIG.slots[p.k % 7 < 3 ? 1 : 0]; if (fig.n >= FIG.N) return; const n = fig.n++;
+    if (!FIG.an || !showPeople) return; const wd = Math.hypot(p.px - camera.position.x, p.pz - camera.position.z); if (wd > FIG.RF) return;
+    const art = p.k % 7 < 3 ? 1 : 0;
+    if (wd < FIG.R) { FIG.z += wd < FIG.r; if (wd < FIG.r && FIG.nah.length && nahFigur(p, art, swing, arm)) return weg(p); }
+    const fig = FIG.slots[art], n = fig.n++;
     for (const [cls, im] of Object.entries(fig.teile)) { im.setMatrixAt(n, pM);
       const src = cls === "haut" ? [ppl.head, p.k] : cls === "haar" ? [ppl.hair, p.k] : cls === "oben" ? [ppl.body, p.k] : cls === "unten" ? [ppl.hip, p.k] : [ppl.shoe, p.k * 2]; src[0].getColorAt(src[1], _fc); im.setColorAt(n, _fc); }
-    fig.pose.setXYZW(n, swing, arm ? arm[1] : -swing * .9, arm ? arm[0] : swing * .9, arm ? -.32 : 0);
-    for (const k of ["body", "hip", "head", "hair"]) ppl[k].setMatrixAt(p.k, _hide); for (const sd of [0, 1]) for (const k of ["leg", "shoe", "arm"]) ppl[k].setMatrixAt(p.k * 2 + sd, _hide); }
-  function figurenStart() { FIG.slots.forEach(f => f.n = 0); }
-  function figurenEnde() { FIG.slots.forEach(f => { for (const im of Object.values(f.teile)) { im.count = f.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.visible = showPeople; } f.pose.needsUpdate = true; }); }
+    fig.pose.setXYZW(n, swing, arm ? arm[1] : -swing * .9, arm ? arm[0] : swing * .9, arm ? -.32 : 0); weg(p); }
+  function weg(p) { for (const k of ["body", "hip", "head", "hair"]) ppl[k].setMatrixAt(p.k, _hide); for (const sd of [0, 1]) for (const k of ["leg", "shoe", "arm"]) ppl[k].setMatrixAt(p.k * 2 + sd, _hide); }
+  const nM = new THREE.Matrix4();
+  function nahFigur(p, frau, swing, arm) {
+    const pool = FIG.nah.filter(f => f.frau === frau), f = pool[Math.floor(p.k / 7) % pool.length]; if (!f || f.n >= FIG.N) return false; const n = f.n++, s = p.s * (geh.an ? 1 : 1.25);
+    nM.compose(_v.set(p.px, p.y ?? hAt(p.px, p.pz), p.pz), _q.setFromEuler(_e.set(0, p.yw, 0)), _s.setScalar(s)); f.im.setMatrixAt(n, nM);
+    f.bild.setX(n, arm ? f.bilder + (arm[1] ? 1 : 2) : swing === 0 ? f.bilder : ((p.weg / (f.schritt * s) + p.ph) % 1) * f.bilder);
+    [[ppl.head, p.k], [ppl.hair, p.k], [ppl.body, p.k], [ppl.hip, p.k], [ppl.shoe, p.k * 2]].forEach(([q, i], t) => { q.getColorAt(i, _fc); f.farben[t].setXYZ(n, _fc.r, _fc.g, _fc.b); });
+    if (p.tour) {                                                                 // Handy, Mütze und Rucksack an die feinere Figur anpassen
+      if (arm && arm[1]) tx.phone.setMatrixAt(p.t, pL.makeTranslation(0, f.hand[1] + .05, f.hand[2] + .03).premultiply(nM)); else tx.phone.setMatrixAt(p.t, _hide);
+      if (p.cap) { const c = f.kopf[1] / .125; tx.cap.setMatrixAt(p.t, pL.makeTranslation(0, f.kopf[0] - .085, f.kopf[2]).multiply(pR.makeScale(c, 1, c * 1.12)).premultiply(nM)); } }
+    return true; }
+  function figurenStart() { FIG.slots.forEach(f => f.n = 0); FIG.nah.forEach(f => f.n = 0); FIG.z = 0; }
+  function figurenEnde() { FIG.r = clamp(FIG.r * (FIG.z > FIG.N ? .93 : FIG.z < FIG.N * .8 ? 1.03 : 1), 6, FIG.R);     // viele Menschen auf einmal: feine Figuren nur für die nächsten
+    FIG.nah.forEach(f => { f.im.count = f.n; f.im.visible = showPeople && f.n > 0; f.im.instanceMatrix.needsUpdate = f.bild.needsUpdate = true; f.farben.forEach(a => a.needsUpdate = true); });
+    FIG.slots.forEach(f => { for (const im of Object.values(f.teile)) { im.count = f.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.visible = showPeople; } f.pose.needsUpdate = true; }); }
 
   // ---------- Touristen: an offenen Wahrzeichen auf Vorplätzen – schauen, fotografieren, schlendern, Gruppen mit Fähnchen ----------
   const _hide = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -3125,7 +3215,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   function okInZone(zn, x, z) { const q = zn.o.userData.crowd, rot = zn.o.rotation.y, dx = x - zn.mk.x, dz = z - zn.mk.z, lx = dx * Math.cos(rot) - dz * Math.sin(rot), lz = dx * Math.sin(rot) + dz * Math.cos(rot);
     return q.rects.some(r => lx > r[0] && lx < r[2] && lz > r[1] && lz < r[3]) && (!q.ok || q.ok(lx, lz)); }
 
-  // ---------- Verkehr: Autos, Taxis, Motorroller, Busse auf den Busstraßen; Rechtsverkehr, in London (city.linksverkehr) Linksverkehr ----------
+  // ---------- Verkehr: Autos, Taxis, Busse auf den Busstraßen; Rechtsverkehr, in London (city.linksverkehr) Linksverkehr ----------
   const SEITE = city.linksverkehr ? -1 : 1;   // 1 = rechte Fahrbahnseite; Rechtsvektor zur Fahrtrichtung (sin a, cos a) ist (−cos a, sin a)
   const carWays = roadsAll.filter(r => (r.k === 1 || r.k === 2 || r.k === 3) && r.len > 30);
   const ends = new Map(); const key = ([x, z]) => Math.round(x / 4) + "," + Math.round(z / 4);
@@ -3135,57 +3225,60 @@ async function openCity(cityUrl, root, api, opt = {}) {
     wheel: new THREE.CylinderGeometry(.33, .33, .24, 10).rotateZ(Math.PI / 2), lf: new THREE.BoxGeometry(.32, .14, .06), lr: new THREE.BoxGeometry(.32, .12, .06) };
   const car = {}; for (const k in cGeo) { car[k] = new THREE.InstancedMesh(cGeo[k], new THREE.MeshLambertMaterial({ color: { body: "#fff", cab: "#fff", glass: "#26323F", wheel: "#1A1A1E", lf: "#FFF6D8", lr: "#C8102E" }[k], emissive: C(k === "lf" ? "#FFF2C0" : k === "lr" ? "#FF2030" : "#000"), emissiveIntensity: 0 }), Math.max(1, k === "wheel" ? CARS * 4 : /lf|lr/.test(k) ? CARS * 2 : CARS));
     car[k].castShadow = /body|cab/.test(k); car[k].frustumCulled = false; car[k].count = k === "wheel" ? CARS * 4 : /lf|lr/.test(k) ? CARS * 2 : CARS; scene.add(car[k]); }
-  const CARC = ["#D7263D", "#F4EFE6", "#1C3F94", "#2B2D42", "#F2B705", "#8E9AAF", "#2E7D4F", "#1A1A1E", "#E07A5F", "#C9D6DE"];
+  const CARC = ["#C9584A", "#EFE9DC", "#4A78A6", "#6E9A78", "#E2B955", "#8796A3", "#D98F5C", "#F4F0E7", "#3E566E", "#9CBCCB"];   // matte, klare Farben wie bei einem Modell, passend zu Häusern und Bäumen
   const cars = [];
   for (let k = 0; k < CARS; k++) { const near = carWays.filter(r => nearOpen(r.p[0][0], r.p[0][1])), pool = near.length > 3 ? near : carWays, r = pool[Math.floor(hash(k * 1.7) * pool.length)];
-    cars.push({ k, r, d: hash(k) * r.len, dir: hash(k * 3) < .5 ? 1 : -1, v: 7 + hash(k * 9) * 4, scooter: k % 7 === 6 }); const c = C(CARC[k % CARC.length]); car.body.setColorAt(k, c); car.cab.setColorAt(k, c); }
+    cars.push({ k, r, d: hash(k) * r.len, dir: hash(k * 3) < .5 ? 1 : -1, v: 7 + hash(k * 9) * 4 }); const c = C(CARC[k % CARC.length]); car.body.setColorAt(k, c); car.cab.setColorAt(k, c); }
   const headPos = new Float32Array(Math.max(1, CARS * 2) * 3), headGlow = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(headPos, 3)),
     new THREE.PointsMaterial({ map: glowT, size: 9, color: "#FFF1C8", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
   headGlow.frustumCulled = false; scene.add(headGlow);
   const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
   function placeCar(c, x, z, yaw) {
     c.px = x; c.pz = z; c.yaw = yaw;
-    const sc = c.scooter ? .45 : 1, fx = Math.sin(yaw) * 2, fz = Math.cos(yaw) * 2, slope = Math.atan2(hAt(x + fx, z + fz) - hAt(x - fx, z - fz), 4);
-    pM.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(-slope, yaw, 0, "YXZ")), _s.set(sc * (c.scooter ? .7 : 1), c.scooter ? .9 : 1, sc));
-    car.body.setMatrixAt(c.k, pM); car.cab.setMatrixAt(c.k, c.scooter ? ZERO : pM); car.glass.setMatrixAt(c.k, c.scooter ? ZERO : pM);
+    const fx = Math.sin(yaw) * 2, fz = Math.cos(yaw) * 2, slope = Math.atan2(hAt(x + fx, z + fz) - hAt(x - fx, z - fz), 4);
+    pM.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(-slope, yaw, 0, "YXZ")), _s.set(1, 1, 1));
+    for (const k of ["body", "cab", "glass"]) car[k].setMatrixAt(c.k, pM);
     [[-.82, 1.35], [.82, 1.35], [-.82, -1.35], [.82, -1.35]].forEach(([wx, wz], i) => { pL.makeTranslation(wx, .33, wz).premultiply(pM); car.wheel.setMatrixAt(c.k * 4 + i, pL); });
     [-.6, .6].forEach((lx, i) => { pL.makeTranslation(lx, .72, 2.06).premultiply(pM); car.lf.setMatrixAt(c.k * 2 + i, pL); pL.makeTranslation(lx, .78, -2.06).premultiply(pM); car.lr.setMatrixAt(c.k * 2 + i, pL);
       _v.set(lx, .72, 2.4).applyMatrix4(pM); headPos.set([_v.x, _v.y, _v.z], (c.k * 2 + i) * 3); });
     autoModell(c);
   }
-  // ---------- Echte Autos in der Nähe (frei lizenzierte Low-Poly-Modelle, welt/autos.json): Lack je Auto eingefärbt, ferne Autos bleiben Klötzchen ----------
-  const AUTO = { an: false, typen: [], R: lite ? 120 : 300, N: lite ? 8 : small ? 12 : 18 };
+  // ---------- Echte Autos (frei lizenzierte Modelle, welt/autos4.json aus tools/autos/autos3.py und schlicht.py): matte Farben ohne Glanz, Lack je Auto eingefärbt ----------
+  // Die Klötzchen oben sind nur noch zu sehen, bis die Modelle geladen sind (David 23.12.: „noch alte Autos, relativ klobig“).
+  const AUTO = { an: false, typen: [], N: Math.max(1, CARS) };
   (async () => { try {
-    const d = await (await fetch(new URL("./autos.json", import.meta.url))).json(); if (!alive) return;
+    const d = await (await fetch(new URL("./autos4.json", import.meta.url))).json(); if (!alive) return;
     const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer;
-    for (const a of d.autos) { const ty = { teile: {}, n: 0, name: a.name };
+    // Schlicht und matt, kantig schattiert: keine Spiegelung, kein Glanz (David 23.12.: fotoähnliche Autos passen nicht in die Stadt)
+    const mat0 = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), lackMat = mat0(), restMat = mat0(), lichtMat = AUTO.lichtMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    for (const a of d.autos) { const ty = { teile: {}, n: 0, name: a.name, hoehe: a.hoehe };
       for (const [k, t] of Object.entries(a.teile)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(t.p))).map(v => v / 1000), 3));
-        const c = new Uint8Array(u8(t.c)), col = new Float32Array(c.length * 3); for (let n = 0; n < c.length / 3; n++) for (let v = 0; v < 3; v++) for (let q = 0; q < 3; q++) col[(n * 3 + v) * 3 + q] = Math.pow(c[n * 3 + q] / 255, 2.2);
-        geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-        let mat;
-        if (k === "glas") mat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 90, specular: C("#9FB0C2") });   // Scheiben glänzen
-        else if (k === "licht") mat = AUTO.lichtMat || (AUTO.lichtMat = new THREE.MeshBasicMaterial({ vertexColors: true }));   // Lampen leuchten nachts (Stärke im Takt)
-        else mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-        const im = new THREE.InstancedMesh(geo, mat, AUTO.N);
-        if (k === "rad" && a.achsen?.length) {   // Räder drehen sich um ihre Achse: je Ecke Achsmitte (y, z), je Auto Drehwinkel
+        geo.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(u8(t.n)), 3, true)); geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(new Uint8Array(u8(t.c))).map(v => Math.pow(v / 255, 2.2)), 3)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(u8(t.i)), 1));
+        let mat = k === "lack" ? lackMat : k === "licht" ? lichtMat : restMat;
+        if (k === "rad") { mat = mat0();   // Räder drehen sich um ihre Achse: je Ecke Achsmitte (y, z), je Auto Drehwinkel
           const P = geo.attributes.position, ax = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { const z = P.getZ(i), A = a.achsen.reduce((b, q) => Math.abs(q[1] - z) < Math.abs(b[1] - z) ? q : b); ax[2 * i] = A[0]; ax[2 * i + 1] = A[1]; }
           geo.setAttribute("achse", new THREE.BufferAttribute(ax, 2)); const roll = new THREE.InstancedBufferAttribute(new Float32Array(AUTO.N), 1); geo.setAttribute("roll", roll); ty.roll = roll;
           mat.onBeforeCompile = sh => { sh.vertexShader = "attribute vec2 achse; attribute float roll;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec2 d = transformed.yz - achse; float cr = cos(roll), sr = sin(roll); transformed.yz = achse + vec2(d.x * cr + d.y * sr, -d.x * sr + d.y * cr); }"); };
           mat.customProgramCacheKey = () => "rad"; }
-        im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
+        const im = new THREE.InstancedMesh(geo, mat, AUTO.N); im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
       AUTO.typen.push(ty); }
-    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26).translate(0, 0, 0), new THREE.MeshLambertMaterial({ color: city.taxischild || "#F4F1E4", emissive: C(city.taxischild || "#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
+    // Weicher Schatten direkt unter dem Auto: Der Sonnenschatten allein ist dafür zu grob, das Auto schien zu schweben
+    { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 10, 32, 32, 32); g.addColorStop(0, "rgba(0,0,0,.62)"); g.addColorStop(.6, "rgba(0,0,0,.4)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      AUTO.schatten = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.5, 5).rotateX(-Math.PI / 2).translate(0, .07, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), AUTO.N); AUTO.schatten.count = 0; AUTO.schatten.frustumCulled = false; scene.add(AUTO.schatten); }
+    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26), new THREE.MeshLambertMaterial({ color: city.taxischild || "#F4F1E4", emissive: C(city.taxischild || "#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
     AUTO.an = true; } catch (e) { console.warn("Autos nicht geladen", e); } })();
-  const _ac = new THREE.Color(), _tm = new THREE.Matrix4(), TAXI = C("#16181C");
+  const _ac = new THREE.Color(), _tm = new THREE.Matrix4(), TAXI = C("#2C3036");
   function autoModell(c) {
-    if (!AUTO.an || c.scooter || !c.r || Math.hypot(_v.x - camera.position.x, _v.z - camera.position.z) > AUTO.R) return;
-    const taxi = c.k % 6 === 2, ty = AUTO.typen[taxi ? 2 : c.k % AUTO.typen.length]; if (ty.n >= AUTO.N) return; const n = ty.n++;
-    if (ty.roll) { let dd = c.d - (c.ld ?? c.d); if (dd < 0) dd = c.d; c.ld = c.d; c.rl = ((c.rl || 0) + dd / .34) % 6.2832; ty.roll.array[n] = c.rl; }
+    if (!AUTO.an || !c.r) return;
+    const taxi = c.k % 6 === 2, ty = AUTO.typen[taxi ? 2 : c.k % AUTO.typen.length], n = ty.n++;
+    if (ty.roll) { let dd = c.d - (c.ld ?? c.d); if (dd < 0) dd = c.d; c.ld = c.d; c.rl = ((c.rl || 0) + dd / .3) % 6.2832; ty.roll.array[n] = c.rl; }
     for (const [k, im] of Object.entries(ty.teile)) { im.setMatrixAt(n, pM); if (k === "lack") { car.body.getColorAt(c.k, _ac); im.setColorAt(n, taxi ? TAXI : _ac); } }
-    if (taxi && AUTO.tn < AUTO.N) { const top = ty.name === "stufenheck" ? 1.42 : 1.5; _tm.makeTranslation(0, top, -.15).premultiply(pM); AUTO.taxi.setMatrixAt(AUTO.tn++, _tm); }
-    for (const k of ["body", "cab", "glass"]) car[k].setMatrixAt(c.k, ZERO); for (let i = 0; i < 4; i++) car.wheel.setMatrixAt(c.k * 4 + i, ZERO); }
-  function autosStart() { AUTO.typen.forEach(t => t.n = 0); AUTO.tn = 0; }
-  function autosEnde() { if (!AUTO.an) return; AUTO.typen.forEach(t => { for (const im of Object.values(t.teile)) { im.count = t.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }); AUTO.taxi.count = AUTO.tn; AUTO.taxi.instanceMatrix.needsUpdate = true; AUTO.typen.forEach(t => { if (t.roll) t.roll.needsUpdate = true; }); AUTO.lichtMat?.color.setScalar(.85 + NIGHT * 1.6); }
+    AUTO.schatten.setMatrixAt(AUTO.sn++, pM);
+    if (taxi) { _tm.makeTranslation(0, ty.hoehe + .06, -.15).premultiply(pM); AUTO.taxi.setMatrixAt(AUTO.tn++, _tm); }
+    for (const k of ["body", "cab", "glass"]) car[k].setMatrixAt(c.k, ZERO); for (let i = 0; i < 4; i++) car.wheel.setMatrixAt(c.k * 4 + i, ZERO);
+    for (let i = 0; i < 2; i++) { car.lf.setMatrixAt(c.k * 2 + i, ZERO); car.lr.setMatrixAt(c.k * 2 + i, ZERO); } }   // eigene Lampen am Modell, sonst schweben die alten davor
+  function autosStart() { AUTO.typen.forEach(t => t.n = 0); AUTO.tn = AUTO.sn = 0; }
+  function autosEnde() { if (!AUTO.an) return; AUTO.typen.forEach(t => { for (const im of Object.values(t.teile)) { im.count = t.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }); AUTO.schatten.count = AUTO.sn; AUTO.schatten.instanceMatrix.needsUpdate = true; AUTO.taxi.count = AUTO.tn; AUTO.taxi.instanceMatrix.needsUpdate = true; AUTO.typen.forEach(t => { if (t.roll) t.roll.needsUpdate = true; }); AUTO.lichtMat.color.setScalar(.85 + NIGHT * 1.6); }
   function stepCar(c, dt) {
     c.d += c.v * dt;
     if (c.d > c.r.len) {         // am Ende: in eine anschließende Straße einbiegen, sonst wenden
@@ -3632,7 +3725,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (geh.an) wechsel(); else { cam.frei = true; flyTo(px, hAt(px, pz) + 2, pz, 75, .8, richtung(a, b) - Math.PI, 1.3, 0).then(wechsel); } }
   function gehenAn() { if (geh.an || geh.sprung || tour || fly || inRoom) return; const N = gehNetz(); if (!N.length) return;
     // Start: nächste Kreuzung (mind. 2 Straßen) beim Blickpunkt, Blick in die längste Straße von dort
-    let a = N[0], bd = 1e18; for (const n of N) { const d = (n.x - cam.tx) ** 2 + (n.z - cam.tz) ** 2 + (n.nb.length < 2 ? 1e6 : 0); if (d < bd) { bd = d; a = n; } }
+    // Nie unter oder in einem Wahrzeichen (Wege laufen in OSM auch durch Sockel und Tunnel): von oben schauen, ob etwas darüber steht
+    const weit = n => (n.x - cam.tx) ** 2 + (n.z - cam.tz) ** 2 + (n.nb.length < 2 ? 1e6 : 0), da = marks.filter(o => o.visible), rr = new THREE.Raycaster(), von = new THREE.Vector3(), ab = new THREE.Vector3(0, -1, 0);
+    const frei = n => { const g = hAt(n.x, n.z); rr.set(von.set(n.x, g + 150, n.z), ab); rr.far = 148; return !rr.intersectObjects(da, true).some(h => !h.object.isSprite && h.object.visible); };
+    const L0 = N.map(n => [weit(n), n]).sort((x, y) => x[0] - y[0]).slice(0, 60).map(x => x[1]), a = L0.find(frei) || L0[0];
     let b = a.nb[0], bl = -1; for (const c of a.nb) { let L = 0, p = a, q = c; for (let k = 0; k < 30 && q; k++) { L += Math.hypot(q.x - p.x, q.z - p.z); const r = q.nb.length === 2 ? q.nb.find(x => x !== p) : null; p = q; q = r; } if (L > bl) { bl = L; b = c; } }
     $("#s-fade").classList.add("on"); hideSheet?.();
     setTimeout(() => { gehenBei(a, b, 0); $("#s-fade").classList.remove("on"); }, 380); }
@@ -4216,7 +4312,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     else if (!tour && !ptrs.size && !reduce && !STIL.nb) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
     const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
     if (geh.an) gehStep(dt); else placeCam();
-    bodenNah();
+    bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     if (!geh.an) { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
     WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
@@ -4353,7 +4449,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const pk = mat.customProgramCacheKey.call(mat); mat.customProgramCacheKey = () => (ganz ? "nebelg|" : "nebel|") + pk; mat.needsUpdate = true; }
   // Bäume, Autos und Menschen: Farbe je Stück (siehe nebelPatch „ganz“)
   function kleinSet() { const k = new Set([treeI, trunkI, AUTO.taxi]); ARTEN.liste.forEach(A => [A.ast, A.bl, A.astM, A.blM].forEach(x => k.add(x)));
-    AUTO.typen.forEach(t => Object.values(t.teile).forEach(x => k.add(x))); FIG.slots.forEach(f => Object.values(f.teile).forEach(x => k.add(x))); return k; }
+    AUTO.typen.forEach(t => Object.values(t.teile).forEach(x => k.add(x))); FIG.slots.forEach(f => Object.values(f.teile).forEach(x => k.add(x))); FIG.nah.forEach(f => k.add(f.im)); return k; }
   function nebelAlle() { scene.traverse(o => { if (!(o.isMesh || o.isInstancedMesh) || !o.material || o.userData.noNebel) return;
     if (o.isInstancedMesh && o.userData.klein == null) o.userData.klein = kleinSet().has(o);
     [].concat(o.material).forEach(m => { if (o.userData.klein && !m.userData.nebel) m.userData.ganz = 1; nebelPatch(m); }); }); }
@@ -4498,6 +4594,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }

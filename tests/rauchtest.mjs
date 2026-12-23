@@ -137,6 +137,31 @@ await test("Sicherung einspielen: prüfen, nachfragen, vorher sichern", async ({
   ok(/HALLO, TESTKIND/i.test(await page.textContent("#app")), "App öffnet den eingespielten Stand");
 });
 
+await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }) => {
+  await onboard(page, 0);
+  await page.click("#add");
+  await page.waitForSelector("#paste");
+  ok(/!!! FERTIG/.test(await page.textContent("#promptText")), "Auftrag erklärt Units, Abschnitte und Schlusszeile");
+  // erster Teil der Antwort: Unit 1 komplett, Unit 2 angefangen, dann „WEITER“
+  await page.fill("#paste", "```\n# Unit 1\n## A\nlion ; Löwe ; ; #tiere\ntiger ; Tiger ; ; #tiere\n# Unit 2\napple ; Apfel ; ; #essen\n!!! WEITER\n```");
+  await page.click("#parse");
+  ok(/Es fehlt noch ein Teil/.test(await page.textContent("#rnote")), "Hinweis: Rest fehlt noch");
+  // Fortsetzung ohne eigene Unit-Zeile gehört zu Unit 2
+  await page.fill("#paste", "bread ; Brot ; ; #essen\n!!! FERTIG 4");
+  await page.click("#parse");
+  ok(/4 Wörter in 2 Units/.test(await page.textContent("#rcount")), "4 Wörter in 2 Units erkannt");
+  ok(!/⚠️/.test(await page.textContent("#rnote")), "Zählung des Chats stimmt");
+  await page.click("#save");
+  await page.waitForSelector(".posunit", { timeout: 3000 });
+  ok(/Wie weit seid ihr/.test(await page.textContent("#app")), "danach: „Wie weit seid ihr?“");
+  const s = await langState(page);
+  const u = n => s.cards.filter(c => c.unit === n).map(c => c.en).join(",");
+  ok(u("Unit 1") === "lion,tiger" && u("Unit 2") === "apple,bread", "Wörter in der richtigen Unit");
+  ok(s.cards.find(c => c.en === "lion").part === "A", "Abschnitt übernommen");
+  const paused = (s.langs || []).flatMap(l => l.paused || []);
+  ok(paused.includes("Unit 1") && paused.includes("Unit 2"), "neue Units warten, bis man den Stand antippt");
+});
+
 await browser.close();
 server.close();
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : "\nAlles in Ordnung");
