@@ -91,7 +91,7 @@ function skyAt(alt) {
   return { top: c(1), hor: c(2), sun: c(3), sunI: lerp(a[4], b[4], t), hemi: c(5), ground: c(6), hemiI: lerp(a[7], b[7], t), night: clamp((2 - alt) / 10, 0, 1) };
 }
 function canvasTex(w, h, draw, srgb = true) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), c); const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
-const puffTex = () => canvasTex(128, 128, g => { for (let k = 0; k < 7; k++) { const x = 30 + hash(k) * 68, y = 44 + hash(k + 9) * 44, r = 24 + hash(k + 3) * 24, gr = g.createRadialGradient(x, y, 0, x, y, r);
+const puffTex = () => canvasTex(128, 128, g => { for (let k = 0; k < 7; k++) { const x = 30 + hash(k) * 68, y = 44 + hash(k + 9) * 44, r = Math.min(24 + hash(k + 3) * 24, x, 128 - x, y, 128 - y), gr = g.createRadialGradient(x, y, 0, x, y, r);
   gr.addColorStop(0, "rgba(255,255,255,.95)"); gr.addColorStop(.6, "rgba(255,255,255,.45)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); } });
 // Sacré-Cœur: Quadermauerwerk, Steinplatten-Dach, Schuppen der Kuppeln (hell, die Materialfarbe tönt), einmal erzeugt
 let SCT = null;
