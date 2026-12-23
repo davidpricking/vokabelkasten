@@ -470,7 +470,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Fassadenbilder: gerechnet in 64 Einheiten je Fensterachse, gemalt mit FQ-facher Schärfe (auf Augenhöhe sieht man sie aus zwei Metern)
   const FQ = lite ? 2 : 4;
   // Glas mit gespiegeltem Himmel, Vorhang oder dunklem Zimmer dahinter
-  const glas = (g, x, y, w, h, z) => { const v = g.createLinearGradient(x, y, x + w * .4, y + h); v.addColorStop(0, "#8FA6B8"); v.addColorStop(.35, "#5B6E80"); v.addColorStop(.6, "#36434F"); v.addColorStop(1, "#4B5A68"); g.fillStyle = v; g.fillRect(x, y, w, h);
+  const glas = (g, x, y, w, h, z) => { const v = g.createLinearGradient(x, y, x + w * .4, y + h); v.addColorStop(0, "#8FA6B8"); v.addColorStop(.35, "#5B6E80"); v.addColorStop(.6, "#36434F"); v.addColorStop(1, "#4B5A68"); g.clearRect(x, y, w, h); g.globalAlpha = .8; g.fillStyle = v; g.fillRect(x, y, w, h); g.globalAlpha = 1;   // Alpha .8 = Glas, daran erkennt es glasPatch()
     if (z % 3 === 0) { g.fillStyle = "rgba(240,235,224,.55)"; g.fillRect(x, y, w * .2, h); g.fillRect(x + w * .8, y, w * .2, h); g.fillStyle = "rgba(120,110,95,.25)"; for (let k = 0; k < 3; k++) { g.fillRect(x + w * .05 * (k + .6), y, .25, h); g.fillRect(x + w * (.83 + .05 * k), y, .25, h); } }
     g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = "rgba(255,255,255,.13)"; g.beginPath(); g.moveTo(x + w * .15, y + h); g.lineTo(x + w * .6, y); g.lineTo(x + w * .85, y); g.lineTo(x + w * .4, y + h); g.fill(); g.restore();
     g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x, y, w, .7); g.fillRect(x, y, .5, h); };
@@ -505,20 +505,20 @@ async function openCity(cityUrl, root, api, opt = {}) {
     }
   }, !night);
   const facT = facade(false), facF = facade(false, true), facN = facade(true); [facT, facF, facN].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; dispose.push(t); });
-  // Fensterglas spiegelt tagsüber den Himmel, flach von der Seite gesehen stärker (Fresnel). Glas = dunkles Blaugrau im Fassadenbild (David 23.12.)
+  // Fensterglas spiegelt tagsüber den Himmel, flach von der Seite gesehen stärker (Fresnel). Glas steht im Alphakanal des Fassadenbilds (siehe glas()), bei den fernen Kacheln (farbe) an der Farbe erkannt (David 23.12.)
   const GLANZ = { value: 1 };
-  function glasPatch(mat) { if (mat.userData.glas) return mat; mat.userData.glas = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
+  function glasPatch(mat, farbe) { if (mat.userData.glas) return mat; mat.userData.glas = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
     mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); sh.uniforms.uGlanz = GLANZ;
       sh.fragmentShader = "uniform float uGlanz;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
         float glas = 0.0;
         #ifdef USE_MAP
-        { vec3 sc = sampledDiffuseColor.rgb; float lm = dot(sc, vec3(0.3, 0.59, 0.11)); float bd = sc.b - sc.r; glas = step(lm, 0.22) * smoothstep(0.03, 0.055, bd) * (1.0 - smoothstep(0.15, 0.19, bd)); }   // Fensterläden sind blauer und heller: nicht Glas
+${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0.5 * step(dot(sc, vec3(0.3, 0.59, 0.11)), 0.12) * smoothstep(0.02, 0.04, bd); }" : "glas = clamp((1.0 - sampledDiffuseColor.a) * 5.0, 0.0, 1.0);"}
         #endif`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
         #ifdef USE_FOG
         { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); fr = 0.2 + 0.8 * fr * fr * fr;
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.92, glas * fr * uGlanz * 0.5); }
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.7, glas * fr * uGlanz * 0.45); }
         #endif`); };
-    mat.customProgramCacheKey = () => pk + "|glas"; mat.needsUpdate = true; return mat; }
+    mat.customProgramCacheKey = () => pk + (farbe ? "|glasf" : "|glas"); mat.needsUpdate = true; return mat; }
   const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: facT, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));
   const wallMatF = glasPatch(new THREE.MeshLambertMaterial({ map: facF, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));   // mit Geranien (ab Fach 5)
   // Erdgeschoss: untere Bildhälfte Ladenfronten und Haustüren (eine Achse je 3,6 m), obere Hälfte schmiedeeisernes Balkongitter (durchsichtig zwischen den Stäben)
@@ -769,9 +769,17 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const RD = BD.roads.filter(inB); RD.filter(r => r.k === 0).forEach(r => { pth(r.p); g.lineWidth = Math.max(1, r.w * S); g.stroke(); });
     const car = RD.filter(r => r.k > 0 && r.k < 4); car.forEach(r => { pth(r.p); g.lineWidth = (r.w + 3.2) * S; g.stroke(); }); g.strokeStyle = "#000"; car.forEach(r => { pth(r.p); g.lineWidth = (r.w + .5) * S; g.stroke(); }); }
   function bodenNah() {
-    if (NAHAUS || !geh.an && cam.dist > 450) return;       // von weit oben sieht man den Unterschied nicht
-    // Beim Spazieren reicht ein kleiner Ausschnitt um einen herum, dafür 3-mal so scharf (rund 5 cm je Bildpunkt)
-    const span = geh.an ? 104 : 320, G = span / 8, cx = Math.round(cam.tx / G) * G, cz = Math.round(cam.tz / G) * G; if (span === NAH.span && Math.abs(cx - NAH.cx) < G * 1.5 && Math.abs(cz - NAH.cz) < G * 1.5) return;
+    if (NAHAUS) return;
+    // Beim Spazieren reicht ein kleiner Ausschnitt um einen herum, dafür 3-mal so scharf (rund 5 cm je Bildpunkt).
+    // Sonst dort, wo der Blick in der Bildmitte den Boden trifft, etwas zur Kamera hin. Nicht am Blickpunkt: Der kann hinter einem Hügel liegen,
+    // dann blieb der Hang davor unscharf (David 23.12., Treppen am Sacré-Cœur).
+    let mx = cam.tx, mz = cam.tz;
+    if (!geh.an) {
+      const c = camera.position, d = _v.set(cam.tx, cam.ty, cam.tz).sub(c), L = d.length(); d.divideScalar(L || 1); let t = 4;
+      while (t < L && c.y + d.y * t > hAt(clamp(c.x + d.x * t, -EXTW, EXTW), clamp(c.z + d.z * t, -EXTW, EXTW))) t += Math.max(4, t * .04);
+      t = Math.min(t, L); if (t > 450) return;       // von weit oben sieht man den Unterschied nicht
+      const q = Math.max(t * .8, t - 110); mx = c.x + d.x * q; mz = c.z + d.z * q; }
+    const span = geh.an ? 104 : 320, G = span / 8, cx = Math.round(mx / G) * G, cz = Math.round(mz / G) * G; if (span === NAH.span && Math.abs(cx - NAH.cx) < G * 1.5 && Math.abs(cz - NAH.cz) < G * 1.5) return;
     NAH.span = span; NAH.cx = cx; NAH.cz = cz; const x0 = cx - NAH.span / 2, z0 = cz - NAH.span / 2;
     const t0 = performance.now(); paintGround(NAH.g, NAH.n, x0, z0, NAH.span); NAH.tex.needsUpdate = true; paintMask(x0, z0, NAH.span); NAH.mtex.needsUpdate = true; NAH.rect.value.set(x0, z0, NAH.span); NAH.ms = performance.now() - t0; }
   if (DF) {      // feines Geländenetz über dem Hügel; das grobe Netz darunter wird dort etwas abgesenkt
@@ -1177,7 +1185,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       const r = hash(a * 31 + b * 7 + .5); if (r < .38) { y.fillStyle = r < .08 ? "#B8C8FF" : r < .2 ? "#FFD9A0" : "#FFC070"; y.fillRect(X + 21, Y + 13, 22, 36); } }
     x.fillStyle = "#fff"; x.fillRect(0, 0, 8, 8); y.fillStyle = "#000"; y.fillRect(0, 0, 8, 8);   // Ecke für Dächer: weiß, nie beleuchtet
     const winTex = cvTex(cA, true), litTex = cvTex(cB, true), RUV = [1 / 64 / WN * 3, 1 - 1 / 64 / WN * 3];
-    const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 })), vcMat = dachPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 }), true), vcMat = dachPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
     let NI = 0;
     const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }, vor = m.material.onBeforeCompile, vk = m.material.userData.dach ? "d" : ""; c.userData = { fade: 1, F, I };
       c.onBeforeCompile = (sh, r) => { vor?.call(c, sh, r); sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
@@ -2931,7 +2939,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     cube(wb, -.1, 0, 0, .14, .8, .18, NAVY); cube(wb, .1, 0, 0, .14, .8, .18, NAVY); cube(wb, 0, .78, 0, .44, .62, .26, VEST); cube(wb, 0, 1.02, 0, .46, .07, .28, C("#E8EDF0"));
     cube(wb, -.29, .82, 0, .11, .56, .13, VEST); cube(wb, .29, .82, 0, .11, .56, .13, VEST); cube(wb, 0, 1.4, 0, .22, .24, .22, SKIN); cube(wb, 0, 1.6, 0, .3, .12, .32, HELM); cube(wb, 0, 1.6, .12, .3, .03, .14, HELM);
     const wg = meshOf(wb, siteMat, false).geometry, NW = lite ? 10 : small ? 16 : 26, workers = new THREE.InstancedMesh(wg, siteMat, NW); workers.userData.siteOwn = 1; workers.count = 0; workers.frustumCulled = false; g.add(workers);
-    const crew = Array.from({ length: NW }, (_, k) => ({ k, sp: -1, t: hash(k * 7.7) * 6, v: .8 + hash(k * 3.1) * .6, ground: k % 4 === 0 }));
+    const crew = Array.from({ length: NW }, (_, k) => ({ k, sp: -1, t: hash(k * 7.7) * 6, v: .8 + hash(k * 3.1) * .6, ground: k % 4 === 0, p: new THREE.Vector3(), weg: 0, yaw: 0, geht: false }));
     // Baustrahler an den vier Ecken: Mast, Lampe, Lichtkegel (nur abends sichtbar)
     const flood = [];
     for (const [fx, fz] of [[xs[0] - 5, zs[0] - 5], [xs[1] + 5, zs[0] - 5], [xs[1] + 5, zs[1] + 5], [xs[0] - 5, zs[1] + 5]]) { _v.set(fx, 0, fz).applyMatrix4(o.matrixWorld); const fy = hAt(_v.x, _v.z) - o.position.y, mb = Bag();
@@ -3008,7 +3016,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (s.finished) return;
     s.cranes.forEach(c => stepCrane(c, s, dt));
     s.talkT = (s.talkT ?? 2) - dt; if (s.talkT < 0) { s.talkT = 5 + Math.random() * 5; const d = camera.position.distanceTo(s.o.position);
-      if (d < 320 && s.crew.length) { const w = s.crew[Math.floor(Math.random() * s.crew.length)], txt = RUFE[Math.floor(Math.random() * RUFE.length)]; s.workers.getMatrixAt(w.k, _m); _v.setFromMatrixPosition(_m).applyMatrix4(s.o.matrixWorld);
+      if (d < 320 && s.crew.length) { const w = s.crew[Math.floor(Math.random() * s.crew.length)], txt = RUFE[Math.floor(Math.random() * RUFE.length)]; _v.copy(w.p);
         label("💬 " + txt, _v.x, _v.y + 2.6, _v.z, "bubble", 3.2, () => api.say?.(txt)); } }
     s.flood.forEach(f => f.material.opacity = NIGHT * .16); s.flood[0].parent.children.forEach(m => { if (m.material === lampMat) m.visible = NIGHT > .15; });
     // Arbeiter: Bohlen der oberen Schichten oder Boden nahe den Kränen
@@ -3022,6 +3030,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (w.ground) { x = w.gx + sw * 3; z = w.gz; _v.set(x, 0, z).applyMatrix4(s.o.matrixWorld); y = hAt(_v.x, _v.z) - s.o.position.y; ry = Math.cos(w.t * .6) > 0 ? Math.PI / 2 : -Math.PI / 2; }
       else { const p = s.spots[w.sp], tx = p.dz, tz = -p.dx; x = p.x + tx * sw * 2.2; z = p.z + tz * sw * 2.2; y = (p.b + 1) * s.BH; ry = Math.atan2(tx, tz) + (Math.cos(w.t * .6) > 0 ? 0 : Math.PI); }
       _m.compose(_v.set(x, y + (walk ? Math.abs(Math.sin(w.t * 6)) * .05 : 0), z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(1, 1, 1)); W2.setMatrixAt(w.k, _m);
+      _v.set(x, y, z).applyMatrix4(s.o.matrixWorld); const weit = Math.hypot(_v.x - w.p.x, _v.z - w.p.z); w.weg += weit < 2 ? weit : 0; w.p.copy(_v); w.yaw = ry + s.o.rotation.y; w.geht = walk;
+      if (arbeiter(w)) W2.setMatrixAt(w.k, _hide);   // als echte Figur; Klötzchen nur noch in der Ferne
       if (!w.ground && w.k === s.sparkW && !walk) { _v.set(x, y + 1, z).applyMatrix4(s.o.matrixWorld); burst(_v.x, _v.y, _v.z, 3, "spark"); } }
     W2.instanceMatrix.needsUpdate = true; s.sparkT -= dt; if (s.sparkT < 0) { s.sparkT = 3 + Math.random() * 4; s.sparkW = Math.floor(Math.random() * s.crew.length); }
   }
@@ -3091,7 +3101,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   (async () => { try {
     const d = await (await fetch(new URL("./figuren-fern.json", import.meta.url))).json(); if (!alive) return;
     const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer;
-    d.figuren.forEach(f => { const NN = ALLP;
+    d.figuren.forEach(f => { const NN = ALLP + 60;   // 60: Bauarbeiter
       const V = k => new THREE.Vector3(...f.piv[k]), uni = { uLL: { value: V("legL") }, uLR: { value: V("legR") }, uAL: { value: V("armL") }, uAR: { value: V("armR") } };
       const fig = { teile: {}, pose: null, n: 0, max: NN, kopf: f.kopf };
       const poseA = new THREE.InstancedBufferAttribute(new Float32Array(NN * 4), 4); poseA.setUsage(THREE.DynamicDrawUsage); fig.pose = poseA;
@@ -3117,14 +3127,15 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const farben = FIGT.map(t => { const a = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N * 3), 3); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("f" + t, a); return a; });
     const bild = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N), 1); bild.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("bild", bild);
     const patch = (m, bunt) => { m.onBeforeCompile = sh => { sh.uniforms.uKn = { value: tex };
-        sh.vertexShader = `uniform highp sampler2D uKn; attribute vec4 kn; attribute float bild;${bunt ? FIGT.map(t => ` attribute vec3 f${t};`).join("") + " varying vec3 vFig;" : ""}
+        sh.vertexShader = `uniform highp sampler2D uKn; attribute vec4 kn; attribute float bild;${bunt ? FIGT.map(t => ` attribute vec3 f${t};`).join("") + " varying vec3 vFig; varying vec2 vWeste;" : ""}
           mat4 knM(float b, int z){ int x = int(b + .5) * 3; return transpose(mat4(texelFetch(uKn, ivec2(x, z), 0), texelFetch(uKn, ivec2(x + 1, z), 0), texelFetch(uKn, ivec2(x + 2, z), 0), vec4(0., 0., 0., 1.))); }
           mat4 knB(int z){ return knM(kn.y, z) + (knM(kn.x, z) - knM(kn.y, z)) * (kn.z / 255.); }\n` +
           sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mat3(fgM) * objectNormal;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = (fgM * vec4(transformed, 1.)).xyz;")
             .replace("void main() {", `void main() {
             int z0 = int(bild), z1 = z0 >= ${bilder} ? z0 : (z0 + 1) % ${bilder}; mat4 fgM = knB(z0); if (z1 != z0) fgM += (knB(z1) - fgM) * fract(bild);
-            ${bunt ? "vFig = kn.w < .5 ? fHaut : kn.w < 1.5 ? fHaar : kn.w < 2.5 ? fOben : kn.w < 3.5 ? fUnten : kn.w < 4.5 ? fSchuh : kn.w < 5.5 ? vec3(.88) : kn.w < 6.5 ? vec3(.02) : fHaut * vec3(.8, .5, .48);" : ""}`);
-        if (bunt) sh.fragmentShader = "varying vec3 vFig;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vFig;"); };
+            ${bunt ? "vFig = kn.w < .5 ? fHaut : kn.w < 1.5 ? fHaar : kn.w < 2.5 ? fOben : kn.w < 3.5 ? fUnten : kn.w < 4.5 ? fSchuh : kn.w < 5.5 ? vec3(.88) : kn.w < 6.5 ? vec3(.02) : fHaut * vec3(.8, .5, .48); vWeste = vec2(kn.w > 1.5 && kn.w < 2.5 && fOben.r > 1.5 ? 1. : 0., position.y); if (vWeste.x > .5) vFig.r = 1.;" : ""}`);
+        if (bunt) sh.fragmentShader = "varying vec3 vFig; varying vec2 vWeste;\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+          diffuseColor.rgb *= vFig; if (vWeste.x > .9 && (abs(vWeste.y - 1.06) < .028 || abs(vWeste.y - 1.2) < .028)) diffuseColor.rgb = vec3(.8, .82, .8);   // Leuchtstreifen der Warnweste`); };
       m.customProgramCacheKey = () => "figurNah" + bunt; return m; };
     const im = new THREE.InstancedMesh(geo, patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), true), FIG.N); im.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false);
     im.count = 0; im.frustumCulled = false; im.castShadow = true; im.visible = showPeople; scene.add(im);
@@ -3136,6 +3147,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const art = p.k % 7 < 3 ? 1 : 0;
     if (wd < FIG.R) { FIG.z += wd < FIG.r; if (wd < FIG.r && FIG.nah.length && nahFigur(p, art, swing, arm)) return weg(p); }
     const fig = FIG.slots[art], n = fig.n++;
+    if (fig.n > fig.max) { fig.n = fig.max; return; }
     for (const [cls, im] of Object.entries(fig.teile)) { im.setMatrixAt(n, pM);
       const src = cls === "haut" ? [ppl.head, p.k] : cls === "haar" ? [ppl.hair, p.k] : cls === "oben" ? [ppl.body, p.k] : cls === "unten" ? [ppl.hip, p.k] : [ppl.shoe, p.k * 2]; src[0].getColorAt(src[1], _fc); im.setColorAt(n, _fc); }
     fig.pose.setXYZW(n, swing, arm ? arm[1] : -swing * .9, arm ? arm[0] : swing * .9, arm ? -.32 : 0); weg(p); }
@@ -3150,10 +3162,25 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (arm && arm[1]) tx.phone.setMatrixAt(p.t, pL.makeTranslation(0, f.hand[1] + .05, f.hand[2] + .03).premultiply(nM)); else tx.phone.setMatrixAt(p.t, _hide);
       if (p.cap) { const c = f.kopf[1] / .125; tx.cap.setMatrixAt(p.t, pL.makeTranslation(0, f.kopf[0] - .085, f.kopf[2]).multiply(pR.makeScale(c, 1, c * 1.12)).premultiply(nM)); } }
     return true; }
+  // Bauarbeiter: dieselben Figuren mit Warnweste (fOben.r = 2 schaltet im Shader die Leuchtstreifen ein), Arbeitshose und Helm
+  const HELM = (() => { const pr = [[0, .125], [.055, .118], [.1, .085], [.124, .03], [.128, 0], [.165, -.008], [.165, -.02], [.12, -.02]].map(([x, y]) => new THREE.Vector2(x, y)).reverse();
+    const im = new THREE.InstancedMesh(new THREE.LatheGeometry(pr, 14).scale(1, 1, 1.14), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 60); im.count = 0; im.frustumCulled = false; im.castShadow = true; scene.add(im); return im; })();
+  const ARB = { n: 0, liste: [], helm: ["#F2C614", "#F2C614", "#F4F4F0", "#F2C614", "#2F6DB5"].map(c => C(c)), haut: ["#E2B48C", "#C98F66", "#8D5A3B", "#EBC4A2"].map(c => C(c)), haar: ["#2B1D14", "#4A3322", "#15110F"].map(c => C(c)), hose: ["#2D3A55", "#3B4048", "#5A4A38"].map(c => C(c)), weste: C("#FF6A10"), schuh: C("#3A2A1C") };
+  function arbeiter(w) { if (!FIG.an || ARB.liste.length >= 60 || Math.hypot(w.p.x - camera.position.x, w.p.y - camera.position.y, w.p.z - camera.position.z) > FIG.RF) return false; ARB.liste.push(w); return true; }
+  function arbeiterSetzen() {
+    ARB.liste.forEach((w, i) => { const k = w.k, wd = Math.hypot(w.p.x - camera.position.x, w.p.z - camera.position.z), farben = [ARB.haut[k % 4], ARB.haar[k % 3], ARB.weste, ARB.hose[k % 3], ARB.schuh];
+      const pool = FIG.nah.filter(f => !f.frau), f = pool[k % (pool.length || 1)], nah = f && wd < FIG.R && f.n < FIG.N, sl = FIG.slots[0]; let kopf;
+      nM.compose(w.p, _q.setFromEuler(_e.set(0, w.yaw, 0)), _s.setScalar(1));
+      if (nah) { const n = f.n++; f.im.setMatrixAt(n, nM); f.bild.setX(n, w.geht ? ((w.weg / f.schritt + k * .37) % 1) * f.bilder : f.bilder + (k % 5 === 2 ? 2 : 0));
+        farben.forEach((c, t) => f.farben[t].setXYZ(n, t === 2 ? 2 : c.r, c.g, c.b)); kopf = f.kopf; }
+      else { if (sl.n >= sl.max) return; const n = sl.n++, sw = w.geht ? Math.sin(w.weg * 3.8 + k) * .55 : 0; for (const [cls, im] of Object.entries(sl.teile)) { im.setMatrixAt(n, nM); im.setColorAt(n, farben[["haut", "haar", "oben", "unten", "schuh"].indexOf(cls)]); }
+        sl.pose.setXYZW(n, sw, -sw * .9, sw * .9, 0); kopf = [sl.kopf[1], sl.kopf[3] * 1.12, sl.kopf[2]]; }
+      const c = kopf[1] / .108; HELM.setMatrixAt(i, pL.makeTranslation(0, kopf[0] - .1, kopf[2]).multiply(pR.makeScale(c, c, c)).premultiply(nM)); HELM.setColorAt(i, ARB.helm[k % 5]); });
+    HELM.count = ARB.liste.length; HELM.instanceMatrix.needsUpdate = true; if (HELM.instanceColor) HELM.instanceColor.needsUpdate = true; ARB.liste.length = 0; }
   function figurenStart() { FIG.slots.forEach(f => f.n = 0); FIG.nah.forEach(f => f.n = 0); FIG.z = 0; }
-  function figurenEnde() { FIG.r = clamp(FIG.r * (FIG.z > FIG.N ? .93 : FIG.z < FIG.N * .8 ? 1.03 : 1), 6, FIG.R);     // viele Menschen auf einmal: feine Figuren nur für die nächsten
-    FIG.nah.forEach(f => { f.im.count = f.n; f.im.visible = showPeople && f.n > 0; f.im.instanceMatrix.needsUpdate = f.bild.needsUpdate = true; f.farben.forEach(a => a.needsUpdate = true); });
-    FIG.slots.forEach(f => { for (const im of Object.values(f.teile)) { im.count = f.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.visible = showPeople; } f.pose.needsUpdate = true; }); }
+  function figurenEnde() { arbeiterSetzen(); FIG.r = clamp(FIG.r * (FIG.z > FIG.N ? .93 : FIG.z < FIG.N * .8 ? 1.03 : 1), 6, FIG.R);     // viele Menschen auf einmal: feine Figuren nur für die nächsten
+    FIG.nah.forEach(f => { f.im.count = f.n; f.im.visible = f.n > 0; f.im.instanceMatrix.needsUpdate = f.bild.needsUpdate = true; f.farben.forEach(a => a.needsUpdate = true); });
+    FIG.slots.forEach(f => { for (const im of Object.values(f.teile)) { im.count = f.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.visible = f.n > 0; } f.pose.needsUpdate = true; }); }
 
   // ---------- Touristen: an offenen Wahrzeichen auf Vorplätzen – schauen, fotografieren, schlendern, Gruppen mit Fähnchen ----------
   const _hide = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -4566,7 +4593,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
           float fo = 1.0 - exp(-uNebel * I * sw * (1.0 - 0.9 * clr)); gl_FragColor.rgb = mix(gl_FragColor.rgb, uFarbe, clamp(fo, 0.0, 0.97)); }`); };
     const pk = mat.customProgramCacheKey.call(mat); mat.customProgramCacheKey = () => (ganz ? "nebelg|" : "nebel|") + pk; mat.needsUpdate = true; }
   // Bäume, Autos und Menschen: Farbe je Stück (siehe nebelPatch „ganz“)
-  function kleinSet() { const k = new Set([treeI, trunkI, AUTO.taxi]); ARTEN.liste.forEach(A => [A.ast, A.bl, A.astM, A.blM].forEach(x => k.add(x)));
+  function kleinSet() { const k = new Set([treeI, trunkI, AUTO.taxi, HELM]); ARTEN.liste.forEach(A => [A.ast, A.bl, A.astM, A.blM].forEach(x => k.add(x)));
     AUTO.typen.forEach(t => Object.values(t.teile).forEach(x => k.add(x))); FIG.slots.forEach(f => Object.values(f.teile).forEach(x => k.add(x))); FIG.nah.forEach(f => k.add(f.im)); return k; }
   function nebelAlle() { scene.traverse(o => { if (!(o.isMesh || o.isInstancedMesh) || !o.material || o.userData.noNebel) return;
     if (o.isInstancedMesh && o.userData.klein == null) o.userData.klein = kleinSet().has(o);
