@@ -55,9 +55,18 @@
   // Fällige Karten: im Kasten (Fach ≥ 1) und Fälligkeit erreicht; niedrige Fächer zuerst, dann die ältesten
   function isDue(c, now) { return c.level > 0 && c.due <= now; }
   function dueOrder(a, b) { return a.level - b.level || a.due - b.due; }
+  // Grammatik-Bausteine für die Wahrzeichen der Welt: jede Fehlerquelle (gcat, Stufe 1–5) und jedes Thema ohne Fehlerquellen (gram, Fach 1–7).
+  // Behalten zählt mehr als einmal richtig: Stufe 2 → 1, 3 → 3, 4 → 5, ab 5 → 8 Bausteine.
+  const BAUSTEINE = [0, 0, 1, 3, 5, 8];
+  function grammatikBausteine(gcat, gram) {
+    let n = 0; const wert = lv => BAUSTEINE[Math.max(0, Math.min(5, Math.floor(+lv || 0)))];
+    for (const lang of Object.values(gcat || {})) for (const t of Object.values(lang || {})) for (const c of Object.values(t || {})) n += wert(c && c.lv);
+    for (const [l, lang] of Object.entries(gram || {})) for (const [id, t] of Object.entries(lang || {})) if (!Object.keys(((gcat || {})[l] || {})[id] || {}).length) n += wert(t && t.box);
+    return n;
+  }
   // Heute 0 Uhr (Ortszeit) zu einem Zeitpunkt
   function dayStart(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
 
-  const api = { DAY, INTERVAL, FACH_MAX, FW, fRecall, fIvl, fInit, fsrs, fachFor, gradeCard, restCard, isDue, dueOrder, dayStart };
+  const api = { DAY, INTERVAL, FACH_MAX, FW, fRecall, fIvl, fInit, fsrs, fachFor, gradeCard, restCard, isDue, dueOrder, dayStart, grammatikBausteine };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.LERN = api;
 })(typeof self !== "undefined" ? self : this);

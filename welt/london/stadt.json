@@ -18,6 +18,7 @@
  ],
  "kacheln": "kacheln/",
  "daecher": "daecher-",
+ "bausteinTeiler": 2,
  "teilnamen": {
   "greenwich": "Greenwich",
   "camden": "Camden"

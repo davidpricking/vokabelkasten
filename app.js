@@ -2086,6 +2086,7 @@ function renderWelt() {
     review: (id, ok) => { const c = S.cards.find(x => x.id === id); if (!c) return null; const d = dayLog(); d.ans++; if (ok) d.right++; if (c.level > 0 && c.due <= Date.now()) { grade(c, ok ? "good" : "bad"); c.seen = Date.now(); } save(); return c.level; },
     soundOn: () => !!S.sound,
     streak: liveStreak, gram: () => Object.values(S.gcat || {}).reduce((n, lang) => n + Object.values(lang).reduce((m, t) => m + Object.values(t).filter(c => c && c.lv >= 3).length, 0), 0),
+    gramPunkte: () => LERN.grammatikBausteine(S.gcat, S.gram),   // Grammatik baut die Wahrzeichen (welt/stadt.js)
     treasure: { ready: treasureReady(), day: dayKey(), claim: () => { dayLog().treasure = 1; earnPack({ up: 6, sat: 1 }, true); save(); } },
     say: canSpeak ? t => say(t, PROFIL.weltSay || "en-GB") : null,
     sound: k => sound(k), confetti,
