@@ -369,7 +369,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const est = kind === 6 ? 4 + hash(i) * 3 : a < 25 ? 3.2 : (g > (HL?.height ?? 60) * .55 ? 2 + Math.floor(hash(i) * 3) : 4 + Math.floor(hash(i + 7) * 3)) * 3.1 + .8;
     const df = data.dach?.[i] || null, h = df ? (df.length > 2 ? Math.max(df[5], df[6]) : df[1]) / 10 : row[0] ? row[0] / 10 : est;   // gemessen: h bis zum First
     let d = 0, dd = 1e9; DIST.forEach(([, x, z, bonus], k) => { const q = Math.hypot(cx - x, cz - z) - bonus; if (q < dd) { dd = q; d = k; } });
-    meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d, df, dach: data.dachstoff ? +data.dachstoff[i] || 0 : 0 };
+    meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d, df, dach: data.dachstoff ? +data.dachstoff[i] || 0 : 0, st: data.stockwerke ? parseInt(data.stockwerke[i], 36) || 0 : 0 };
   }
   // Plätze aus rotem Ziegel mit Werksteinecken und hohen Schieferdächern (Place des Vosges): Häuser im Ring [innen, außen] um das Wahrzeichen
   (data.landmarks || []).forEach(mk => { if (!mk.ziegel) return; const cr = Math.cos(mk.rot || 0), sr = Math.sin(mk.rot || 0), [ri, ra] = mk.ziegel;
@@ -505,8 +505,22 @@ async function openCity(cityUrl, root, api, opt = {}) {
     }
   }, !night);
   const facT = facade(false), facF = facade(false, true), facN = facade(true); [facT, facF, facN].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; dispose.push(t); });
-  const wallMat = new THREE.MeshLambertMaterial({ map: facT, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 });
-  const wallMatF = new THREE.MeshLambertMaterial({ map: facF, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 });   // mit Geranien (ab Fach 5)
+  // Fensterglas spiegelt tagsüber den Himmel, flach von der Seite gesehen stärker (Fresnel). Glas = dunkles Blaugrau im Fassadenbild (David 23.12.)
+  const GLANZ = { value: 1 };
+  function glasPatch(mat) { if (mat.userData.glas) return mat; mat.userData.glas = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
+    mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); sh.uniforms.uGlanz = GLANZ;
+      sh.fragmentShader = "uniform float uGlanz;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+        float glas = 0.0;
+        #ifdef USE_MAP
+        { vec3 sc = sampledDiffuseColor.rgb; float lm = dot(sc, vec3(0.3, 0.59, 0.11)); float bd = sc.b - sc.r; glas = step(lm, 0.22) * smoothstep(0.03, 0.055, bd) * (1.0 - smoothstep(0.15, 0.19, bd)); }   // Fensterläden sind blauer und heller: nicht Glas
+        #endif`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
+        #ifdef USE_FOG
+        { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); fr = 0.2 + 0.8 * fr * fr * fr;
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.92, glas * fr * uGlanz * 0.5); }
+        #endif`); };
+    mat.customProgramCacheKey = () => pk + "|glas"; mat.needsUpdate = true; return mat; }
+  const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: facT, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));
+  const wallMatF = glasPatch(new THREE.MeshLambertMaterial({ map: facF, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));   // mit Geranien (ab Fach 5)
   // Erdgeschoss: untere Bildhälfte Ladenfronten und Haustüren (eine Achse je 3,6 m), obere Hälfte schmiedeeisernes Balkongitter (durchsichtig zwischen den Stäben)
   const shopTex = night => canvasTex(256 * (night ? 1 : FQ), 128 * (night ? 1 : FQ), g => {
     if (!night) g.scale(FQ, FQ); g.clearRect(0, 0, 256, 128); g.fillStyle = night ? "#000" : "#E6DCCB"; g.fillRect(0, 60, 256, 68); if (night) g.fillRect(0, 0, 256, 128);
@@ -574,18 +588,22 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const sg = sa > 0 ? 1 : -1;                                   // Außennormale einer Kante (dx, dz) ist sg·(dz, −dx)
     // Dach mit First (gemessene oder übliche Form); die Wände reichen dann bis unter die Dachfläche (Giebel)
     const FD = m.df?.length > 2 ? dachBau(pts, m.df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])) : null, gT = m.g + oy;
+    // Fensterreihen = echte Stockwerke (Paris: BD TOPO), sonst aus der Höhe; immer ganze Reihen, keine halben Fenster unter dem Dach (David 23.12.)
+    const upH = top - split, nF = (() => { const g = Math.max(1, Math.round(upH / 3.1)); if (!m.st) return g; for (const k of [m.st - (split > lo ? 1 : 0), m.st - (split > lo ? 2 : 1)]) if (k >= 1 && upH / k >= 2.6 && upH / k <= 4.4) return k; return g; })(), fh = upH / nF;
     const GV = gnd === walls ? 1 : .5; let u = 0, longest = 0, le = 0;                // Erdgeschoss-Bild: untere Hälfte Läden, obere Balkongitter
-    const quad = (bag, x0, z0, x1, z1, y0, y1, nx, nz, u0, u1, v0, v1, c) => [[x0, y0, z0, u0, v0], [x1, y0, z1, u1, v0], [x1, y1, z1, u1, v1], [x0, y0, z0, u0, v0], [x1, y1, z1, u1, v1], [x0, y1, z0, u0, v1]]
-      .forEach(([x, y, z, uu, vv]) => vert(bag, x + ox, y, z + oz, nx, 0, nz, c, i, uu, vv));
+    // fb < 1: unten dunkler (am Wandfuß kommt weniger Himmelslicht an), Häuser stehen dann fest auf der Straße
+    const quad = (bag, x0, z0, x1, z1, y0, y1, nx, nz, u0, u1, v0, v1, c, fb = 1) => { const cb = fb < 1 ? c.clone().multiplyScalar(fb) : c;
+      [[x0, y0, z0, u0, v0, cb], [x1, y0, z1, u1, v0, cb], [x1, y1, z1, u1, v1, c], [x0, y0, z0, u0, v0, cb], [x1, y1, z1, u1, v1, c], [x0, y1, z0, u0, v1, c]]
+        .forEach(([x, y, z, uu, vv, cc]) => vert(bag, x + ox, y, z + oz, nx, 0, nz, cc, i, uu, vv)); };
     for (let k = 0; k < n; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < .05) continue;
       if (len > longest) { longest = len; le = k; }
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, u0 = u / 14.4, u1 = (u + len) / 14.4;
-      if (split > lo) quad(gnd, x0, z0, x1, z1, lo, split, nx, nz, u0, u1, ((lo - split) / 3.8 + 1) * GV, GV, wc);
+      if (split > lo) quad(gnd, x0, z0, x1, z1, lo, split, nx, nz, u0, u1, ((lo - split) / 3.8 + 1) * GV, GV, wc, .68);
       if (FD) { const S = FD.wand(pts[k], pts[(k + 1) % n]), ud = q => u + Math.hypot(q[0] - x0, q[1] - z0);
         for (let q = 0; q + 1 < S.length; q++) { const a = S[q], b = S[q + 1], ya = Math.max(split, gT + a[2]), yb = Math.max(split, gT + b[2]), ua = ud(a) / 14.4, ub = ud(b) / 14.4;
           [[a, split, ua], [b, split, ub], [b, yb, ub], [a, split, ua], [b, yb, ub], [a, ya, ua]].forEach(([p, y, uu]) => vert(walls, p[0] + ox, y, p[1] + oz, nx, 0, nz, wc, i, uu, (y - split) / 12.4)); } }
-      else quad(walls, x0, z0, x1, z1, split, top, nx, nz, u0, u1, 0, (top - split) / 12.4, wc);
+      else quad(walls, x0, z0, x1, z1, split, top, nx, nz, u0, u1, 0, nF / 4, wc, split > lo ? 1 : .8);
       u += len;
     }
     // Dach: Mansarde aus Zink (Ring nach innen geschoben), bei verwinkelten Grundrissen ein flaches Dach mit Brüstung
@@ -626,7 +644,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     for (let k = 0; k < n; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < 4) continue;
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, ry = Math.atan2(-(z1 - z0), x1 - x0), mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz;
-      for (const f of [2, 5]) if (!LONDON && m.h > f * 3.1 + 4 && split > lo) { const y = gy0 + 3.8 + (f - 1) * 3.1; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); 
+      for (const f of [2, 5]) if (!LONDON && nF >= f && split > lo) { const y = split + (f - 1) * fh; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); 
         if (GV === 1) box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i);
         else { const ex = (x1 - x0) / len, ez = (z1 - z0) / len, A = [x0 + ex * .2 + nx * .88, z0 + ez * .2 + nz * .88], B = [x1 - ex * .2 + nx * .88, z1 - ez * .2 + nz * .88], W = C("#FFFFFF"); quad(gnd, A[0], A[1], B[0], B[1], y + .07, y + 1, nx, nz, 0, (len - .4) / 14.4, .54, .998, W);   // Gitter mit Stäben, dazu die kurzen Seiten
           for (const Q of [A, B]) quad(gnd, Q[0], Q[1], Q[0] - nx * .86, Q[1] - nz * .86, y + .07, y + 1, ex, ez, 0, .06, .54, .998, W); } }
@@ -692,6 +710,19 @@ async function openCity(cityUrl, root, api, opt = {}) {
     car.forEach(r => { line(r); g.strokeStyle = "#8F877B"; g.lineWidth = (r.w + (span < 200 ? .3 : .5)) * S; g.stroke(); });            // Bordstein
     car.forEach(r => { line(r); g.strokeStyle = r.k === 1 ? "#77746F" : "#6B6966"; g.lineWidth = r.w * S; g.stroke(); });
     car.filter(r => r.k > 1 && r.w >= 9).forEach(r => { line(r); g.strokeStyle = "rgba(245,243,235,.85)"; g.lineWidth = Math.max(1, .18 * S); g.setLineDash([3 * S, 4 * S]); g.stroke(); g.setLineDash([]); });
+    // Nur im scharfen Nahbild: Zebrastreifen an Kreuzungen und Gullys am Bordstein (David 23.12.)
+    if (S >= 3) { const KN = new Map(), kk = ([x, z]) => Math.round(x * 2) * 100003 + Math.round(z * 2);
+      for (const r of car) r.p.forEach((q, k) => KN.set(kk(q), (KN.get(kk(q)) || 0) + (k === 0 || k === r.p.length - 1 ? 1 : 2)));
+      g.strokeStyle = "rgba(246,244,238,.92)"; g.lineCap = "butt";
+      for (const r of car) { if (r.w < 5) continue;
+        r.p.forEach((q, k) => { if ((KN.get(kk(q)) || 0) < 3) return;
+          for (const j of [k - 1, k + 1]) { const o = r.p[j]; if (!o) continue; const dx = o[0] - q[0], dz = o[1] - q[1], L = Math.hypot(dx, dz); if (L < 12) continue;
+            const ux = dx / L, uz = dz / L, d = r.w / 2 + 3.5, cx = q[0] + ux * d, cz = q[1] + uz * d, hw = r.w / 2 - .3;
+            g.beginPath(); g.moveTo(XX(cx - uz * hw), XZ(cz + ux * hw)); g.lineTo(XX(cx + uz * hw), XZ(cz - ux * hw)); g.lineWidth = 3 * S; g.setLineDash([.5 * S, .5 * S]); g.stroke(); g.setLineDash([]); } }); }
+      g.fillStyle = "#3B3A38";
+      for (const r of car) for (let k = 1; k < r.p.length; k++) { const [ax, az] = r.p[k - 1], [bx, bz] = r.p[k], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+        for (let t = 9 + hash(ax + az) * 10; t < L - 6; t += 24) for (const sd of [-1, 1]) { const e = sd * (r.w / 2 - .35), x = ax + ux * t - uz * e, z = az + uz * t + ux * e; g.fillRect(XX(x) - .3 * S, XZ(z) - .3 * S, .6 * S, .6 * S); } }
+      g.lineCap = "round"; }
     sel(BD.rail).forEach(a => { const p = a.p; g.strokeStyle = "#B3AEA6"; g.lineWidth = 6 * S; pth(p); g.stroke(); });
   }
   const TX = lite ? 1536 : small ? 2048 : 4096, groundT = canvasTex(TX, TX, g => paintGround(g, TX, -EXT, -EXT, 2 * EXT));
@@ -816,7 +847,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const inRing = (x, z, q) => { let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; return c; };
   // Begehbar ist, was im Bodenbild als Platz, Weg, Straße oder Gehsteig gemalt ist
   const BELAG = Raster(); BD.plazas.forEach(a => BELAG.rein(...a.b, { q: a.p }));
-  BD.roads.forEach(r => { const w = r.w / 2 + (r.k > 0 && r.k < 4 ? 1.6 : .3); for (let k = 1; k < r.p.length; k++) { const [ax, az] = r.p[k - 1], [bx, bz] = r.p[k]; BELAG.rein(Math.min(ax, bx) - w, Math.min(az, bz) - w, Math.max(ax, bx) + w, Math.max(az, bz) + w, { ax, az, dx: bx - ax, dz: bz - az, w }); } });
+  BD.roads.forEach(r => { const w = r.w / 2 + (r.k > 0 && r.k < 4 ? 2 : .3); for (let k = 1; k < r.p.length; k++) { const [ax, az] = r.p[k - 1], [bx, bz] = r.p[k]; BELAG.rein(Math.min(ax, bx) - w, Math.min(az, bz) - w, Math.max(ax, bx) + w, Math.max(az, bz) + w, { ax, az, dx: bx - ax, dz: bz - az, w }); } });
   const belagBei = (x, z) => BELAG.bei(x, z).some(o => { if (o.q) return inRing(x, z, o.q); const f = clamp(((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1), 0, 1); return Math.hypot(x - o.ax - o.dx * f, z - o.az - o.dz * f) <= o.w; });
   // Hindernisse: Linien (Zäune, Mauern, Hecken, Beckenränder) und Kreise (Bänke, Stühle, Tische, Bäume, Laternen …)
   const HIND = Raster(), linie = (x0, z0, x1, z1, b) => { const w = b / 2 + .25; HIND.rein(Math.min(x0, x1) - w, Math.min(z0, z1) - w, Math.max(x0, x1) + w, Math.max(z0, z1) + w, { ax: x0, az: z0, dx: x1 - x0, dz: z1 - z0, w }); }, kreis = (x, z, r) => HIND.rein(x - r - 3, z - r - 3, x + r + 3, z + r + 3, { x, z, r });
@@ -1145,7 +1176,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       const r = hash(a * 31 + b * 7 + .5); if (r < .38) { y.fillStyle = r < .08 ? "#B8C8FF" : r < .2 ? "#FFD9A0" : "#FFC070"; y.fillRect(X + 21, Y + 13, 22, 36); } }
     x.fillStyle = "#fff"; x.fillRect(0, 0, 8, 8); y.fillStyle = "#000"; y.fillRect(0, 0, 8, 8);   // Ecke für Dächer: weiß, nie beleuchtet
     const winTex = cvTex(cA, true), litTex = cvTex(cB, true), RUV = [1 / 64 / WN * 3, 1 - 1 / 64 / WN * 3];
-    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 }), vcMat = dachPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 })), vcMat = dachPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
     let NI = 0;
     const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }, vor = m.material.onBeforeCompile, vk = m.material.userData.dach ? "d" : ""; c.userData = { fade: 1, F, I };
       c.onBeforeCompile = (sh, r) => { vor?.call(c, sh, r); sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
@@ -1178,15 +1209,17 @@ async function openCity(cityUrl, root, api, opt = {}) {
       for (let fi = 0; fi < raw.h.length; fi++) { const f = raw.h[fi], rings = []; let x = 0, z = 0, k = 1; while (k < f.length) { const n = f[k++], r = []; for (let q = 0; q < n; q++, k += 2) { x += f[k]; z += f[k + 1]; r.push([ox + x / 4 * t.sx, oz + z / 4]); } rings.push(r); }
         const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz)) || CLR.some(m => Math.hypot(m.x - cx, m.z - cz) < m.clear) || WEG.some(f => f(cx, cz))) continue;
         let hh = (f[0] % 1000) / 2; for (const q of FERN) if (Math.hypot(q.x - cx, q.z - cz) < (q.art === "pyramide" ? 8 : q.rw || 25)) { if (q.art === "pyramide" || q.art === "weg") hh = -1; else if (q.haus) hh = q.haus; } if (hh < 0) continue;
-        H.push({ h: hh, rc: Math.floor(f[0] / 1000), da: raw.d ? +raw.d[fi] || 0 : 0, pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
+        H.push({ h: hh, rc: Math.floor(f[0] / 1000), da: raw.d ? +raw.d[fi] || 0 : 0, st: raw.s ? parseInt(raw.s[fi], 36) || 0 : 0, pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
       if (LONDON) formen(H); t.H = H; }
     // Wand von a nach b (außen links), Dach auf Höhe; Mansarde bei hohen Häusern
     function buildHouses(t, win) { const WP = [], WU = [], WC = [], RP = [], RC = [];
+      let KST = 0;
       const wall = (ax, az, bx, bz, y0, y1, c, u0) => { const l = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(l / 3.2)); WP.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
-        const v0 = u0 / 3.1 / WN, v1 = (y1 - y0 + u0) / 3.1 / WN, uu = u / WN, o = hash(ax * .37 + az * .11); WU.push(o, v0, o + uu, v0, o + uu, v1, o, v0, o + uu, v1, o, v1); for (let k = 0; k < 6; k++) WC.push(c.r, c.g, c.b); };
+        const hv = Math.max(.5, y1 - y0 + u0), g = Math.max(1, Math.round(hv / 3.1)), nf = [KST, KST - 1].find(k => k >= 1 && hv / k >= 2.6 && hv / k <= 4.4) || g, fk = hv / nf;   // ganze Fensterreihen, echte Stockwerke wenn bekannt
+        const v0 = u0 / fk / WN, v1 = nf / WN, uu = u / WN, o = hash(ax * .37 + az * .11); WU.push(o, v0, o + uu, v0, o + uu, v1, o, v0, o + uu, v1, o, v1); for (let k = 0; k < 6; k++) { const f = k === 0 || k === 1 || k === 3 ? .78 : 1; WC.push(c.r * f, c.g * f, c.b * f); } };   // Wandfuß dunkler
       // Dreieck mit Vorderseite nach oben in die Dachliste
       const upT = (A, B, Cc, r) => { if ((B[2] - A[2]) * (Cc[0] - A[0]) - (B[0] - A[0]) * (Cc[2] - A[2]) < 0) [B, Cc] = [Cc, B]; for (const q of [A, B, Cc]) { RP.push(q[0], q[1], q[2]); RC.push(r.r, r.g, r.b); } };
-      for (const { h, rc, da, pts, holes, sd, y, df } of t.H) { const c = STONE[sd % STONE.length], r = !rc && da === 1 ? DACHZ[sd % 3] : !rc && da === 2 ? DACHS[sd % 3] : roofOf(rc, sd), ccw = ccwOf(pts), top = y + 2.5 + h, u0 = -2.2;
+      for (const { h, rc, da, st, pts, holes, sd, y, df } of t.H) { KST = st || 0; const c = STONE[sd % STONE.length], r = !rc && da === 1 ? DACHZ[sd % 3] : !rc && da === 2 ? DACHS[sd % 3] : roofOf(rc, sd), ccw = ccwOf(pts), top = y + 2.5 + h, u0 = -2.2;
         if (df) { const D = dachBau(pts, df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])), yb = y + 2.5;
           for (const f of D.flaechen) for (const [px, py, pz] of f.p) { RP.push(px, yb + py, pz); RC.push(r.r, r.g, r.b); }
           for (let k = 0; k < pts.length; k++) { const S = D.wand(pts[k], pts[(k + 1) % pts.length]); if (!ccw) S.reverse();
@@ -3691,13 +3724,13 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Straßen (OSM) als Netz: Knoten auf 0,5-m-Raster zusammengelegt. Gehen folgt der Straße; an Kreuzungen geht es in die Straße, in die man schaut.
   const geh = { an: false, yaw: 0, pitch: -.05, zieh: 0, v: 0, ziel: 0, a: null, b: null, s: 0, y: 0, netz: null, f: null, soll: 0, seit: 99, ox: 0, oz: 0 };   // f: {x, z, weg}, solange man frei neben den Straßen geht
   function gehNetz() { if (geh.netz) return geh.netz; const K = new Map(), kn = (x, z) => { const k = Math.round(x * 2) * 100003 + Math.round(z * 2); let n = K.get(k); if (!n) K.set(k, n = { x, z, nb: [] }); return n; };
-    data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) { const a = kn(p[k - 1][0], p[k - 1][1]), b = kn(p[k][0], p[k][1]); if (a !== b && !a.nb.includes(b)) { a.nb.push(b); b.nb.push(a); } } });
+    data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) { const a = kn(p[k - 1][0], p[k - 1][1]), b = kn(p[k][0], p[k][1]); if (a !== b && !a.nb.includes(b)) { a.nb.push(b); b.nb.push(a); const w = r[1] >= 1 && r[1] <= 3 ? r[0] / 10 : 0; (a.w ||= new Map()).set(b, w); (b.w ||= new Map()).set(a, w); } } });
     return geh.netz = [...K.values()].filter(n => n.nb.length); }
   const winkel = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
   const richtung = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
   const besteNb = (n, yaw, ohne) => { let best = null, bw = 1e9; for (const c of n.nb) { if (c === ohne && n.nb.length > 1) continue; const w = Math.abs(winkel(yaw, richtung(n, c))); if (w < bw) { bw = w; best = c; } } return best; };
   // Frei gehen (David 23.12.2026: auf dem Platz am Observatorium ging es nicht weiter): Auf Plätzen und breiten Wegen geht es frei
-  // in Blickrichtung, nicht über Wiesen (Davids Wunsch). Häuser, Wahrzeichen, Wasser und der Rand der Stadt halten auf; Zäune nicht, sonst säße man zwischen ihnen fest.
+  // in Blickrichtung, nicht über Wiesen (Davids Wunsch). Häuser, Wahrzeichen, Wasser, Zäune, Möbel und der Rand der Stadt halten auf.
   const hausBei = (() => { let G = null; const K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
     return (x, z) => { if (!G) { G = new Map(); meta.forEach((m, i) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [px, pz] of m.pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
         for (let a = Math.floor(x0 / 25); a <= Math.floor(x1 / 25); a++) for (let b = Math.floor(z0 / 25); b <= Math.floor(z1 / 25); b++) { const k = a * 100003 + b; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } }); }
@@ -3716,7 +3749,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     return true; }
   // Steht auf dem Weg eine Bank, ein Stuhl, ein Baum …, geht man seitlich vorbei: quer zur Laufrichtung (dx, dz) verschobene Stelle
   function umGehen(x, z, dx, dz) { let best = 0; for (const o of HIND.bei(x, z)) { if (o.r == null || o.r > 2) continue; const R = o.r + .35, ex = x - o.x, ez = z - o.z, l = Math.abs(ex * dx + ez * dz), q = ex * dz - ez * dx; if (l > R + 1.2 || Math.abs(q) > R) continue;
-      const f = clamp((R + 1.2 - l) / 1.2, 0, 1), sd = q < 0 ? -1 : 1, geht = v => !HIND.bei(x, z).some(i => i.r == null && kreuzt(x, z, x + dz * v * 1.1, z - dx * v * 1.1, i) >= 0);
+      const f = clamp((R + 1.2 - l) / 1.2, 0, 1), sd = q < 0 ? -1 : 1, geht = v => !hausBei(x + dz * v, z - dx * v) && !HIND.bei(x, z).some(i => i.r == null && kreuzt(x, z, x + dz * v * 1.1, z - dx * v * 1.1, i) >= 0);
       const v = [(sd * R - q) * f, (-sd * R - q) * f].find(geht) || 0; if (Math.abs(v) > Math.abs(best)) best = v; } return best; }   // nicht durch einen Zaun ausweichen, dann lieber zur anderen Seite
   // Beim Losgehen: dorthin, wohin man schaut. Nach hinten: Straße zurück. Zur Seite: frei über den Platz, wenn dort 3 m Platz ist (sonst weiter der Straße nach)
   function gehLos() { geh.ziel = 1; geh.soll = geh.yaw; geh.seit = 0; if (geh.f) return aufStrasse(); const w = Math.abs(winkel(geh.yaw, richtung(geh.a, geh.b))), p = gehPos();
@@ -3729,10 +3762,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Liegt eine Straße direkt vor den Füßen und führt in Blickrichtung weiter, geht es auf ihr weiter
   function aufStrasse() { const { x, z } = geh.f;
     for (const a of gehNetz()) for (const b of a.nb) { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || .01, t = ((x - a.x) * dx + (z - a.z) * dz) / L; if (t < 0 || t > L) continue;
-      const q = Math.abs((x - a.x) * dz - (z - a.z) * dx) / L; if (q > .8 && (q > 2 || BD.plazas.some(o => x > o.b[0] && x < o.b[2] && z > o.b[1] && z < o.b[3])) || Math.abs(winkel(geh.yaw, richtung(a, b))) > .5 || b.nb.length < 2 && L - t < 15) continue;
+      const q = Math.abs((x - a.x) * dz - (z - a.z) * dx) / L; if (q > .8 && (q > Math.max(2, a.w?.get(b) ? a.w.get(b) / 2 + 2.2 : 0) || BD.plazas.some(o => x > o.b[0] && x < o.b[2] && z > o.b[1] && z < o.b[3])) || Math.abs(winkel(geh.yaw, richtung(a, b))) > .5 || b.nb.length < 2 && L - t < 15) continue;
       Object.assign(geh, { a, b, s: t, f: null, ox: x - a.x - dx * t / L, oz: z - a.z - dz * t / L }); return; } }
   // Los geht es auf dem Straßenstück a → b, s Meter hinter a
-  function gehenBei(a, b, s) { Object.assign(geh, { an: true, f: null, ox: 0, oz: 0, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b) }); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
+  function gehenBei(a, b, s) { Object.assign(geh, { an: true, f: null, ox: 0, oz: 0, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b) }); seitlich(1); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
     camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); }
   // Doppelt getippt: nächste Straße zur getippten Stelle suchen und dort weitergehen, Blick möglichst wie bisher
   function hierhin(e) { if (tour || fly || inRoom || runde || geh.sprung) return; const N = gehNetz(); if (!N.length) return;
@@ -3758,13 +3791,20 @@ async function openCity(cityUrl, root, api, opt = {}) {
       cam.tx = p.x; cam.tz = p.z; cam.ty = hAt(p.x, p.z); cam.dist = 160; cam.pol = .95; cam.az = geh.yaw + Math.PI; cam.frei = true; placeCam(); $("#s-fade").classList.remove("on"); }, 380); }
   // Flug (⌂, Aufträge, Wahrzeichen) beendet das Spazieren sofort; die Kamera startet dann über dem Spaziergänger
   function gehenSofortAus() { geh.an = false; geh.ziel = 0; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); cam.ty = hAt(cam.tx, cam.tz); cam.dist = Math.max(cam.dist, 120); }
-  const gehPos = () => { if (geh.f) return { x: geh.f.x, z: geh.f.z, L: 0 }; const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || 1, f = clamp(geh.s / L, 0, 1); const dx = (geh.b.x - geh.a.x) / L, dz = (geh.b.z - geh.a.z) / L, x = geh.a.x + dx * L * f + geh.ox, z = geh.a.z + dz * L * f + geh.oz, q = umGehen(x, z, dx, dz); return { x: x + dz * q, z: z - dx * q, L }; };
+  const gehMitte = () => { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || 1, f = clamp(geh.s / L, 0, 1), dx = (geh.b.x - geh.a.x) / L, dz = (geh.b.z - geh.a.z) / L; return { x: geh.a.x + dx * L * f, z: geh.a.z + dz * L * f, dx, dz, L }; };
+  const gehPos = () => { if (geh.f) return { x: geh.f.x, z: geh.f.z, L: 0 }; const m = gehMitte(), x = m.x + geh.ox, z = m.z + geh.oz, q = umGehen(x, z, m.dx, m.dz); return { x: x + m.dz * q, z: z - m.dx * q, L: m.L }; };
+  // Auf dem Gehweg rechts neben der Fahrbahn gehen, an Ecken weich hinüber (David 23.12.); wo dort ein Haus, Zaun oder eine Mauer steht, näher an die Mitte.
+  // Dasselbe schwenkt nach einem Platz sanft auf den Weg ein
+  function seitlich(kf) { const m = gehMitte(), rw = geh.a.w?.get(geh.b) || 0, off = rw ? rw / 2 + 1.6 : 0, ok = (x, z, ox, oz) => !hausBei(x + ox * 1.1, z + oz * 1.1) && !HIND.bei(x + ox, z + oz).some(o => o.r == null && kreuzt(x, z, x + ox * 1.1, z + oz * 1.1, o) >= 0);
+    let k = off ? 1 : 0; for (; k > .05; k -= .2) if ([0, 1.5].every(v => ok(m.x + m.dx * v, m.z + m.dz * v, -m.dz * off * k, m.dx * off * k))) break; if (k < .05) k = 0;
+    geh.ox += (-m.dz * off * k - geh.ox) * kf; geh.oz += (m.dx * off * k - geh.oz) * kf;
+    for (let n = 0; n < 12 && !hausBei(m.x, m.z) && !ok(m.x, m.z, geh.ox, geh.oz); n++) { geh.ox *= .75; geh.oz *= .75; } }
   function gehStep(dt) {
     const jetzt = performance.now(); if (dt > 0) dt = Math.min(.25, (jetzt - (geh.t0 || jetzt)) / 1000) || dt; geh.t0 = jetzt;   // echte Zeit: auch bei wenig Bildern pro Sekunde gleich schnell
     geh.v += (geh.ziel * 5 - geh.v) * Math.min(1, dt * 4);    // 5 m/s, weich anfahren und bremsen
-    let weg = geh.v * dt, n = 0; geh.seit += weg; { const k = Math.exp(-weg * .4); geh.ox *= k; geh.oz *= k; }   // nach dem Platz sanft auf die Wegmitte einschwenken
+    let weg = geh.v * dt, n = 0; geh.seit += weg;
     if (geh.f) { if (weg > .001) freiSchritt(weg); weg = 0; }
-    if (weg > .001 && !geh.f) { const p = gehPos(); if (!wegFrei(p.x, p.z, richtung(geh.a, geh.b), weg + .5, true)) { weg = 0; geh.v = 0; } }   // Wand oder Zaun quer über dem Weg
+    if (weg > .001 && !geh.f) { const p = gehMitte(); if (!wegFrei(p.x, p.z, richtung(geh.a, geh.b), weg + .5, true)) { weg = 0; geh.v = 0; } }   // Wand oder Zaun quer über dem Weg
     while (weg > 0 && n++ < 20) { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || .01, rest = L - geh.s;
       if (weg < rest) { geh.s += weg; weg = 0; break; }
       weg -= rest; const c = besteNb(geh.b, geh.yaw, geh.a), blick = geh.seit < 15 ? geh.soll : geh.yaw, quer = c && Math.abs(winkel(blick, richtung(geh.b, c))) > .8;   // gleich nach dem Losgehen zählt, wohin man da geschaut hat
@@ -3773,6 +3813,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       geh.a = geh.b; geh.b = c; geh.s = 0; }
     geh.zieh = Math.max(0, geh.zieh - dt);
     if (!geh.f && geh.v > .3 && geh.zieh <= 0) geh.yaw += winkel(geh.yaw, richtung(geh.a, geh.b)) * Math.min(1, dt * 2.5);   // Blick folgt der Straße, solange man nicht selbst dreht
+    if (!geh.f) seitlich(dt > 0 ? Math.min(1, dt * 2.5) : 0);
     const p = gehPos(), gy = hAt(clamp(p.x, -EXTW, EXTW), clamp(p.z, -EXTW, EXTW)) + 1.6; geh.y += (gy - geh.y) * Math.min(1, dt * 8 || 1);
     const bob = Math.sin(T * 9) * Math.min(1, geh.v / 5) * .04;
     camera.position.set(p.x, geh.y + bob, p.z); const cp = Math.cos(geh.pitch);
@@ -3980,7 +4021,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     sun.userData.dir = new THREE.Vector3(Math.sin(az * r) * Math.cos(alt * r), Math.sin(alt * r), -Math.cos(az * r) * Math.cos(alt * r));
     sun.color.copy(sky.sun); sun.intensity = sky.sunI; hemi.color.copy(sky.hemi); hemi.groundColor.copy(sky.ground); hemi.intensity = sky.hemiI;
     scene.fog.color.copy(sky.hor); el.style.background = `linear-gradient(#${sky.top.getHexString()},#${sky.hor.getHexString()} 75%)`;
-    NIGHT = sky.night; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
+    NIGHT = sky.night; GLANZ.value = 1 - NIGHT; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
     car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k]) => m.emissiveIntensity = NIGHT * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
     if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT); if (xmas) xmas.material.opacity = NIGHT > .15 ? Math.min(1, NIGHT * 1.3) : 0;
     skyC.forEach(c => c.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7));
@@ -4449,17 +4490,20 @@ async function openCity(cityUrl, root, api, opt = {}) {
   function rPinAn(p, lv) { rPin.material.color.set(lv ? FC[lv] : "#FFFFFF"); rPin.userData.y = p.y + 9; rPin.position.set(p.x, p.y + 9, p.z); rPin.visible = true; }
   function rVor(k) { const s = runde?.stops[k]; if (!s) { preP = null; kach?.pre(null); return; } const p = rPos(s); preP = p; kach?.pre(p.x, p.z); }
   // ---------- Fotoreihen-Probe (17.12.): Nebel wie echter Bodennebel (Höhennebel mit Schwaden), der um gebaute Häuser aufreißt ----------
-  const NB = { uNebel: { value: 0 }, uFall: { value: 1 / 9 }, uBase: { value: 0 }, uMask: { value: null }, uMaskR: { value: 1200 }, uT: { value: 0 }, uFarbe: { value: C("#E4E7EA") }, uWeiss: { value: 0 }, uHell: { value: 1 } };
+  const NB = { uNebel: { value: 0 }, uFall: { value: 1 / 9 }, uBase: { value: 0 }, uMask: { value: null }, uMaskR: { value: 1200 }, uT: { value: 0 }, uFarbe: { value: C("#E4E7EA") }, uWeiss: { value: 0 }, uHell: { value: 1 }, uDunst: { value: 1 / 650 } };
   { const cv = document.createElement("canvas"); cv.width = cv.height = 512; NB.cv = cv; NB.uMask.value = new THREE.CanvasTexture(cv); }
   function nebelPatch(mat) { if (mat.userData.nebel || mat.isShaderMaterial || mat.fog === false || mat.isLineBasicMaterial || mat.isPointsMaterial || mat.isSpriteMaterial) return; mat.userData.nebel = 1;
     // ganz: kleine Dinge (Bäume, Autos, Menschen) nehmen die Farbe an ihrem Fußpunkt, damit nie ein Baum halb weiß, halb grün ist
     const ganz = !!mat.userData.ganz, prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); Object.assign(sh.uniforms, NB);
       sh.vertexShader = "varying vec3 vNW; varying vec2 vMQ;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 nw = vec4(transformed, 1.0), n0 = vec4(0.0, 0.0, 0.0, 1.0);\n#ifdef USE_INSTANCING\nnw = instanceMatrix * nw; n0 = instanceMatrix * n0;\n#endif\nvNW = (modelMatrix * nw).xyz; vMQ = " + (ganz ? "(modelMatrix * n0).xz" : "vNW.xz") + "; }");
-      sh.fragmentShader = "varying vec3 vNW; varying vec2 vMQ; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
+      sh.fragmentShader = "varying vec3 vNW; varying vec2 vMQ; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell, uDunst; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
         sh.fragmentShader.replace("#include <fog_fragment>", `if (uWeiss > 0.0) { vec2 mq = vMQ / (2.0 * uMaskR) + 0.5; float cm = texture2D(uMask, mq).g; float wn = 0.6 * nbN(vMQ * 0.045) + 0.4 * nbN(vMQ * 0.13 + 7.3);
           cm = smoothstep(0.22, 0.62, cm + (wn - 0.5) * 0.45); float gr = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
           vec3 gips = vec3(0.97, 0.955, 0.93) * clamp(gr * 1.25 + 0.3 * uHell + ${ganz ? "0.22 * uHell" : "0.0"}, 0.0, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, gips, uWeiss * (1.0 - cm)); }
         #include <fog_fragment>
+        #ifdef USE_FOG
+        { float ad = max(length(vNW - cameraPosition) - 80.0, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - exp(-ad * uDunst)) * 0.55); }   // Luftperspektive: Ferne wird blasser (David 23.12.)
+        #endif
         if (uNebel > 0.0) { vec3 rd = vNW - cameraPosition; float dist = length(rd); float ch = cameraPosition.y - uBase, fh = vNW.y - uBase, dy = fh - ch;
           float I = abs(dy) < 0.05 ? exp(-uFall * ch) * dist : dist * (exp(-uFall * ch) - exp(-uFall * fh)) / (uFall * dy);
           vec2 q = vNW.xz * 0.011 + vec2(uT * 0.015, uT * 0.006); float sw = 0.45 + 0.9 * (0.6 * nbN(q) + 0.4 * nbN(q * 2.7 + 3.1));
