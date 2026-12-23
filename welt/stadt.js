@@ -76,6 +76,18 @@ function sunPos(date, LAT, LON) {
   const az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H));
   return { alt: alt / r, az: az / r };
 }
+// Mondstand (gekürzte Mondformel, auf etwa ein halbes Grad genau) und Anteil der hellen Fläche
+function mondPos(date, LAT, LON) {
+  const r = Math.PI / 180, d = (date - Date.UTC(2000, 0, 1, 12)) / 864e5;
+  const L = 218.316 + 13.176396 * d, M = (134.963 + 13.064993 * d) * r, F = (93.272 + 13.22935 * d) * r, D = (297.85 + 12.190749 * d) * r, Ms = (357.528 + .9856003 * d) * r;
+  const lam = (L + 6.289 * Math.sin(M) + 1.274 * Math.sin(2 * D - M) + .658 * Math.sin(2 * D) + .214 * Math.sin(2 * M) - .186 * Math.sin(Ms) - .114 * Math.sin(2 * F)) * r;
+  const be = (5.128 * Math.sin(F) + .281 * Math.sin(M + F) + .278 * Math.sin(M - F) + .173 * Math.sin(2 * D - F)) * r, eps = 23.439 * r;
+  const ra = Math.atan2(Math.sin(lam) * Math.cos(eps) - Math.tan(be) * Math.sin(eps), Math.cos(lam)), dec = Math.asin(Math.sin(be) * Math.cos(eps) + Math.cos(be) * Math.sin(eps) * Math.sin(lam));
+  const H = ((18.697374558 + 24.06570982441908 * d) % 24 * 15 + LON) * r - ra, la = LAT * r;
+  const alt = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H)), az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H));
+  const g = (357.528 + .9856003 * d) * r, ls = (280.46 + .9856474 * d + 1.915 * Math.sin(g)) * r, w = Math.acos(clamp(Math.cos(be) * Math.cos(lam - ls), -1, 1));
+  return { alt: alt / r - .95 * Math.cos(alt), az: az / r, hell: (1 - Math.cos(w)) / 2, zu: Math.sin(lam - ls) > 0 };   // Der Mond ist nah: Von der Erdoberfläche aus steht er bis zu ein Grad tiefer
+}
 // Himmelsfarben je nach Sonnenhöhe: [Grad, oben, Horizont, Sonnenlicht, Stärke, Himmelslicht, Bodenlicht, Stärke]
 const SKY = [
   [-90, "#0A1430", "#1F2D5C", "#9DB0F0", .55, "#6A7CC0", "#2A3050", 1.0],
@@ -541,10 +553,13 @@ async function openCity(cityUrl, root, api, opt = {}) {
   }, !night);
   const facT = facade(false), facF = facade(false, true), facN = facade(true); [facT, facF, facN].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; dispose.push(t); });
   // Fensterglas spiegelt tagsüber den Himmel, flach von der Seite gesehen stärker (Fresnel). Glas steht im Alphakanal des Fassadenbilds (siehe glas()), bei den fernen Kacheln (farbe) an der Farbe erkannt (David 23.12.)
-  const GLANZ = { value: 1 };
+  const GLANZ = { value: 1 }, ABEND = { value: 0 };   // ABEND 0 bis 1: Fenster gehen einzeln an, jedes zu seiner Zeit
   function glasPatch(mat, farbe) { if (mat.userData.glas) return mat; mat.userData.glas = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
-    mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); sh.uniforms.uGlanz = GLANZ;
-      sh.fragmentShader = "uniform float uGlanz;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+    mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); sh.uniforms.uGlanz = GLANZ; sh.uniforms.uAbend = ABEND;
+      sh.fragmentShader = "uniform float uGlanz, uAbend;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        #ifdef USE_EMISSIVEMAP
+        { vec2 fe = floor(vEmissiveMapUv * ${farbe ? "8.0" : "4.0"}); float wann = fract(sin(dot(mod(fe, 97.0), vec2(12.9898, 78.233))) * 43758.5453) * 0.9; totalEmissiveRadiance *= smoothstep(wann, wann + 0.08, uAbend); }
+        #endif`).replace("#include <map_fragment>", `#include <map_fragment>
         float glas = 0.0;
         #ifdef USE_MAP
 ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0.5 * step(dot(sc, vec3(0.3, 0.59, 0.11)), 0.12) * smoothstep(0.02, 0.04, bd); }" : "glas = clamp((1.0 - sampledDiffuseColor.a) * 5.0, 0.0, 1.0);"}
@@ -553,7 +568,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); fr = 0.2 + 0.8 * fr * fr * fr;
           gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.7, glas * fr * uGlanz * 0.45); }
         #endif`); };
-    mat.customProgramCacheKey = () => pk + (farbe ? "|glasf" : "|glas"); mat.needsUpdate = true; return mat; }
+    mat.customProgramCacheKey = () => pk + (farbe ? "|glasf2" : "|glas2"); mat.needsUpdate = true; return mat; }
   const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: facT, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));
   const wallMatF = glasPatch(new THREE.MeshLambertMaterial({ map: facF, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));   // mit Geranien (ab Fach 5)
   // Erdgeschoss: untere Bildhälfte Ladenfronten und Haustüren (eine Achse je 3,6 m), obere Hälfte schmiedeeisernes Balkongitter (durchsichtig zwischen den Stäben)
@@ -1387,7 +1402,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // Farbwelle weiterlaufen lassen; erreicht sie ein Wahrzeichen, kommt eine kleine Meldung
   function kulStep(dt) { if (!KUL) return; const w = KUL.schritt(dt);
     for (const o of fernBlass) { const an = o.d < KUL.uR.value; if (an === o.an) continue; const neu = o.an === false && an && w; o.an = an;
-      for (const [m, c, gl] of o.mats) { m.color.copy(an ? c : BLASS); if (gl) { gl[1] = an ? o.licht : 0; m.emissiveIntensity = gl[1] * NIGHT; } } if (neu) kulNeu.push(o.f.name); }
+      for (const [m, c, gl] of o.mats) { m.color.copy(an ? c : BLASS); if (gl) { gl[1] = an ? o.licht : 0; m.emissiveIntensity = gl[1] * ab(.45, .62); } } if (neu) kulNeu.push(o.f.name); }
     if (kulNeu.length && !w) { banner(`🎨 ${kulNeu.slice(0, 3).join(", ")}`, "Deine Farbe ist dort angekommen", 2800); kulNeu.length = 0; } }
   if (city.kacheln) (city.fern || []).forEach(f => { const dx = (f.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(f.lat - LAT) * 110540, l = Math.hypot(dx, dz);
     if ((data.landmarks || []).some(m => m.x != null && Math.hypot(m.x - dx, m.z - dz) < 90) || l < data.radius + 60) return;   // im Viertel selbst: echtes Wahrzeichen bzw. Häuser wachsen erst mit den Wörtern
@@ -2166,7 +2181,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     },
     eiffel() {
       // Eiffelturm (330 m) als Gitterwerk: vier Beine bis zur zweiten Etage, darüber der Schaft bis zur Spitze, Bögen zwischen den Beinen, drei Plattformen
-      const g = new THREE.Group(), iron = new THREE.MeshLambertMaterial({ color: "#86705A", emissive: C("#FFB547"), emissiveIntensity: 0 }), glassE = new THREE.MeshLambertMaterial({ color: "#8FA3AE", emissive: C("#FFD58A"), emissiveIntensity: 0 }), stoneE = L("#CFC3AC"); glowing.push([iron, 1.1], [glassE, .9]);
+      const g = new THREE.Group(), iron = new THREE.MeshLambertMaterial({ color: "#86705A", emissive: C("#FFB547"), emissiveIntensity: 0 }), glassE = new THREE.MeshLambertMaterial({ color: "#8FA3AE", emissive: C("#FFD58A"), emissiveIntensity: 0 }), stoneE = L("#CFC3AC"); glowing.push([iron, 1.1, 1], [glassE, .9]);
       const mats = [], mats1 = [], mats2 = [], A = new THREE.Vector3(), B = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
       const bar = (a, b, t, lv = 0) => { A.set(...a); B.set(...b); const d = B.clone().sub(A), l = d.length(); _q.setFromUnitVectors(up, d.normalize()); [mats, mats1, mats2][lv].push(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(.5), _q.clone(), new THREE.Vector3(t, l, t))); };
       const lerp3 = (y, pts) => { for (let k = 1; k < pts.length; k++) if (y <= pts[k][0]) { const [y0, v0] = pts[k - 1], [y1, v1] = pts[k], t = (y - y0) / (y1 - y0); return v0 + (v1 - v0) * (t * t * .35 + t * .65); } return pts.at(-1)[1]; };
@@ -3735,7 +3750,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       <button class="s-btn s-hint" id="s-fix" hidden></button>
       <div class="s-task" id="s-task" hidden></div>
       <div class="s-goal" id="s-goal"></div>
-      <div class="s-time"><button class="s-btn" id="s-sonne" aria-label="Sonnenaufgang und Sonnenuntergang ansehen" title="Sonne">🌅</button><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button>${city.karte ? `<button class="s-btn" id="s-post" aria-label="Postkarte von deiner Stadt machen" title="Postkarte">📮</button>` : ""}<button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
+      <div class="s-time"><button class="s-btn" id="s-sonne" aria-label="Sonnenaufgang, Sonnenuntergang und Mond ansehen" title="Sonne und Mond">🌅</button><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button>${city.karte ? `<button class="s-btn" id="s-post" aria-label="Postkarte von deiner Stadt machen" title="Postkarte">📮</button>` : ""}<button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
     </div>
     <div class="s-sheet" id="s-sheet" role="dialog" aria-live="polite"></div>
     <div class="s-banner" id="s-banner"></div>
@@ -4208,6 +4223,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
 
   // ---------- Tageszeit ----------
   let hourOverride = null, NIGHT = 0;
+  // Abends gehen die Lichter nacheinander an, morgens umgekehrt aus: erst Läden und einzelne Fenster, dann Laternen, dann Wahrzeichen, zuletzt der Eiffelturm. Bei voller Nacht ist alles wie vorher
+  const ab = (a, b) => { const t = clamp((NIGHT - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   // Sonne am Himmel: Scheibe, Schein und Glühen über dem Horizont, dort, wo die Sonne für Ort, Tag und Uhrzeit wirklich steht (sunPos).
   // Eine einzige Fläche hinter allem (Tiefe ganz hinten), Häuser und Hügel verdecken sie. Die Scheibe ist etwas größer als in echt, sonst wäre sie auf dem Handy nur ein Punkt.
   const sonne = new THREE.Mesh(new THREE.PlaneGeometry(9000, 5600), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false,
@@ -4225,6 +4242,22 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         float saum = exp(-max(h, 0.) / 1.6) * rand * (1. - scheibe) * .9; f = mix(f, uHor, saum); a = max(a, saum);   // am Horizont in die Farbe der Ferne auslaufen, sonst eine harte Kante
         gl_FragColor = vec4(f, a); }` }));
   sonne.frustumCulled = false; sonne.renderOrder = -5; scene.add(sonne);
+  // Mond: gleiche Bauart. Welche Seite hell ist, ergibt sich aus der Richtung zur Sonne, so stimmen Form und Neigung der Sichel von selbst
+  const mond = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false,
+    uniforms: { uDir: { value: new THREE.Vector3(0, 1, 0) }, uSonne: { value: new THREE.Vector3(1, 0, 0) }, uFarbe: { value: C("#fff") }, uKlar: { value: 1 }, uHof: { value: 0 } },
+    vertexShader: `uniform vec3 uDir; varying vec3 vR, vQ, vO; varying vec2 vP; void main() { vec3 r = normalize(cross(uDir, vec3(0., 1., 0.))), u = cross(r, uDir); vQ = r; vO = u; vP = position.xy / 3000. * 57.2958; vR = uDir * 3000. + r * position.x + u * position.y;
+      gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * vR, 1.); gl_Position.z = gl_Position.w * .99999; }`,
+    fragmentShader: `uniform vec3 uDir, uSonne, uFarbe; uniform float uKlar, uHof; varying vec3 vR, vQ, vO; varying vec2 vP;
+      float fleck(vec2 p, vec2 m, float g) { return 1. - smoothstep(g * .5, g, length(p - m)); }
+      void main() { vec2 p = vP / 1.05; float w = length(p), h = asin(normalize(vR).y) * 57.2958, tief = sqrt(max(0., 1. - w * w));
+        vec3 n = vQ * p.x + vO * p.y - uDir * tief; float licht = smoothstep(-.06, .12, dot(n, uSonne));
+        float meer = max(max(max(fleck(p, vec2(-.3, .42), .36), .8 * fleck(p, vec2(-.6, .05), .42)), max(fleck(p, vec2(.2, .4), .26), fleck(p, vec2(.36, .14), .3))), max(max(fleck(p, vec2(.66, .26), .17), .8 * fleck(p, vec2(.62, -.06), .24)), .7 * fleck(p, vec2(-.22, -.34), .3)));   // die dunklen Meere, ungefähr wie am echten Vollmond
+        float scheibe = (1. - smoothstep(.93, 1.03, w)) * licht, hof = uHof * (.34 * exp(-w * w / 6.) + .16 * exp(-w / 2.6)) * (1. - smoothstep(5., 8., w)), ueber = smoothstep(-.12, .08, h);
+        float a = max(scheibe, hof) * uKlar * ueber; gl_FragColor = vec4(uFarbe * (1. - .13 * meer * scheibe), a); }` }));
+  mond.frustumCulled = false; mond.renderOrder = -4; scene.add(mond);
+  const himmelsRichtung = (v, q) => { const r = Math.PI / 180; return v.set(Math.sin(q.az * r) * Math.cos(q.alt * r), Math.sin(q.alt * r), -Math.cos(q.az * r) * Math.cos(q.alt * r)); };
+  function mondSetzen(m, s) { const u = mond.material.uniforms, k = (SONNKLAR[WETTER.art] || 0) * lerp(.4, 1, clamp((4 - s.alt) / 10, 0, 1)); mond.visible = k > 0 && m.alt > -1.5 && m.hell > .015; if (!mond.visible) return;
+    himmelsRichtung(u.uDir.value, m); himmelsRichtung(u.uSonne.value, s); roh(u.uFarbe.value, "#F7F3E4").lerp(roh(_c2, "#FFC98A"), clamp((9 - m.alt) / 10, 0, 1) * .8); u.uKlar.value = k; u.uHof.value = NIGHT * m.hell; }
   const SONNKLAR = { klar: 1, wolkig: .7, dunstig: .45 }, roh = (c, hex) => c.setStyle(hex, THREE.LinearSRGBColorSpace);   // Farben gehen ungewandelt aufs Bild
   const _c2 = new THREE.Color();
   function sonneSetzen(s) { const u = sonne.material.uniforms, r = Math.PI / 180, klar = SONNKLAR[WETTER.art] || 0, tief = clamp((14 - s.alt) / 13, 0, 1);
@@ -4246,39 +4279,47 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // Sonnenaufgang oder -untergang ansehen: Das höchste fertige Wahrzeichen steht vor der Sonne, die Kamera wandert mit ihr mit, die Uhr läuft etwa eine Stunde in 16 Sekunden.
   // Knöpfe und Schilder sind so lange weg (Klasse schau), Tippen beendet es
   let sonnenlauf = null, schauUhr = 0;
-  const schauAus = () => { clearTimeout(schauUhr); sonnenlauf = null; el.classList.remove("schau"); };
+  const schauAus = () => { clearTimeout(schauUhr); if (sonnenlauf) { try { speechSynthesis.cancel(); } catch (e) {} } sonnenlauf = null; el.classList.remove("schau"); };
   const sonnenAz = h => { const d = new Date(); d.setHours(0, 0, 0, 0); return sunPos(d.getTime() + h * 36e5, LAT, LON).az; };
   function aussicht() { const o = marks.filter(m => !m.userData.leer && markDone(m.userData.mk) && m.userData.mk.type !== "label" && (m.userData.top || 0) >= 9).sort((a, b) => b.userData.top - a.userData.top)[0];
     if (!o) { const u = overviewTarget(); return { x: u.x, y: hAt(u.x, u.z) + 45, z: u.z, dist: 420, pol: 1.42 }; }
     const { x, z } = o.position, top = o.userData.top, boden = hAt(x, z), y = boden + Math.max(14, top * .5), dist = clamp(top * 3 + 110, 190, 520), hoch = Math.max(y + dist * .05, boden + 36);   // über den Dächern, sonst steht ein Haus im Bild
     return { x, y, z, dist, pol: Math.acos((hoch - y) / dist) }; }
-  function sonneAnsehen(auf) { const z = sonnenZeiten(), h = auf ? z.auf : z.unter; if (h === null || tour) return;
-    const von = h - (auf ? .35 : .7), a = aussicht(), dreh = .075;   // Sonne etwas neben dem Wahrzeichen
-    hourOverride = von; applyTime(); cam.frei = true; el.classList.add("schau"); clearTimeout(schauUhr); flyTo(a.x, a.y, a.z, a.dist, a.pol, -sonnenAz(von) * Math.PI / 180 + dreh, 1.8);
-    sonnenlauf = { h: von, bis: h + (auf ? .7 : .4), warte: 1.9, takt: 0, dreh }; if (reduce) { sonnenlauf = null; hourOverride = h + (auf ? .25 : -.25); applyTime(); schauUhr = setTimeout(schauAus, 6000); }
-    const w = city.sonne?.[auf ? "auf" : "unter"]; if (w) banner(w, auf ? "der Sonnenaufgang" : "der Sonnenuntergang", 3000); }
-  function sonnenlaufStep(dt) { const l = sonnenlauf; if (!l || fly || (l.warte -= dt) > 0) return; l.h = Math.min(l.h + dt * 1.1 / 16, l.bis); l.takt += dt;
-    cam.az = -sonnenAz(l.h) * Math.PI / 180 + l.dreh; placeCam();
-    if (l.takt < .06 && l.h < l.bis) return; l.takt = 0; hourOverride = l.h; applyTime(); if (l.h >= l.bis) { sonnenlauf = null; schauUhr = setTimeout(schauAus, 5000); } }
+  // Wann heute der Mond tief über der Stadt steht, während es dunkel ist: erst abends beim Aufgehen, sonst beim Untergehen
+  const MONDN = m => m.hell > .96 ? ["🌕", "Vollmond"] : m.hell > .6 ? [m.zu ? "🌔" : "🌖", m.zu ? "zunehmender Mond" : "abnehmender Mond"] : m.hell > .4 ? [m.zu ? "🌓" : "🌗", "Halbmond"] : [m.zu ? "🌒" : "🌘", "Mondsichel"];
+  function mondZeit() { const d = new Date(); d.setHours(0, 0, 0, 0); const t0 = d.getTime(), at = h => mondPos(t0 + h * 36e5, LAT, LON), dunkel = h => sunPos(t0 + h * 36e5, LAT, LON).alt < -5; let gut = null;
+    for (let k = 0; k < 24 * 12 - 10; k++) { const h = k / 12, m = at(h); if (m.hell < .04 || !dunkel(h) || !dunkel(h + .7)) continue; const auf = at(h + .1).alt > m.alt;
+      if (auf ? m.alt > 1 && m.alt < 6 : m.alt > 6 && m.alt < 11) { if (h > 12) return { von: h, auf, m }; gut = gut || { von: h, auf, m }; } }
+    return gut; }
+  // was: "auf" oder "unter" (Sonne), "mond"
+  function himmelAnsehen(was) { if (tour) return; const z = sonnenZeiten(), mz = was === "mond" ? mondZeit() : null, h = mz ? mz.von : z[was]; if (h == null) return;
+    const von = mz ? h : h - .6, a = aussicht(), dreh = .075, t0 = new Date().setHours(0, 0, 0, 0), wo = x => mz ? mondPos(t0 + x * 36e5, LAT, LON).az : sonnenAz(x);   // etwas neben dem Wahrzeichen
+    hourOverride = von; applyTime(); cam.frei = true; el.classList.add("schau"); clearTimeout(schauUhr); flyTo(a.x, a.y, a.z, a.dist, a.pol, -wo(von) * Math.PI / 180 + dreh, 1.8);
+    const S = city.sonne?.[mz ? (mz.auf ? "mondAuf" : "mondUnter") : was] || [], sag = k => { if (S[k]) { banner(S[k][0], S[k][1], 3600); sprich(S[k][0], 0); } };
+    const bis = von + (mz ? .7 : was === "auf" ? 1.05 : 1.35); sonnenlauf = { von, h: von, bis, warte: 1.9, takt: 0, dreh, wo, sag, zwei: false, tempo: (bis - von) / (mz ? 14 : 20) };
+    if (reduce) { sonnenlauf = null; hourOverride = mz ? von : h + (was === "auf" ? .25 : -.25); applyTime(); schauUhr = setTimeout(schauAus, 7000); } sag(0); }
+  function sonnenlaufStep(dt) { const l = sonnenlauf; if (!l || fly || (l.warte -= dt) > 0) return; l.h = Math.min(l.h + dt * l.tempo, l.bis); l.takt += dt;
+    cam.az = -l.wo(l.h) * Math.PI / 180 + l.dreh; placeCam(); if (!l.zwei && l.h > lerp(l.von, l.bis, .8)) { l.zwei = true; l.sag(1); }
+    if (l.takt < .06 && l.h < l.bis) return; l.takt = 0; hourOverride = l.h; applyTime(); if (l.h >= l.bis) { sonnenlauf = null; schauUhr = setTimeout(schauAus, 6000); } }
   function applyTime() {
     const d = new Date(), h = hourOverride ?? d.getHours() + d.getMinutes() / 60;
     d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
-    const s = sunPos(d.getTime(), LAT, LON), sky = skyAt(s.alt), r = Math.PI / 180;
-    const alt = s.alt > -4 ? Math.max(4.5, s.alt) : 35, az = s.alt > -4 ? s.az : s.az + 180;
+    const s = sunPos(d.getTime(), LAT, LON), mo = mondPos(d.getTime(), LAT, LON), sky = skyAt(s.alt), r = Math.PI / 180, vomMond = mo.alt > 0 && mo.hell > .25;   // nachts kommt das Licht vom echten Mond, sonst wie bisher von gegenüber der Sonne
+    const alt = s.alt > -4 ? Math.max(4.5, s.alt) : vomMond ? Math.max(14, mo.alt) : 35, az = s.alt > -4 ? s.az : vomMond ? mo.az : s.az + 180;
     sun.userData.dir = new THREE.Vector3(Math.sin(az * r) * Math.cos(alt * r), Math.sin(alt * r), -Math.cos(az * r) * Math.cos(alt * r));
     sun.color.copy(sky.sun); sun.intensity = sky.sunI; hemi.color.copy(sky.hemi); hemi.groundColor.copy(sky.ground); hemi.intensity = sky.hemiI;
     scene.fog.color.copy(sky.hor); el.style.background = `linear-gradient(#${sky.top.getHexString()},#${sky.hor.getHexString()} 75%)`;
-    NIGHT = sky.night; GLANZ.value = 1 - NIGHT; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
-    car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k]) => m.emissiveIntensity = NIGHT * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
-    if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT); if (xmas) xmas.material.opacity = NIGHT > .15 ? Math.min(1, NIGHT * 1.3) : 0;
+    NIGHT = sky.night; GLANZ.value = 1 - NIGHT; ABEND.value = NIGHT; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = ab(0, .25) * 1.1; groundMat.emissiveIntensity = ab(0, .3) * 1.3; lamps.material.opacity = ab(.32, .42); stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
+    car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k, spaet]) => m.emissiveIntensity = (m === lampHead ? ab(.32, .42) : spaet ? ab(.62, .72) : ab(.45, .62)) * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
+    if (eiffel) eiffel.iron.emissiveIntensity = ab(.62, .72) * .9; kach?.night(ab(0, .25)); if (xmas) xmas.material.opacity = ab(.28, .4);
     clouds.forEach(c => c && c.children.forEach(s => s.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7)));
-    wetterSetzen(d, h, sky); sonneSetzen(s);
+    wetterSetzen(d, h, sky); sonneSetzen(s); mondSetzen(mo, s);
     $("#s-hour").value = h; $("#s-clock").textContent = `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; $("#s-now").hidden = hourOverride === null;
   }
-  $("#s-sonne").onclick = () => { if (tour) return; const z = sonnenZeiten(), klar = (SONNKLAR[WETTER.art] || 0) > .6;
-    sheet(`<div class="s-en" style="font-size:22px">Sonne</div><div class="s-pills">${z.auf === null ? "" : `<button class="s-btn" data-so="1" style="min-height:38px">🌅 Aufgang ${uhrzeit(z.auf)}</button>`}${z.unter === null ? "" : `<button class="s-btn" data-so="0" style="min-height:38px">🌇 Untergang ${uhrzeit(z.unter)}</button>`}${klar ? "" : `<button class="s-btn" id="s-klar" style="min-height:38px">☀️ Wetter auf Sonne</button>`}</div>
-      <div class="s-how">${klar ? "Tippe an, dann läuft die Zeit schneller. Die Sonne steht dort, wo sie heute wirklich steht." : "Bei diesem Wetter sieht man die Sonne nicht gut. Stell das Wetter auf Sonne, dann siehst du sie."}</div>`);
-    el.querySelectorAll("[data-so]").forEach(b => b.onclick = () => { hideSheet(); sonneAnsehen(b.dataset.so === "1"); });
+  $("#s-sonne").onclick = () => { if (tour) return; const z = sonnenZeiten(), mz = mondZeit(), mn = mz && MONDN(mz.m), klar = (SONNKLAR[WETTER.art] || 0) > .6;
+    sheet(`<div class="s-en" style="font-size:22px">Sonne und Mond</div><div class="s-pills">${z.auf === null ? "" : `<button class="s-btn" data-so="auf" style="min-height:38px">🌅 Aufgang ${uhrzeit(z.auf)}</button>`}${z.unter === null ? "" : `<button class="s-btn" data-so="unter" style="min-height:38px">🌇 Untergang ${uhrzeit(z.unter)}</button>`}${mz ? `<button class="s-btn" data-so="mond" style="min-height:38px">${mn[0]} ${mn[1]} ${uhrzeit(mz.von)}</button>` : ""}${klar ? "" : `<button class="s-btn" id="s-klar" style="min-height:38px">☀️ Wetter auf Sonne</button>`}</div>
+      <div class="s-how">${klar ? "Tippe an, dann läuft die Zeit schneller. Sonne und Mond stehen dort, wo sie heute wirklich stehen." : "Bei diesem Wetter sieht man Sonne und Mond nicht gut. Stell das Wetter auf Sonne, dann siehst du sie."}</div>`);
+    el.querySelectorAll("[data-so]").forEach(b => b.onclick = () => { hideSheet(); himmelAnsehen(b.dataset.so); });
     const k = $("#s-klar"); if (k) k.onclick = () => { wWahl = "klar"; try { localStorage.setItem("vokabelkasten.welt.wetter", wWahl); } catch (e) {} applyTime(); $("#s-sonne").onclick(); }; };
   $("#s-hour").oninput = e => { schauAus(); hourOverride = +e.target.value; applyTime(); };
   $("#s-now").onclick = () => { schauAus(); hourOverride = null; applyTime(); };
@@ -4324,7 +4365,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   function wetterSetzen(d, h, sky) {
     let art = WFEST && WARTEN[WFEST] ? WFEST : wWahl !== "echt" ? wWahl : echtArt(d.getTime());
     if (!art) { const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5), blk = Math.floor((doy * 24 + Math.floor(h)) / 3); let r = hash(blk * 7.31 + d.getFullYear()), acc = 0; art = WMIX[WMIX.length - 1][0]; for (const [a, p] of WMIX) { acc += p; if (r < acc) { art = a; break; } } }
-    const W = WARTEN[art], b = W.b; WETTER.art = art; WETTER.b = b; WETTER.schatten.value = W.sch * (1 - NIGHT); WETTER.lampN.value = NIGHT * (art === "niesel" || art === "regen" ? 1.25 : 1);
+    const W = WARTEN[art], b = W.b; WETTER.art = art; WETTER.b = b; WETTER.schatten.value = W.sch * (1 - NIGHT); WETTER.lampN.value = ab(.32, .42) * (art === "niesel" || art === "regen" ? 1.25 : 1);
     sun.intensity *= 1 - .6 * b; hemi.intensity *= 1 + .15 * b; const grau = C(W.tag).lerp(C(W.nacht), NIGHT), g = W.grau && lerp(W.grau, 1, NIGHT * .7);   // nachts wird es auch bei Wolken grau statt blau
     const top = sky.top.clone().lerp(grau, g), hor = sky.hor.clone().lerp(grau, g); scene.fog.color.copy(hor); el.style.background = `linear-gradient(#${top.getHexString()},#${hor.getHexString()} 75%)`;
     const morgen = art === "dunstig" && h >= 5 && h < 10.5, F = { nebel: [10, 260], dunstig: [100, 950], niesel: [300, 1800], regen: [220, 1500], schnee: [150, 1300] }[art] || [900, 3200];
@@ -4735,7 +4776,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     // Wolken, Nebel, Schatz, Feuerwerk, Teilchen
     HI.uZeit.value = (HI.uZeit.value + dt * .0016) % 10;   // 10 = ganze Bildbreiten in jeder Lage, darum kein Sprung
     clouds.forEach((g, d) => { if (!g) return; const u = g.userData; g.position.x = Math.sin(T * .08 + d) * 6; if (!u.lift) return; u.lift += dt / 2.6; const e = ease(Math.min(1, u.lift)); g.position.y = e * 140; g.children.forEach(s => s.material.opacity = .95 * (1 - e)); if (u.lift >= 1) { scene.remove(g); g.children.forEach(s => s.material.dispose()); clouds[d] = null; } });
-    if (eiffel) eiffel.spark.material.opacity = NIGHT > .5 && (T % 20) < 6 ? (Math.random() > .5 ? 1 : .2) : 0;
+    if (eiffel) eiffel.spark.material.opacity = NIGHT > .74 && (T % 20) < 6 ? (Math.random() > .5 ? 1 : .2) : 0;
     if (treasure) { const b = treasure.box; if (!treasure.found) { b.rotation.y += dt * 1.6; b.position.y = treasure.y + Math.sin(T * 2.4) * 1.2; treasure.beam.material.opacity = .28 + .1 * Math.sin(T * 3); }
       else if (treasure.t < 1) { treasure.t += dt / .9; b.scale.setScalar(1.6 + treasure.t * 2.5); b.position.y += dt * 18; b.rotation.y += dt * 9; treasure.beam.material.opacity = .35 * (1 - treasure.t); if (treasure.t >= 1) { b.visible = treasure.beam.visible = false; } } }
     for (let i = 0; i < PN; i++) if (pLife[i] > 0) { pLife[i] -= dt; const j = i * 3; pVel[j + 1] -= 16 * dt; pVel[j] *= .985; pVel[j + 2] *= .985; pPos[j] += pVel[j] * dt; pPos[j + 1] += pVel[j + 1] * dt; pPos[j + 2] += pVel[j + 2] * dt; if (pLife[i] <= 0) pPos[j + 1] = -999; }
@@ -4879,7 +4920,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     let best = null, bd = 1e9; marks.forEach(o => { if (!o.parent || !o.visible) return; const mk = o.userData.mk, d = Math.hypot(mk.x - cam.tx, mk.z - cam.tz); if (d < bd) { bd = d; best = o; } });
     if (best !== ML.m) { ML.m = best; ML.ok = false; if (best) { const bb = new THREE.Box3().setFromObject(best), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), rr = Math.max(sz.x, sz.z) * .5 + 8, hh = sz.y;
       if (isFinite(hh) && hh >= 6 && rr <= 400) { ML.ok = true; ML.sp.forEach((l, k) => { const a = k * Math.PI / 2 + .6; l.distance = rr * 3.2; l.position.set(c.x + Math.cos(a) * rr * 1.05, bb.min.y + 1.5, c.z + Math.sin(a) * rr * 1.05); l.target.position.set(c.x, bb.min.y + hh * .62, c.z); l.target.updateMatrixWorld(); }); } } }
-    ML.sp.forEach(l => l.intensity = ML.ok && NIGHT > .05 ? NIGHT * 3.2 : 0); }
+    ML.sp.forEach(l => l.intensity = ML.ok ? ab(.45, .62) * 3.2 : 0); }
   function modellStep() { const now = performance.now(); if (!ML.bereit || now < ML.t) return; ML.t = now + 1500; nebelAlle(); if (!modellLook) return; NB.uHell.value = 1 - NIGHT; nebelMaske(); strahlerStep(); }
   // ---------- Bau-Vorschau (David 22.12.2026): ein Haus oder ein Wahrzeichen per Regler in Bauabschnitten zeigen, mit Gerüst ----------
   // Nur für Vorschau-Seiten (london-vorschau.html); im Spiel nicht benutzt. Ändert keinen Spielstand.

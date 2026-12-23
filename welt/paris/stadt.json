@@ -19,7 +19,7 @@
   "La Place des Vosges": [["La place est ouverte !", "Der Platz ist offen!"], ["Les maisons sont en brique rouge.", "Die Häuser sind aus rotem Ziegel."]],
   "Le Centre Pompidou": [["Le musée est ouvert !", "Das Museum ist offen!"], ["Les tuyaux sont bleus, verts et rouges.", "Die Rohre sind blau, grün und rot."]]
  },
- "sonne": { "auf": "Le lever du soleil", "unter": "Le coucher du soleil" },
+ "sonne": {"auf": [["Le soleil se lève.", "Die Sonne geht auf."], ["Bonjour, Paris !", "Guten Morgen, Paris!"]], "unter": [["Le soleil se couche.", "Die Sonne geht unter."], ["La nuit tombe. Bonne nuit !", "Es wird Nacht. Gute Nacht!"]], "mondAuf": [["La lune se lève.", "Der Mond geht auf."], ["Regarde la lune !", "Schau dir den Mond an!"]], "mondUnter": [["La lune se couche.", "Der Mond geht unter."], ["Regarde la lune !", "Schau dir den Mond an!"]]},
  "fahrt": {
   "montmartre": {"linie": "Métro 12", "farbe": "#007852", "schrift": "#FFFFFF", "halt": "Abbesses", "satz": "Prochaine station : Abbesses.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Abbesses. Achtung, Stufe beim Aussteigen."},
   "cite": {"linie": "Métro 4", "farbe": "#A0006E", "schrift": "#FFFFFF", "halt": "Cité", "satz": "Prochaine station : Cité.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Cité. Achtung, Stufe beim Aussteigen."},
