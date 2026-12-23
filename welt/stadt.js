@@ -3518,7 +3518,26 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
 
   // ---------- Wolken am Himmel, Nebel über geschlossenen Vierteln, Sterne ----------
   const puff = puffTex(); dispose.push(puff);
-  const skyC = []; for (let k = 0; k < 7; k++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: .7 })); s.scale.set(260, 110, 1); s.position.set((hash(k) - .5) * 2400, 380 + hash(k + 1) * 120, -600 - hash(k + 2) * 900); scene.add(s); skyC.push(s); }
+  // Wolkendecke: eine Kuppel um die Kamera, das Rauschbild zieht in zwei Lagen darüber. Wie dicht und wie dunkel, bestimmt das Wetter (wetterSetzen, David 23.12.).
+  // Sie liegt ganz hinten (Tiefe am Anschlag); über blauem Himmel scheint der Verlauf hinter der Grafik durch
+  const wolkBild = (() => { const n = 256, c = document.createElement("canvas"); c.width = c.height = n; const g = c.getContext("2d"), im = g.createImageData(n, n), glatt = t => t * t * (3 - 2 * t);
+    const lagen = [4, 8, 16, 32, 64].map((f, l) => Float32Array.from({ length: f * f }, (_, k) => hash(k * 1.37 + l * 91.7)));   // Gitter mit Rand an Rand: Das Bild wiederholt sich ohne Naht
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let v = 0, a = .5; for (let l = 0; l < 5; l++) { const f = 4 << l, L = lagen[l], u = x / n * f, w = y / n * f, i = u | 0, j = w | 0, p = glatt(u - i), q = glatt(w - j), i1 = (i + 1) % f, j1 = (j + 1) % f;
+        v += a * lerp(lerp(L[j * f + i], L[j * f + i1], p), lerp(L[j1 * f + i], L[j1 * f + i1], p), q); a *= .5; }
+      const k = (y * n + x) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = clamp((v / .97 - .5) * 1.7 + .5, 0, 1) * 255; im.data[k + 3] = 255; }
+    g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; dispose.push(t); return t; })();
+  const HI = { uBild: { value: wolkBild }, uZeit: { value: 0 }, uDicht: { value: .4 }, uHell: { value: C("#fff") }, uDunkel: { value: C("#fff") }, uHor: { value: C("#fff") } };
+  const wolken = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ uniforms: HI, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false,
+    vertexShader: "varying vec3 vR; void main() { vR = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = vec4(p.xy, p.w * 0.99999, p.w); }",
+    fragmentShader: `uniform sampler2D uBild; uniform float uZeit, uDicht; uniform vec3 uHell, uDunkel, uHor; varying vec3 vR;
+      void main() { vec3 r = normalize(vR); if (r.y < 0.0) discard; vec2 p = r.xz / (r.y + 0.16);
+        float n = texture2D(uBild, p * 0.13 + vec2(uZeit, uZeit * 0.4)).r * 0.65 + texture2D(uBild, p * 0.31 + vec2(uZeit * 1.7, -uZeit * 0.3)).r * 0.35;
+        float s = 1.0 - uDicht, a = smoothstep(s - 0.1, s + 0.16, n), dick = smoothstep(s, s + 0.45, n);
+        float m = texture2D(uBild, p * 0.13 + vec2(uZeit, uZeit * 0.4) + vec2(0.02, 0.03)).r;                     // etwas versetzt: Die eine Seite der Wolke liegt im Licht
+        vec3 f = mix(uHell, uDunkel, clamp(dick * 0.75 + (m - n) * 1.2, 0.0, 1.0));
+        gl_FragColor = vec4(mix(uHor, f, smoothstep(0.0, 0.22, r.y)), a * smoothstep(0.0, 0.1, r.y));
+        #include <colorspace_fragment>
+      }` })); wolken.frustumCulled = false; wolken.renderOrder = -50; scene.add(wolken);
   const clouds = DIST.map((_, d) => { if (d <= W.dSeen) return null; const g = new THREE.Group(), o = order[d], n = Math.min(28, o.length);
     for (let k = 0; k < n; k++) { const m = meta[o[Math.floor(k * o.length / n)]], s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puff, transparent: true, depthWrite: false, opacity: .95 }));
       s.scale.set(110, 65, 1); s.position.set(m.x + (hash(k + d) - .5) * 30, m.g + 24 + hash(k * 1.7 + d) * 16, m.z + (hash(k * 2.3) - .5) * 30); g.add(s); }
@@ -3553,7 +3572,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   if (SNOW && !lite) { const NF = small ? 700 : 1500, fp = new Float32Array(NF * 3); for (let k = 0; k < NF; k++) fp.set([(Math.random() - .5) * 360, Math.random() * 160, (Math.random() - .5) * 360], k * 3);
     flakes = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(fp, 3)), new THREE.PointsMaterial({ color: "#FFFFFF", size: 2.2, sizeAttenuation: false, transparent: true, opacity: .85, depthWrite: false }));
     flakes.frustumCulled = false; scene.add(flakes); }
-  function stepSnow(dt) { if (!flakes) return; flakes.visible = cam.dist < 700 && !inRoom; if (!flakes.visible) return; const a = flakes.geometry.attributes.position, gy = hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW));
+  function stepSnow(dt) { if (!flakes) return; flakes.visible = cam.dist < 700 && !inRoom && WETTER.art === "schnee";   // auch die Weihnachtsflocken richten sich nach dem Wetter
+     if (!flakes.visible) return; const a = flakes.geometry.attributes.position, gy = hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW));
     flakes.position.set(cam.tx, gy, cam.tz);
     for (let k = 0; k < a.count; k++) { let y = a.getY(k) - dt * (3 + (k % 5)); if (y < 0) y += 160; a.setY(k, y); a.setX(k, a.getX(k) + Math.sin(T + k) * dt * .6); } a.needsUpdate = true;
     if (xmas) xmas.material.size = 3 + Math.sin(T * 3) * .6; }
@@ -4194,7 +4214,6 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     NIGHT = sky.night; GLANZ.value = 1 - NIGHT; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
     car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k]) => m.emissiveIntensity = NIGHT * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
     if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT); if (xmas) xmas.material.opacity = NIGHT > .15 ? Math.min(1, NIGHT * 1.3) : 0;
-    skyC.forEach(c => c.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7));
     clouds.forEach(c => c && c.children.forEach(s => s.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7)));
     wetterSetzen(d, h, sky);
     $("#s-hour").value = h; $("#s-clock").textContent = `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; $("#s-now").hidden = hourOverride === null;
@@ -4208,7 +4227,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // Ohne Datei (offline, zu alt) wird wie früher aus Datum und Stunde gewürfelt (je 3 Stunden ein Wetter), London öfter grau und nieselig.
   // Das Kind kann das Wetter selbst wählen (Knopf 🌦️, David 23.12.). Die Wahl liegt nur auf dem Gerät, nicht im Spielstand.
   // klar: Wolkenschatten; wolkig: weniger Sonne; dunstig: Dunst, morgens Bodennebel; nebel: dichter Nebel; niesel: grau, feiner Regen; regen: dunkel, starker Regen; schnee: Flocken
-  const WARTEN = { klar: { b: .1, sch: .22 }, wolkig: { b: .5, sch: .38 }, dunstig: { b: .6, sch: 0 }, nebel: { b: .7, sch: 0 }, niesel: { b: .9, sch: 0 }, regen: { b: 1, sch: 0 }, schnee: { b: .8, sch: 0 } };
+  // b: wie trüb (Sonne schwächer), sch: Wolkenschatten; Himmel: dicht = Wolkendecke (0 keine, ab 1.3 geschlossen), grau = wie weit der blaue Himmel in tag/nacht übergeht
+  const WARTEN = { klar: { b: .1, sch: .22, dicht: .42, grau: 0, tag: "#E4EAF0", nacht: "#2A3352" }, wolkig: { b: .5, sch: .38, dicht: .6, grau: .45, tag: "#B4BEC8", nacht: "#2B303C" }, dunstig: { b: .6, sch: 0, dicht: .5, grau: .8, tag: "#CBD0D2", nacht: "#33373F" },
+    nebel: { b: .7, sch: 0, dicht: 0, grau: 1, tag: "#CDD2D4", nacht: "#3D4148" }, niesel: { b: .9, sch: 0, dicht: 1.35, grau: 1, tag: "#A9B1B7", nacht: "#2A2E35" }, regen: { b: 1, sch: 0, dicht: 1.35, grau: 1, tag: "#848E96", nacht: "#1E2227" }, schnee: { b: .8, sch: 0, dicht: 1.35, grau: 1, tag: "#CFD4D9", nacht: "#474A52" } };
   const WMIX = city.wetter === "london" ? [["klar", .25], ["wolkig", .35], ["dunstig", .15], ["niesel", .25]] : [["klar", .45], ["wolkig", .35], ["dunstig", .1], ["niesel", .1]];
   const WFEST = (location.search.match(/[?&]wetter=(\w+)/) || [])[1];
   const WORT = city.wetterort || (city.wetter === "london" ? "london" : "paris"), WSYM = { klar: "☀️", wolkig: "☁️", dunstig: "🌫️", nebel: "🌫️", niesel: "🌦️", regen: "🌧️", schnee: "❄️" };
@@ -4242,11 +4263,14 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     let art = WFEST && WARTEN[WFEST] ? WFEST : wWahl !== "echt" ? wWahl : echtArt(d.getTime());
     if (!art) { const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5), blk = Math.floor((doy * 24 + Math.floor(h)) / 3); let r = hash(blk * 7.31 + d.getFullYear()), acc = 0; art = WMIX[WMIX.length - 1][0]; for (const [a, p] of WMIX) { acc += p; if (r < acc) { art = a; break; } } }
     const W = WARTEN[art], b = W.b; WETTER.art = art; WETTER.b = b; WETTER.schatten.value = W.sch * (1 - NIGHT); WETTER.lampN.value = NIGHT * (art === "niesel" || art === "regen" ? 1.25 : 1);
-    sun.intensity *= 1 - .6 * b; hemi.intensity *= 1 + .15 * b; const grau = C(art === "schnee" ? "#D6DBE0" : art === "regen" ? "#9AA3AB" : "#B9C0C6").multiplyScalar(1 - NIGHT * .85);
-    const top = sky.top.clone().lerp(grau, b * .7), hor = sky.hor.clone().lerp(grau, b * .6); scene.fog.color.copy(hor); el.style.background = `linear-gradient(#${top.getHexString()},#${hor.getHexString()} 75%)`;
+    sun.intensity *= 1 - .6 * b; hemi.intensity *= 1 + .15 * b; const grau = C(W.tag).lerp(C(W.nacht), NIGHT), g = W.grau && lerp(W.grau, 1, NIGHT * .7);   // nachts wird es auch bei Wolken grau statt blau
+    const top = sky.top.clone().lerp(grau, g), hor = sky.hor.clone().lerp(grau, g); scene.fog.color.copy(hor); el.style.background = `linear-gradient(#${top.getHexString()},#${hor.getHexString()} 75%)`;
     const morgen = art === "dunstig" && h >= 5 && h < 10.5, F = { nebel: [10, 260], dunstig: [100, 950], niesel: [300, 1800], regen: [220, 1500], schnee: [150, 1300] }[art] || [900, 3200];
     scene.fog.near = morgen ? 15 : F[0]; scene.fog.far = morgen ? 330 : F[1];
-    skyC.forEach(c => c.material.opacity = .7 + .25 * b); regen.setze(art); schnee.pts.visible = art === "schnee"; WETTER.schnee.value = art === "schnee" ? .85 : 0; WETTER.schneeH.value = 1 - NIGHT * .75;
+    // Wolken: bei lockerer Bewölkung weiß, morgens und abends von der Sonne gefärbt; geschlossene Decke in den Farben des Wetters. Sterne nur, wo der Himmel offen ist
+    const zu = W.dicht > 1; HI.uDicht.value = W.dicht; HI.uHor.value.copy(hor); HI.uHell.value.copy(zu ? grau : C("#FFFFFF").lerp(sky.sun, .5).lerp(C(W.nacht), NIGHT)).multiplyScalar(zu ? 1.12 : 1); HI.uDunkel.value.copy(grau).multiplyScalar(zu ? .72 : .78);
+    wolken.visible = W.dicht > 0; stars.material.opacity = NIGHT * .9 * (1 - g); const licht = C(W.tag).lerp(C("#80858F"), NIGHT); hemi.color.lerp(licht, g * (.4 + .35 * NIGHT)); sun.color.lerp(licht, g * .7 * NIGHT);   // graues Licht statt blauem
+    regen.setze(art); schnee.pts.visible = art === "schnee"; WETTER.schnee.value = art === "schnee" ? .85 : 0; WETTER.schneeH.value = 1 - NIGHT * .75;
     const wb = $("#s-wetter"); if (wb) { wb.textContent = WSYM[art] || "🌦️"; wb.title = `Wetter: ${wWahl === "echt" ? (echtArt(d.getTime()) ? "echt" : "erfunden") : "selbst gewählt"}`; } }
   $("#s-wetter").onclick = () => {
     const echt = !!echtArt(Date.now());
@@ -4647,7 +4671,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     });
     for (const k in bird) bird[k].instanceMatrix.needsUpdate = true;
     // Wolken, Nebel, Schatz, Feuerwerk, Teilchen
-    skyC.forEach((s, k) => { s.position.x += dt * (4 + k % 3); if (s.position.x > 1300) s.position.x = -1300; });
+    HI.uZeit.value = (HI.uZeit.value + dt * .0016) % 10;   // 10 = ganze Bildbreiten in jeder Lage, darum kein Sprung
     clouds.forEach((g, d) => { if (!g) return; const u = g.userData; g.position.x = Math.sin(T * .08 + d) * 6; if (!u.lift) return; u.lift += dt / 2.6; const e = ease(Math.min(1, u.lift)); g.position.y = e * 140; g.children.forEach(s => s.material.opacity = .95 * (1 - e)); if (u.lift >= 1) { scene.remove(g); g.children.forEach(s => s.material.dispose()); clouds[d] = null; } });
     if (eiffel) eiffel.spark.material.opacity = NIGHT > .5 && (T % 20) < 6 ? (Math.random() > .5 ? 1 : .2) : 0;
     if (treasure) { const b = treasure.box; if (!treasure.found) { b.rotation.y += dt * 1.6; b.position.y = treasure.y + Math.sin(T * 2.4) * 1.2; treasure.beam.material.opacity = .28 + .1 * Math.sin(T * 3); }
