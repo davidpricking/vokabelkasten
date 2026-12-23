@@ -7,6 +7,7 @@
   "Queen's House": [["The Queen's House is open!", "Das Queen's House ist offen!"], ["It's a beautiful white house.", "Es ist ein schönes weißes Haus."]],
   "Royal Observatory": [["The Observatory is open!", "Die Sternwarte ist offen!"], ["You can see the stars from here.", "Von hier kann man die Sterne sehen."]]
  },
+ "sonne": { "auf": "The sunrise", "unter": "The sunset" },
  "fahrt": {
   "greenwich": {"linie": "DLR", "farbe": "#00857F", "schrift": "#FFFFFF", "halt": "Cutty Sark", "satz": "The next station is Cutty Sark.", "dazu": "Please mind the gap between the train and the platform.", "de": "Die nächste Haltestelle ist Cutty Sark. Achte auf den Spalt zwischen Zug und Bahnsteig."},
   "camden": {"linie": "Northern line", "farbe": "#1A1D26", "schrift": "#FFFFFF", "halt": "Camden Town", "satz": "The next station is Camden Town.", "dazu": "Please mind the gap between the train and the platform.", "de": "Die nächste Haltestelle ist Camden Town. Achte auf den Spalt zwischen Zug und Bahnsteig."}
