@@ -369,7 +369,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const est = kind === 6 ? 4 + hash(i) * 3 : a < 25 ? 3.2 : (g > (HL?.height ?? 60) * .55 ? 2 + Math.floor(hash(i) * 3) : 4 + Math.floor(hash(i + 7) * 3)) * 3.1 + .8;
     const df = data.dach?.[i] || null, h = df ? (df.length > 2 ? Math.max(df[5], df[6]) : df[1]) / 10 : row[0] ? row[0] / 10 : est;   // gemessen: h bis zum First
     let d = 0, dd = 1e9; DIST.forEach(([, x, z, bonus], k) => { const q = Math.hypot(cx - x, cz - z) - bonus; if (q < dd) { dd = q; d = k; } });
-    meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d, df, dach: data.dachstoff ? +data.dachstoff[i] || 0 : 0 };
+    meta[i] = { i, pts, x: cx, z: cz, a, h, g, lo: lo - .5, top: g + h, kind, name: row[2] >= 0 ? data.names[row[2]] : "", shop: row[3], r: Math.sqrt(a / Math.PI), d, df, dach: data.dachstoff ? +data.dachstoff[i] || 0 : 0, st: data.stockwerke ? parseInt(data.stockwerke[i], 36) || 0 : 0 };
   }
   // Plätze aus rotem Ziegel mit Werksteinecken und hohen Schieferdächern (Place des Vosges): Häuser im Ring [innen, außen] um das Wahrzeichen
   (data.landmarks || []).forEach(mk => { if (!mk.ziegel) return; const cr = Math.cos(mk.rot || 0), sr = Math.sin(mk.rot || 0), [ri, ra] = mk.ziegel;
@@ -491,8 +491,22 @@ async function openCity(cityUrl, root, api, opt = {}) {
     }
   }, !night);
   const facT = facade(false), facF = facade(false, true), facN = facade(true); [facT, facF, facN].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; dispose.push(t); });
-  const wallMat = new THREE.MeshLambertMaterial({ map: facT, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 });
-  const wallMatF = new THREE.MeshLambertMaterial({ map: facF, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 });   // mit Geranien (ab Fach 5)
+  // Fensterglas spiegelt tagsüber den Himmel, flach von der Seite gesehen stärker (Fresnel). Glas = dunkles Blaugrau im Fassadenbild (David 23.12.)
+  const GLANZ = { value: 1 };
+  function glasPatch(mat) { if (mat.userData.glas) return mat; mat.userData.glas = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
+    mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); sh.uniforms.uGlanz = GLANZ;
+      sh.fragmentShader = "uniform float uGlanz;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+        float glas = 0.0;
+        #ifdef USE_MAP
+        { vec3 sc = sampledDiffuseColor.rgb; float lm = dot(sc, vec3(0.3, 0.59, 0.11)); glas = step(lm, 0.12) * smoothstep(0.02, 0.04, sc.b - sc.r); }
+        #endif`).replace("#include <opaque_fragment>", `#include <opaque_fragment>
+        #ifdef USE_FOG
+        { float fr = 1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0); fr = 0.2 + 0.8 * fr * fr * fr;
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.92, glas * fr * uGlanz * 0.5); }
+        #endif`); };
+    mat.customProgramCacheKey = () => pk + "|glas"; mat.needsUpdate = true; return mat; }
+  const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: facT, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));
+  const wallMatF = glasPatch(new THREE.MeshLambertMaterial({ map: facF, vertexColors: true, emissive: C("#FFB860"), emissiveMap: facN, emissiveIntensity: 0 }));   // mit Geranien (ab Fach 5)
   // Erdgeschoss: Ladenfronten, Haustüren, Steinsockel (eine Achse je 3,6 m)
   const shopTex = night => canvasTex(256, 64, g => {
     g.fillStyle = night ? "#000" : "#E6DCCB"; g.fillRect(0, 0, 256, 64);
@@ -539,18 +553,22 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const sg = sa > 0 ? 1 : -1;                                   // Außennormale einer Kante (dx, dz) ist sg·(dz, −dx)
     // Dach mit First (gemessene oder übliche Form); die Wände reichen dann bis unter die Dachfläche (Giebel)
     const FD = m.df?.length > 2 ? dachBau(pts, m.df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])) : null, gT = m.g + oy;
+    // Fensterreihen = echte Stockwerke (Paris: BD TOPO), sonst aus der Höhe; immer ganze Reihen, keine halben Fenster unter dem Dach (David 23.12.)
+    const upH = top - split, nF = (() => { const g = Math.max(1, Math.round(upH / 3.1)); if (!m.st) return g; for (const k of [m.st - (split > lo ? 1 : 0), m.st - (split > lo ? 2 : 1)]) if (k >= 1 && upH / k >= 2.6 && upH / k <= 4.4) return k; return g; })(), fh = upH / nF;
     let u = 0, longest = 0, le = 0;
-    const quad = (bag, x0, z0, x1, z1, y0, y1, nx, nz, u0, u1, v0, v1, c) => [[x0, y0, z0, u0, v0], [x1, y0, z1, u1, v0], [x1, y1, z1, u1, v1], [x0, y0, z0, u0, v0], [x1, y1, z1, u1, v1], [x0, y1, z0, u0, v1]]
-      .forEach(([x, y, z, uu, vv]) => vert(bag, x + ox, y, z + oz, nx, 0, nz, c, i, uu, vv));
+    // fb < 1: unten dunkler (am Wandfuß kommt weniger Himmelslicht an), Häuser stehen dann fest auf der Straße
+    const quad = (bag, x0, z0, x1, z1, y0, y1, nx, nz, u0, u1, v0, v1, c, fb = 1) => { const cb = fb < 1 ? c.clone().multiplyScalar(fb) : c;
+      [[x0, y0, z0, u0, v0, cb], [x1, y0, z1, u1, v0, cb], [x1, y1, z1, u1, v1, c], [x0, y0, z0, u0, v0, cb], [x1, y1, z1, u1, v1, c], [x0, y1, z0, u0, v1, c]]
+        .forEach(([x, y, z, uu, vv, cc]) => vert(bag, x + ox, y, z + oz, nx, 0, nz, cc, i, uu, vv)); };
     for (let k = 0; k < n; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < .05) continue;
       if (len > longest) { longest = len; le = k; }
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, u0 = u / 14.4, u1 = (u + len) / 14.4;
-      if (split > lo) quad(gnd, x0, z0, x1, z1, lo, split, nx, nz, u0, u1, (lo - split) / 3.8 + 1, 1, wc);
+      if (split > lo) quad(gnd, x0, z0, x1, z1, lo, split, nx, nz, u0, u1, (lo - split) / 3.8 + 1, 1, wc, .68);
       if (FD) { const S = FD.wand(pts[k], pts[(k + 1) % n]), ud = q => u + Math.hypot(q[0] - x0, q[1] - z0);
         for (let q = 0; q + 1 < S.length; q++) { const a = S[q], b = S[q + 1], ya = Math.max(split, gT + a[2]), yb = Math.max(split, gT + b[2]), ua = ud(a) / 14.4, ub = ud(b) / 14.4;
           [[a, split, ua], [b, split, ub], [b, yb, ub], [a, split, ua], [b, yb, ub], [a, ya, ua]].forEach(([p, y, uu]) => vert(walls, p[0] + ox, y, p[1] + oz, nx, 0, nz, wc, i, uu, (y - split) / 12.4)); } }
-      else quad(walls, x0, z0, x1, z1, split, top, nx, nz, u0, u1, 0, (top - split) / 12.4, wc);
+      else quad(walls, x0, z0, x1, z1, split, top, nx, nz, u0, u1, 0, nF / 4, wc, split > lo ? 1 : .8);
       u += len;
     }
     // Dach: Mansarde aus Zink (Ring nach innen geschoben), bei verwinkelten Grundrissen ein flaches Dach mit Brüstung
@@ -591,7 +609,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     for (let k = 0; k < n; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < 4) continue;
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, ry = Math.atan2(-(z1 - z0), x1 - x0), mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz;
-      for (const f of [2, 5]) if (!LONDON && m.h > f * 3.1 + 4 && split > lo) { const y = gy0 + 3.8 + (f - 1) * 3.1; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i); }
+      for (const f of [2, 5]) if (!LONDON && nF >= f && split > lo) { const y = split + (f - 1) * fh; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i); }
       if (ok && !steil && MS.d >= .8 && m.h > 9 && !LONDON) { const cnt = Math.min(6, Math.floor(len / 3.6)); for (let d = 0; d < cnt; d++) { const t = (d + .5) / cnt, px = x0 + (x1 - x0) * t + ox, pz = z0 + (z1 - z0) * t + oz;
         box(other, px - nx * .9, top + .2, pz - nz * .9, ry, 1.3, 1.6, 1.4, GAUBE, i); box(other, px - nx * .9, top + 1.8, pz - nz * .9, ry, 1.5, .3, 1.6, rc, i); } }
     }
@@ -654,6 +672,19 @@ async function openCity(cityUrl, root, api, opt = {}) {
     car.forEach(r => { line(r); g.strokeStyle = "#8F877B"; g.lineWidth = (r.w + .5) * S; g.stroke(); });            // Bordstein
     car.forEach(r => { line(r); g.strokeStyle = r.k === 1 ? "#77746F" : "#6B6966"; g.lineWidth = r.w * S; g.stroke(); });
     car.filter(r => r.k > 1 && r.w >= 9).forEach(r => { line(r); g.strokeStyle = "rgba(245,243,235,.85)"; g.lineWidth = Math.max(1, .18 * S); g.setLineDash([3 * S, 4 * S]); g.stroke(); g.setLineDash([]); });
+    // Nur im scharfen Nahbild: Zebrastreifen an Kreuzungen und Gullys am Bordstein (David 23.12.)
+    if (S >= 3) { const KN = new Map(), kk = ([x, z]) => Math.round(x * 2) * 100003 + Math.round(z * 2);
+      for (const r of car) r.p.forEach((q, k) => KN.set(kk(q), (KN.get(kk(q)) || 0) + (k === 0 || k === r.p.length - 1 ? 1 : 2)));
+      g.strokeStyle = "rgba(246,244,238,.92)"; g.lineCap = "butt";
+      for (const r of car) { if (r.w < 5) continue;
+        r.p.forEach((q, k) => { if ((KN.get(kk(q)) || 0) < 3) return;
+          for (const j of [k - 1, k + 1]) { const o = r.p[j]; if (!o) continue; const dx = o[0] - q[0], dz = o[1] - q[1], L = Math.hypot(dx, dz); if (L < 12) continue;
+            const ux = dx / L, uz = dz / L, d = r.w / 2 + 3.5, cx = q[0] + ux * d, cz = q[1] + uz * d, hw = r.w / 2 - .3;
+            g.beginPath(); g.moveTo(XX(cx - uz * hw), XZ(cz + ux * hw)); g.lineTo(XX(cx + uz * hw), XZ(cz - ux * hw)); g.lineWidth = 3 * S; g.setLineDash([.5 * S, .5 * S]); g.stroke(); g.setLineDash([]); } }); }
+      g.fillStyle = "#3B3A38";
+      for (const r of car) for (let k = 1; k < r.p.length; k++) { const [ax, az] = r.p[k - 1], [bx, bz] = r.p[k], L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+        for (let t = 9 + hash(ax + az) * 10; t < L - 6; t += 24) for (const sd of [-1, 1]) { const e = sd * (r.w / 2 - .35), x = ax + ux * t - uz * e, z = az + uz * t + ux * e; g.fillRect(XX(x) - .3 * S, XZ(z) - .3 * S, .6 * S, .6 * S); } }
+      g.lineCap = "round"; }
     sel(BD.rail).forEach(a => { const p = a.p; g.strokeStyle = "#B3AEA6"; g.lineWidth = 6 * S; pth(p); g.stroke(); });
   }
   const TX = lite ? 1536 : small ? 2048 : 4096, groundT = canvasTex(TX, TX, g => paintGround(g, TX, -EXT, -EXT, 2 * EXT));
@@ -1076,7 +1107,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       const r = hash(a * 31 + b * 7 + .5); if (r < .38) { y.fillStyle = r < .08 ? "#B8C8FF" : r < .2 ? "#FFD9A0" : "#FFC070"; y.fillRect(X + 21, Y + 13, 22, 36); } }
     x.fillStyle = "#fff"; x.fillRect(0, 0, 8, 8); y.fillStyle = "#000"; y.fillRect(0, 0, 8, 8);   // Ecke für Dächer: weiß, nie beleuchtet
     const winTex = cvTex(cA, true), litTex = cvTex(cB, true), RUV = [1 / 64 / WN * 3, 1 - 1 / 64 / WN * 3];
-    const wallMat = new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 }), vcMat = dachPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const wallMat = glasPatch(new THREE.MeshLambertMaterial({ map: winTex, vertexColors: true, emissive: C("#FFFFFF"), emissiveMap: litTex, emissiveIntensity: 0 })), vcMat = dachPatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
     let NI = 0;
     const fadeMats = o => { const mats = []; o.traverse(m => { if (!m.material) return; const c = m.material.clone(), F = { value: 1 }, I = { value: 0 }, vor = m.material.onBeforeCompile, vk = m.material.userData.dach ? "d" : ""; c.userData = { fade: 1, F, I };
       c.onBeforeCompile = (sh, r) => { vor?.call(c, sh, r); sh.uniforms.uF = F; sh.uniforms.uInv = I; sh.fragmentShader = "uniform float uF; uniform float uInv;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n float hh = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));\n if (uF < .999 && (uInv < .5 ? hh >= uF : hh < uF)) discard;"); };
@@ -1109,15 +1140,17 @@ async function openCity(cityUrl, root, api, opt = {}) {
       for (let fi = 0; fi < raw.h.length; fi++) { const f = raw.h[fi], rings = []; let x = 0, z = 0, k = 1; while (k < f.length) { const n = f[k++], r = []; for (let q = 0; q < n; q++, k += 2) { x += f[k]; z += f[k + 1]; r.push([ox + x / 4 * t.sx, oz + z / 4]); } rings.push(r); }
         const pts = rings[0], cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length; const dc = Math.hypot(cx, cz); if (dc < KR || (dc < KR + 120 && ownHit(pts, cx, cz)) || CLR.some(m => Math.hypot(m.x - cx, m.z - cz) < m.clear) || WEG.some(f => f(cx, cz))) continue;
         let hh = (f[0] % 1000) / 2; for (const q of FERN) if (Math.hypot(q.x - cx, q.z - cz) < (q.art === "pyramide" ? 8 : q.rw || 25)) { if (q.art === "pyramide" || q.art === "weg") hh = -1; else if (q.haus) hh = q.haus; } if (hh < 0) continue;
-        H.push({ h: hh, rc: Math.floor(f[0] / 1000), da: raw.d ? +raw.d[fi] || 0 : 0, pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
+        H.push({ h: hh, rc: Math.floor(f[0] / 1000), da: raw.d ? +raw.d[fi] || 0 : 0, st: raw.s ? parseInt(raw.s[fi], 36) || 0 : 0, pts, holes: rings.slice(1), sd: (f.length * 7 + f[1]) | 0, y: baseY(cx, cz) }); }
       if (LONDON) formen(H); t.H = H; }
     // Wand von a nach b (außen links), Dach auf Höhe; Mansarde bei hohen Häusern
     function buildHouses(t, win) { const WP = [], WU = [], WC = [], RP = [], RC = [];
+      let KST = 0;
       const wall = (ax, az, bx, bz, y0, y1, c, u0) => { const l = Math.hypot(bx - ax, bz - az), u = Math.max(1, Math.round(l / 3.2)); WP.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
-        const v0 = u0 / 3.1 / WN, v1 = (y1 - y0 + u0) / 3.1 / WN, uu = u / WN, o = hash(ax * .37 + az * .11); WU.push(o, v0, o + uu, v0, o + uu, v1, o, v0, o + uu, v1, o, v1); for (let k = 0; k < 6; k++) WC.push(c.r, c.g, c.b); };
+        const hv = Math.max(.5, y1 - y0 + u0), g = Math.max(1, Math.round(hv / 3.1)), nf = [KST, KST - 1].find(k => k >= 1 && hv / k >= 2.6 && hv / k <= 4.4) || g, fk = hv / nf;   // ganze Fensterreihen, echte Stockwerke wenn bekannt
+        const v0 = u0 / fk / WN, v1 = nf / WN, uu = u / WN, o = hash(ax * .37 + az * .11); WU.push(o, v0, o + uu, v0, o + uu, v1, o, v0, o + uu, v1, o, v1); for (let k = 0; k < 6; k++) { const f = k === 0 || k === 1 || k === 3 ? .78 : 1; WC.push(c.r * f, c.g * f, c.b * f); } };   // Wandfuß dunkler
       // Dreieck mit Vorderseite nach oben in die Dachliste
       const upT = (A, B, Cc, r) => { if ((B[2] - A[2]) * (Cc[0] - A[0]) - (B[0] - A[0]) * (Cc[2] - A[2]) < 0) [B, Cc] = [Cc, B]; for (const q of [A, B, Cc]) { RP.push(q[0], q[1], q[2]); RC.push(r.r, r.g, r.b); } };
-      for (const { h, rc, da, pts, holes, sd, y, df } of t.H) { const c = STONE[sd % STONE.length], r = !rc && da === 1 ? DACHZ[sd % 3] : !rc && da === 2 ? DACHS[sd % 3] : roofOf(rc, sd), ccw = ccwOf(pts), top = y + 2.5 + h, u0 = -2.2;
+      for (const { h, rc, da, st, pts, holes, sd, y, df } of t.H) { KST = st || 0; const c = STONE[sd % STONE.length], r = !rc && da === 1 ? DACHZ[sd % 3] : !rc && da === 2 ? DACHS[sd % 3] : roofOf(rc, sd), ccw = ccwOf(pts), top = y + 2.5 + h, u0 = -2.2;
         if (df) { const D = dachBau(pts, df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])), yb = y + 2.5;
           for (const f of D.flaechen) for (const [px, py, pz] of f.p) { RP.push(px, yb + py, pz); RC.push(r.r, r.g, r.b); }
           for (let k = 0; k < pts.length; k++) { const S = D.wand(pts[k], pts[(k + 1) % pts.length]); if (!ccw) S.reverse();
@@ -3579,13 +3612,13 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Straßen (OSM) als Netz: Knoten auf 0,5-m-Raster zusammengelegt. Gehen folgt der Straße; an Kreuzungen geht es in die Straße, in die man schaut.
   const geh = { an: false, yaw: 0, pitch: -.05, zieh: 0, v: 0, ziel: 0, a: null, b: null, s: 0, y: 0, netz: null };
   function gehNetz() { if (geh.netz) return geh.netz; const K = new Map(), kn = (x, z) => { const k = Math.round(x * 2) * 100003 + Math.round(z * 2); let n = K.get(k); if (!n) K.set(k, n = { x, z, nb: [] }); return n; };
-    data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) { const a = kn(p[k - 1][0], p[k - 1][1]), b = kn(p[k][0], p[k][1]); if (a !== b && !a.nb.includes(b)) { a.nb.push(b); b.nb.push(a); } } });
+    data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) { const a = kn(p[k - 1][0], p[k - 1][1]), b = kn(p[k][0], p[k][1]); if (a !== b && !a.nb.includes(b)) { a.nb.push(b); b.nb.push(a); const w = r[1] >= 1 && r[1] <= 3 ? r[0] / 10 : 0; (a.w ||= new Map()).set(b, w); (b.w ||= new Map()).set(a, w); } } });
     return geh.netz = [...K.values()].filter(n => n.nb.length); }
   const winkel = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
   const richtung = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
   const besteNb = (n, yaw, ohne) => { let best = null, bw = 1e9; for (const c of n.nb) { if (c === ohne && n.nb.length > 1) continue; const w = Math.abs(winkel(yaw, richtung(n, c))); if (w < bw) { bw = w; best = c; } } return best; };
   // Los geht es auf dem Straßenstück a → b, s Meter hinter a
-  function gehenBei(a, b, s) { Object.assign(geh, { an: true, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b) }); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
+  function gehenBei(a, b, s) { Object.assign(geh, { an: true, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b), ox: null, oz: null }); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
     camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); }
   // Doppelt getippt: nächste Straße zur getippten Stelle suchen und dort weitergehen, Blick möglichst wie bisher
   function hierhin(e) { if (tour || fly || inRoom || runde || geh.sprung) return; const N = gehNetz(); if (!N.length) return;
@@ -3619,7 +3652,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
       geh.a = geh.b; geh.b = c; geh.s = 0; }
     geh.zieh = Math.max(0, geh.zieh - dt);
     if (geh.v > .3 && geh.zieh <= 0) geh.yaw += winkel(geh.yaw, richtung(geh.a, geh.b)) * Math.min(1, dt * 2.5);   // Blick folgt der Straße, solange man nicht selbst dreht
-    const p = gehPos(), gy = hAt(clamp(p.x, -EXTW, EXTW), clamp(p.z, -EXTW, EXTW)) + 1.6; geh.y += (gy - geh.y) * Math.min(1, dt * 8 || 1);
+    // auf dem Gehweg rechts neben der Fahrbahn gehen, an Ecken weich hinüber (David 23.12.)
+    const p = gehPos(), rw = geh.a.w?.get(geh.b) || 0, off = rw ? rw / 2 + 1.6 : 0, dl = p.L, tx = -(geh.b.z - geh.a.z) / dl * off, tz = (geh.b.x - geh.a.x) / dl * off, kf = dt > 0 ? Math.min(1, dt * 2.5) : 1;
+    geh.ox = (geh.ox ?? tx) + (tx - (geh.ox ?? tx)) * kf; geh.oz = (geh.oz ?? tz) + (tz - (geh.oz ?? tz)) * kf; p.x += geh.ox; p.z += geh.oz;
+    const gy = hAt(clamp(p.x, -EXTW, EXTW), clamp(p.z, -EXTW, EXTW)) + 1.6; geh.y += (gy - geh.y) * Math.min(1, dt * 8 || 1);
     const bob = Math.sin(T * 9) * Math.min(1, geh.v / 5) * .04;
     camera.position.set(p.x, geh.y + bob, p.z); const cp = Math.cos(geh.pitch);
     camera.lookAt(p.x + Math.sin(geh.yaw) * cp, geh.y + bob + Math.sin(geh.pitch), p.z + Math.cos(geh.yaw) * cp);
@@ -3826,7 +3862,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     sun.userData.dir = new THREE.Vector3(Math.sin(az * r) * Math.cos(alt * r), Math.sin(alt * r), -Math.cos(az * r) * Math.cos(alt * r));
     sun.color.copy(sky.sun); sun.intensity = sky.sunI; hemi.color.copy(sky.hemi); hemi.groundColor.copy(sky.ground); hemi.intensity = sky.hemiI;
     scene.fog.color.copy(sky.hor); el.style.background = `linear-gradient(#${sky.top.getHexString()},#${sky.hor.getHexString()} 75%)`;
-    NIGHT = sky.night; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
+    NIGHT = sky.night; GLANZ.value = 1 - NIGHT; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = NIGHT * 1.1; groundMat.emissiveIntensity = NIGHT * 1.3; lamps.material.opacity = NIGHT; stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
     car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k]) => m.emissiveIntensity = NIGHT * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
     if (eiffel) eiffel.iron.emissiveIntensity = NIGHT * .9; kach?.night(NIGHT); if (xmas) xmas.material.opacity = NIGHT > .15 ? Math.min(1, NIGHT * 1.3) : 0;
     skyC.forEach(c => c.material.color.copy(sky.hemi).lerp(C("#fff"), 1 - NIGHT * .7));
@@ -4295,17 +4331,20 @@ async function openCity(cityUrl, root, api, opt = {}) {
   function rPinAn(p, lv) { rPin.material.color.set(lv ? FC[lv] : "#FFFFFF"); rPin.userData.y = p.y + 9; rPin.position.set(p.x, p.y + 9, p.z); rPin.visible = true; }
   function rVor(k) { const s = runde?.stops[k]; if (!s) { preP = null; kach?.pre(null); return; } const p = rPos(s); preP = p; kach?.pre(p.x, p.z); }
   // ---------- Fotoreihen-Probe (17.12.): Nebel wie echter Bodennebel (Höhennebel mit Schwaden), der um gebaute Häuser aufreißt ----------
-  const NB = { uNebel: { value: 0 }, uFall: { value: 1 / 9 }, uBase: { value: 0 }, uMask: { value: null }, uMaskR: { value: 1200 }, uT: { value: 0 }, uFarbe: { value: C("#E4E7EA") }, uWeiss: { value: 0 }, uHell: { value: 1 } };
+  const NB = { uNebel: { value: 0 }, uFall: { value: 1 / 9 }, uBase: { value: 0 }, uMask: { value: null }, uMaskR: { value: 1200 }, uT: { value: 0 }, uFarbe: { value: C("#E4E7EA") }, uWeiss: { value: 0 }, uHell: { value: 1 }, uDunst: { value: 1 / 650 } };
   { const cv = document.createElement("canvas"); cv.width = cv.height = 512; NB.cv = cv; NB.uMask.value = new THREE.CanvasTexture(cv); }
   function nebelPatch(mat) { if (mat.userData.nebel || mat.isShaderMaterial || mat.fog === false || mat.isLineBasicMaterial || mat.isPointsMaterial || mat.isSpriteMaterial) return; mat.userData.nebel = 1;
     // ganz: kleine Dinge (Bäume, Autos, Menschen) nehmen die Farbe an ihrem Fußpunkt, damit nie ein Baum halb weiß, halb grün ist
     const ganz = !!mat.userData.ganz, prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); Object.assign(sh.uniforms, NB);
       sh.vertexShader = "varying vec3 vNW; varying vec2 vMQ;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 nw = vec4(transformed, 1.0), n0 = vec4(0.0, 0.0, 0.0, 1.0);\n#ifdef USE_INSTANCING\nnw = instanceMatrix * nw; n0 = instanceMatrix * n0;\n#endif\nvNW = (modelMatrix * nw).xyz; vMQ = " + (ganz ? "(modelMatrix * n0).xz" : "vNW.xz") + "; }");
-      sh.fragmentShader = "varying vec3 vNW; varying vec2 vMQ; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
+      sh.fragmentShader = "varying vec3 vNW; varying vec2 vMQ; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell, uDunst; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
         sh.fragmentShader.replace("#include <fog_fragment>", `if (uWeiss > 0.0) { vec2 mq = vMQ / (2.0 * uMaskR) + 0.5; float cm = texture2D(uMask, mq).g; float wn = 0.6 * nbN(vMQ * 0.045) + 0.4 * nbN(vMQ * 0.13 + 7.3);
           cm = smoothstep(0.22, 0.62, cm + (wn - 0.5) * 0.45); float gr = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
           vec3 gips = vec3(0.97, 0.955, 0.93) * clamp(gr * 1.25 + 0.3 * uHell + ${ganz ? "0.22 * uHell" : "0.0"}, 0.0, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, gips, uWeiss * (1.0 - cm)); }
         #include <fog_fragment>
+        #ifdef USE_FOG
+        { float ad = max(length(vNW - cameraPosition) - 80.0, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - exp(-ad * uDunst)) * 0.55); }   // Luftperspektive: Ferne wird blasser (David 23.12.)
+        #endif
         if (uNebel > 0.0) { vec3 rd = vNW - cameraPosition; float dist = length(rd); float ch = cameraPosition.y - uBase, fh = vNW.y - uBase, dy = fh - ch;
           float I = abs(dy) < 0.05 ? exp(-uFall * ch) * dist : dist * (exp(-uFall * ch) - exp(-uFall * fh)) / (uFall * dy);
           vec2 q = vNW.xz * 0.011 + vec2(uT * 0.015, uT * 0.006); float sw = 0.45 + 0.9 * (0.6 * nbN(q) + 0.4 * nbN(q * 2.7 + 3.1));
