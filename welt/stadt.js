@@ -257,7 +257,7 @@ async function vorladen(cityUrl, state = {}) {
   const city = await (await fetch(cityUrl)).json(), fr = Math.min(city.teile.length, state.frei || 1), TK = t => t.replace(/\.json$/, "");
   const teil = city.teile.slice(0, fr).find(t => TK(t) === state.auf) || city.teile[fr - 1] || city.teile[0];
   const urls = [new URL(teil, cityUrl), new URL("boden-" + TK(teil) + ".webp", cityUrl), ...(city.daecher ? [new URL(city.daecher + teil, cityUrl)] : []),
-    ...["baeume.json", "autos.json", "figuren.json", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url))];
+    ...["baeume.json", "autos3.json", "figuren2.json", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url))];
   for (const u of urls) { try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch (e) {} }   // nacheinander, damit das Handy nicht stockt
   await stadtVorladen(city, cityUrl);
   return true;
@@ -2978,24 +2978,24 @@ async function openCity(cityUrl, root, api, opt = {}) {
     figur(p, swing, arm);
   }
 
-  // ---------- Echte Figuren in der Nähe (frei lizenzierte Low-Poly-Figuren, welt/figuren.json): Beine/Arme bewegt der Shader ----------
-  // Ferne Menschen bleiben einfache Klötzchen; die nächsten FIGN je Figur werden als echte Figur gezeichnet (Farben aus den Klötzchen übernommen).
-  const FIG = { an: false, slots: [], R: lite ? 70 : 110, N: lite ? 16 : small ? 28 : 40 };
+  // ---------- Echte Figuren in der Nähe (frei lizenzierte Low-Poly-Figuren, welt/figuren2.json): Beine/Arme bewegt der Shader ----------
+  // Zwei Stufen je Figur: nah fein, weiter weg einfach (tools/figuren/fern.py). Klötzchen sieht man nur noch winzig in der Ferne (David 23.12.). Farben aus den Klötzchen übernommen.
+  const FIG = { an: false, slots: [], R: lite ? 70 : 110, N: lite ? 16 : small ? 28 : 40, RF: lite ? 180 : small ? 280 : 400 };
   (async () => { try {
-    const d = await (await fetch(new URL("./figuren.json", import.meta.url))).json(); if (!alive) return;
+    const d = await (await fetch(new URL("./figuren2.json", import.meta.url))).json(); if (!alive) return;
     const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer;
-    d.figuren.forEach((f, fi) => {
+    for (const stufe of ["nah", "fern"]) d.figuren.forEach(f => { const nah = stufe === "nah", NN = nah ? FIG.N : ALLP;
       const V = k => new THREE.Vector3(...f.piv[k]), uni = { uLL: { value: V("legL") }, uLR: { value: V("legR") }, uAL: { value: V("armL") }, uAR: { value: V("armR") } };
-      const fig = { teile: {}, pose: null, n: 0, kopf: f.kopf };
-      const poseA = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N * 4), 4); poseA.setUsage(THREE.DynamicDrawUsage); fig.pose = poseA;
+      const fig = { teile: {}, pose: null, n: 0, max: NN, kopf: f.kopf };
+      const poseA = new THREE.InstancedBufferAttribute(new Float32Array(NN * 4), 4); poseA.setUsage(THREE.DynamicDrawUsage); fig.pose = poseA;
       const mk = (geo, cls) => { const m = new THREE.MeshLambertMaterial({ flatShading: true }); m.onBeforeCompile = sh => { Object.assign(sh.uniforms, uni);
           sh.vertexShader = "attribute float teil; attribute vec4 pose; uniform vec3 uLL, uLR, uAL, uAR;\nmat3 rX(float a){ float c = cos(a), s = sin(a); return mat3(1.,0.,0., 0.,c,s, 0.,-s,c); }\nmat3 rZ(float a){ float c = cos(a), s = sin(a); return mat3(c,s,0., -s,c,0., 0.,0.,1.); }\n" +
             sh.vertexShader.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
             mat3 fR = mat3(1.0); vec3 fP = vec3(0.0);
             if (teil > 0.5) { if (teil < 1.5) { fP = uLL; fR = rX(pose.x); } else if (teil < 2.5) { fP = uLR; fR = rX(-pose.x); } else if (teil < 3.5) { fP = uAL; fR = rX(pose.y) * rZ(pose.w); } else { fP = uAR; fR = rX(pose.z) * rZ(-pose.w); } }
             objectNormal = fR * objectNormal;`).replace("#include <begin_vertex>", "#include <begin_vertex>\nif (teil > 0.5) transformed = fP + fR * (transformed - fP);"); };
-        m.customProgramCacheKey = () => "figur"; const im = new THREE.InstancedMesh(geo, m, FIG.N); geo.setAttribute("pose", poseA); im.count = 0; im.frustumCulled = false; im.castShadow = cls !== "schuh"; im.visible = showPeople; scene.add(im); return im; };
-      for (const [cls, g] of Object.entries(f.klassen)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(g.p))).map(v => v / 4000), 3));
+        m.customProgramCacheKey = () => "figur"; const im = new THREE.InstancedMesh(geo, m, NN); geo.setAttribute("pose", poseA); im.count = 0; im.frustumCulled = false; im.castShadow = nah ? cls !== "schuh" : cls === "oben" || cls === "unten"; im.visible = showPeople; scene.add(im); return im; };
+      for (const [cls, g] of Object.entries(nah ? f.klassen : f.fern)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(g.p))).map(v => v / 4000), 3));
         geo.setAttribute("teil", new THREE.BufferAttribute(new Float32Array(new Uint8Array(u8(g.t))), 1)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(u8(g.i)), 1)); geo.computeVertexNormals(); fig.teile[cls] = mk(geo, cls); }
       if (!fig.teile.haar) { const [x, y, z, r] = f.kopf; fig.teile.haar = mk(new THREE.SphereGeometry(r * 1.12, 10, 6, 0, 6.3, 0, 1.45).scale(1, .9, 1.05).translate(x, y - r * .78, z - r * .08).toNonIndexed(), "haar");
         fig.teile.haar.geometry.setAttribute("teil", new THREE.BufferAttribute(new Float32Array(fig.teile.haar.geometry.attributes.position.count), 1)); }
@@ -3003,8 +3003,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
     FIG.an = true; } catch (e) { console.warn("Figuren nicht geladen", e); } })();
   const _fc = new THREE.Color();
   function figur(p, swing, arm) {
-    if (!FIG.an || !showPeople || Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) > FIG.R) return;
-    const fig = FIG.slots[p.k % 7 < 3 ? 1 : 0]; if (fig.n >= FIG.N) return; const n = fig.n++;
+    if (!FIG.an || !showPeople) return; const wd = Math.hypot(p.px - camera.position.x, p.pz - camera.position.z); if (wd > FIG.RF) return;
+    const art = p.k % 7 < 3 ? 1 : 0; let fig = FIG.slots[art]; if (wd > FIG.R || fig.n >= fig.max) fig = FIG.slots[art + 2]; const n = fig.n++;
     for (const [cls, im] of Object.entries(fig.teile)) { im.setMatrixAt(n, pM);
       const src = cls === "haut" ? [ppl.head, p.k] : cls === "haar" ? [ppl.hair, p.k] : cls === "oben" ? [ppl.body, p.k] : cls === "unten" ? [ppl.hip, p.k] : [ppl.shoe, p.k * 2]; src[0].getColorAt(src[1], _fc); im.setColorAt(n, _fc); }
     fig.pose.setXYZW(n, swing, arm ? arm[1] : -swing * .9, arm ? arm[0] : swing * .9, arm ? -.32 : 0);
@@ -3092,7 +3092,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   function okInZone(zn, x, z) { const q = zn.o.userData.crowd, rot = zn.o.rotation.y, dx = x - zn.mk.x, dz = z - zn.mk.z, lx = dx * Math.cos(rot) - dz * Math.sin(rot), lz = dx * Math.sin(rot) + dz * Math.cos(rot);
     return q.rects.some(r => lx > r[0] && lx < r[2] && lz > r[1] && lz < r[3]) && (!q.ok || q.ok(lx, lz)); }
 
-  // ---------- Verkehr: Autos, Taxis, Motorroller, Busse auf den Busstraßen; Rechtsverkehr, in London (city.linksverkehr) Linksverkehr ----------
+  // ---------- Verkehr: Autos, Taxis, Busse auf den Busstraßen; Rechtsverkehr, in London (city.linksverkehr) Linksverkehr ----------
   const SEITE = city.linksverkehr ? -1 : 1;   // 1 = rechte Fahrbahnseite; Rechtsvektor zur Fahrtrichtung (sin a, cos a) ist (−cos a, sin a)
   const carWays = roadsAll.filter(r => (r.k === 1 || r.k === 2 || r.k === 3) && r.len > 30);
   const ends = new Map(); const key = ([x, z]) => Math.round(x / 4) + "," + Math.round(z / 4);
@@ -3102,57 +3102,64 @@ async function openCity(cityUrl, root, api, opt = {}) {
     wheel: new THREE.CylinderGeometry(.33, .33, .24, 10).rotateZ(Math.PI / 2), lf: new THREE.BoxGeometry(.32, .14, .06), lr: new THREE.BoxGeometry(.32, .12, .06) };
   const car = {}; for (const k in cGeo) { car[k] = new THREE.InstancedMesh(cGeo[k], new THREE.MeshLambertMaterial({ color: { body: "#fff", cab: "#fff", glass: "#26323F", wheel: "#1A1A1E", lf: "#FFF6D8", lr: "#C8102E" }[k], emissive: C(k === "lf" ? "#FFF2C0" : k === "lr" ? "#FF2030" : "#000"), emissiveIntensity: 0 }), Math.max(1, k === "wheel" ? CARS * 4 : /lf|lr/.test(k) ? CARS * 2 : CARS));
     car[k].castShadow = /body|cab/.test(k); car[k].frustumCulled = false; car[k].count = k === "wheel" ? CARS * 4 : /lf|lr/.test(k) ? CARS * 2 : CARS; scene.add(car[k]); }
-  const CARC = ["#D7263D", "#F4EFE6", "#1C3F94", "#2B2D42", "#F2B705", "#8E9AAF", "#2E7D4F", "#1A1A1E", "#E07A5F", "#C9D6DE"];
+  const CARC = ["#E9EAEA", "#2A2C30", "#8C9196", "#B9BDC1", "#9E1B28", "#24406E", "#17181A", "#EDEEEE", "#3E6A8A", "#5B6168"];   // echte Autofarben: meist Weiß, Grau, Schwarz
   const cars = [];
   for (let k = 0; k < CARS; k++) { const near = carWays.filter(r => nearOpen(r.p[0][0], r.p[0][1])), pool = near.length > 3 ? near : carWays, r = pool[Math.floor(hash(k * 1.7) * pool.length)];
-    cars.push({ k, r, d: hash(k) * r.len, dir: hash(k * 3) < .5 ? 1 : -1, v: 7 + hash(k * 9) * 4, scooter: k % 7 === 6 }); const c = C(CARC[k % CARC.length]); car.body.setColorAt(k, c); car.cab.setColorAt(k, c); }
+    cars.push({ k, r, d: hash(k) * r.len, dir: hash(k * 3) < .5 ? 1 : -1, v: 7 + hash(k * 9) * 4 }); const c = C(CARC[k % CARC.length]); car.body.setColorAt(k, c); car.cab.setColorAt(k, c); }
   const headPos = new Float32Array(Math.max(1, CARS * 2) * 3), headGlow = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(headPos, 3)),
     new THREE.PointsMaterial({ map: glowT, size: 9, color: "#FFF1C8", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
   headGlow.frustumCulled = false; scene.add(headGlow);
   const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
   function placeCar(c, x, z, yaw) {
     c.px = x; c.pz = z; c.yaw = yaw;
-    const sc = c.scooter ? .45 : 1, fx = Math.sin(yaw) * 2, fz = Math.cos(yaw) * 2, slope = Math.atan2(hAt(x + fx, z + fz) - hAt(x - fx, z - fz), 4);
-    pM.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(-slope, yaw, 0, "YXZ")), _s.set(sc * (c.scooter ? .7 : 1), c.scooter ? .9 : 1, sc));
-    car.body.setMatrixAt(c.k, pM); car.cab.setMatrixAt(c.k, c.scooter ? ZERO : pM); car.glass.setMatrixAt(c.k, c.scooter ? ZERO : pM);
+    const fx = Math.sin(yaw) * 2, fz = Math.cos(yaw) * 2, slope = Math.atan2(hAt(x + fx, z + fz) - hAt(x - fx, z - fz), 4);
+    pM.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(-slope, yaw, 0, "YXZ")), _s.set(1, 1, 1));
+    for (const k of ["body", "cab", "glass"]) car[k].setMatrixAt(c.k, pM);
     [[-.82, 1.35], [.82, 1.35], [-.82, -1.35], [.82, -1.35]].forEach(([wx, wz], i) => { pL.makeTranslation(wx, .33, wz).premultiply(pM); car.wheel.setMatrixAt(c.k * 4 + i, pL); });
     [-.6, .6].forEach((lx, i) => { pL.makeTranslation(lx, .72, 2.06).premultiply(pM); car.lf.setMatrixAt(c.k * 2 + i, pL); pL.makeTranslation(lx, .78, -2.06).premultiply(pM); car.lr.setMatrixAt(c.k * 2 + i, pL);
       _v.set(lx, .72, 2.4).applyMatrix4(pM); headPos.set([_v.x, _v.y, _v.z], (c.k * 2 + i) * 3); });
     autoModell(c);
   }
-  // ---------- Echte Autos in der Nähe (frei lizenzierte Low-Poly-Modelle, welt/autos.json): Lack je Auto eingefärbt, ferne Autos bleiben Klötzchen ----------
-  const AUTO = { an: false, typen: [], R: lite ? 120 : 300, N: lite ? 8 : small ? 12 : 18 };
+  // ---------- Echte Autos (frei lizenzierte Modelle, welt/autos3.json aus tools/autos/autos3.py): Lack je Auto eingefärbt, zwei Stufen je Typ (nah fein, fern einfach) ----------
+  // Die Klötzchen oben sind nur noch zu sehen, bis die Modelle geladen sind (David 23.12.: „noch alte Autos, relativ klobig“).
+  const AUTO = { an: false, typen: [], R: lite ? 45 : small ? 70 : 110, N: Math.max(1, CARS) };   // typen: je Auto zwei Einträge, nah und fern; R = so weit reicht die feine Stufe
   (async () => { try {
-    const d = await (await fetch(new URL("./autos.json", import.meta.url))).json(); if (!alive) return;
+    const d = await (await fetch(new URL("./autos3.json", import.meta.url))).json(); if (!alive) return;
     const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer;
-    for (const a of d.autos) { const ty = { teile: {}, n: 0, name: a.name };
-      for (const [k, t] of Object.entries(a.teile)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(t.p))).map(v => v / 1000), 3));
-        const c = new Uint8Array(u8(t.c)), col = new Float32Array(c.length * 3); for (let n = 0; n < c.length / 3; n++) for (let v = 0; v < 3; v++) for (let q = 0; q < 3; q++) col[(n * 3 + v) * 3 + q] = Math.pow(c[n * 3 + q] / 255, 2.2);
-        geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-        let mat;
-        if (k === "glas") mat = new THREE.MeshPhongMaterial({ vertexColors: true, flatShading: true, shininess: 90, specular: C("#9FB0C2") });   // Scheiben glänzen
-        else if (k === "licht") mat = AUTO.lichtMat || (AUTO.lichtMat = new THREE.MeshBasicMaterial({ vertexColors: true }));   // Lampen leuchten nachts (Stärke im Takt)
-        else mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-        const im = new THREE.InstancedMesh(geo, mat, AUTO.N);
-        if (k === "rad" && a.achsen?.length) {   // Räder drehen sich um ihre Achse: je Ecke Achsmitte (y, z), je Auto Drehwinkel
+    // Kleines Himmelsbild, das sich im Lack und in den Scheiben spiegelt (oben Himmel, Horizont hell, unten Straße)
+    const seite = art => { const c = document.createElement("canvas"); c.width = c.height = 32; const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 32);
+      for (const [o, f] of art === "oben" ? [[0, "#A9C8EA"], [1, "#A9C8EA"]] : art === "unten" ? [[0, "#4A4A4C"], [1, "#4A4A4C"]] : [[0, "#B9D3EE"], [.46, "#F3F6F8"], [.5, "#8A857C"], [.6, "#5A5855"], [1, "#4A4A4C"]]) g.addColorStop(o, f); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return c; };
+    const himmel = new THREE.CubeTexture(["", "", "oben", "unten", "", ""].map(seite)); if ("colorSpace" in himmel) himmel.colorSpace = THREE.SRGBColorSpace; himmel.needsUpdate = true;
+    const lackMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: C("#8A8F96"), envMap: himmel, combine: THREE.MixOperation, reflectivity: .16 }), glasMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 110, specular: C("#C8D4E0"), envMap: himmel, combine: THREE.MixOperation, reflectivity: .13 }),
+      restMat = new THREE.MeshLambertMaterial({ vertexColors: true }), lichtMat = AUTO.lichtMat = new THREE.MeshBasicMaterial({ vertexColors: true }); AUTO.spiegel = [[lackMat, .16], [glasMat, .13]];
+    for (const a of d.autos) for (const [stufe, ts] of [["nah", a.nah], ["fern", a.fern]]) { const ty = { teile: {}, n: 0, name: a.name, hoehe: a.hoehe, stufe };
+      for (const [k, t] of Object.entries(ts)) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(t.p))).map(v => v / 1000), 3));
+        geo.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(u8(t.n)), 3, true)); geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(new Uint8Array(u8(t.c))).map(v => Math.pow(v / 255, 2.2)), 3)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(u8(t.i)), 1));
+        let mat = k === "lack" ? lackMat : k === "glas" ? glasMat : k === "licht" ? lichtMat : restMat;
+        if (k === "rad" && stufe === "nah") { mat = new THREE.MeshLambertMaterial({ vertexColors: true });   // Räder drehen sich um ihre Achse: je Ecke Achsmitte (y, z), je Auto Drehwinkel
           const P = geo.attributes.position, ax = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { const z = P.getZ(i), A = a.achsen.reduce((b, q) => Math.abs(q[1] - z) < Math.abs(b[1] - z) ? q : b); ax[2 * i] = A[0]; ax[2 * i + 1] = A[1]; }
           geo.setAttribute("achse", new THREE.BufferAttribute(ax, 2)); const roll = new THREE.InstancedBufferAttribute(new Float32Array(AUTO.N), 1); geo.setAttribute("roll", roll); ty.roll = roll;
           mat.onBeforeCompile = sh => { sh.vertexShader = "attribute vec2 achse; attribute float roll;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec2 d = transformed.yz - achse; float cr = cos(roll), sr = sin(roll); transformed.yz = achse + vec2(d.x * cr + d.y * sr, -d.x * sr + d.y * cr); }"); };
           mat.customProgramCacheKey = () => "rad"; }
-        im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
+        const im = new THREE.InstancedMesh(geo, mat, AUTO.N); im.count = 0; im.frustumCulled = false; im.castShadow = k === "lack"; scene.add(im); ty.teile[k] = im; }
       AUTO.typen.push(ty); }
-    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26).translate(0, 0, 0), new THREE.MeshLambertMaterial({ color: city.taxischild || "#F4F1E4", emissive: C(city.taxischild || "#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
+    // Weicher Schatten direkt unter dem Auto: Der Sonnenschatten allein ist dafür zu grob, das Auto schien zu schweben
+    { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 10, 32, 32, 32); g.addColorStop(0, "rgba(0,0,0,.62)"); g.addColorStop(.6, "rgba(0,0,0,.4)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      AUTO.schatten = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.5, 5).rotateX(-Math.PI / 2).translate(0, .07, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), AUTO.N); AUTO.schatten.count = 0; AUTO.schatten.frustumCulled = false; scene.add(AUTO.schatten); }
+    AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26), new THREE.MeshLambertMaterial({ color: city.taxischild || "#F4F1E4", emissive: C(city.taxischild || "#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
     AUTO.an = true; } catch (e) { console.warn("Autos nicht geladen", e); } })();
   const _ac = new THREE.Color(), _tm = new THREE.Matrix4(), TAXI = C("#16181C");
   function autoModell(c) {
-    if (!AUTO.an || c.scooter || !c.r || Math.hypot(_v.x - camera.position.x, _v.z - camera.position.z) > AUTO.R) return;
-    const taxi = c.k % 6 === 2, ty = AUTO.typen[taxi ? 2 : c.k % AUTO.typen.length]; if (ty.n >= AUTO.N) return; const n = ty.n++;
-    if (ty.roll) { let dd = c.d - (c.ld ?? c.d); if (dd < 0) dd = c.d; c.ld = c.d; c.rl = ((c.rl || 0) + dd / .34) % 6.2832; ty.roll.array[n] = c.rl; }
+    if (!AUTO.an || !c.r) return;
+    const taxi = c.k % 6 === 2, nah = Math.hypot(c.px - camera.position.x, camera.position.y - _v.y, c.pz - camera.position.z) < AUTO.R, ty = AUTO.typen[(taxi ? 2 : c.k % (AUTO.typen.length / 2)) * 2 + (nah ? 0 : 1)], n = ty.n++;
+    if (ty.roll) { let dd = c.d - (c.ld ?? c.d); if (dd < 0) dd = c.d; c.ld = c.d; c.rl = ((c.rl || 0) + dd / .3) % 6.2832; ty.roll.array[n] = c.rl; }
     for (const [k, im] of Object.entries(ty.teile)) { im.setMatrixAt(n, pM); if (k === "lack") { car.body.getColorAt(c.k, _ac); im.setColorAt(n, taxi ? TAXI : _ac); } }
-    if (taxi && AUTO.tn < AUTO.N) { const top = ty.name === "stufenheck" ? 1.42 : 1.5; _tm.makeTranslation(0, top, -.15).premultiply(pM); AUTO.taxi.setMatrixAt(AUTO.tn++, _tm); }
-    for (const k of ["body", "cab", "glass"]) car[k].setMatrixAt(c.k, ZERO); for (let i = 0; i < 4; i++) car.wheel.setMatrixAt(c.k * 4 + i, ZERO); }
-  function autosStart() { AUTO.typen.forEach(t => t.n = 0); AUTO.tn = 0; }
-  function autosEnde() { if (!AUTO.an) return; AUTO.typen.forEach(t => { for (const im of Object.values(t.teile)) { im.count = t.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }); AUTO.taxi.count = AUTO.tn; AUTO.taxi.instanceMatrix.needsUpdate = true; AUTO.typen.forEach(t => { if (t.roll) t.roll.needsUpdate = true; }); AUTO.lichtMat?.color.setScalar(.85 + NIGHT * 1.6); }
+    AUTO.schatten.setMatrixAt(AUTO.sn++, pM);
+    if (taxi) { _tm.makeTranslation(0, ty.hoehe + .06, -.15).premultiply(pM); AUTO.taxi.setMatrixAt(AUTO.tn++, _tm); }
+    for (const k of ["body", "cab", "glass"]) car[k].setMatrixAt(c.k, ZERO); for (let i = 0; i < 4; i++) car.wheel.setMatrixAt(c.k * 4 + i, ZERO);
+    for (let i = 0; i < 2; i++) { car.lf.setMatrixAt(c.k * 2 + i, ZERO); car.lr.setMatrixAt(c.k * 2 + i, ZERO); } }   // eigene Lampen am Modell, sonst schweben die alten davor
+  function autosStart() { AUTO.typen.forEach(t => t.n = 0); AUTO.tn = AUTO.sn = 0; }
+  function autosEnde() { if (!AUTO.an) return; AUTO.typen.forEach(t => { for (const im of Object.values(t.teile)) { im.count = t.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } }); AUTO.schatten.count = AUTO.sn; AUTO.schatten.instanceMatrix.needsUpdate = true; AUTO.taxi.count = AUTO.tn; AUTO.taxi.instanceMatrix.needsUpdate = true; AUTO.typen.forEach(t => { if (t.roll) t.roll.needsUpdate = true; }); AUTO.lichtMat.color.setScalar(.85 + NIGHT * 1.6); for (const [m, r] of AUTO.spiegel) m.reflectivity = r * (1 - NIGHT * .85); }
   function stepCar(c, dt) {
     c.d += c.v * dt;
     if (c.d > c.r.len) {         // am Ende: in eine anschließende Straße einbiegen, sonst wenden
@@ -4459,6 +4466,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
