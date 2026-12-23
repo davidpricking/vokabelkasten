@@ -47,6 +47,7 @@ Reines HTML, CSS und JavaScript ohne Build-Schritt:
 - `tests/`: `einheit.mjs` (Unit-Tests, `node tests/einheit.mjs`) und `rauchtest.mjs` (Browser-Test); laufen bei jedem PR
 - Regeln für die Arbeit am Repo: `CLAUDE.md`, Entscheidungen: `ENTSCHEIDUNGEN.md`
 - `grammar.js`: Grammatik-Themen mit Erklärungen und Aufgaben, aufgeteilt nach Klassenstufen
+- `grammatik-78.js`: Grammatik-Themen für Klasse 7 und 8 in der Reihenfolge von Camden Town 7 und 8 (alle Sätze selbst geschrieben)
 - `sw.js`, `manifest.webmanifest`, `icons/`: Offline-Betrieb und Installation
 - `fonts/`: Bricolage Grotesque, Kalam und Atkinson Hyperlegible (SIL Open Font License), lokal eingebunden
 - `vendor/qrcode.js`: QR-Code-Generator von Kazuhiko Arase (MIT-Lizenz)

@@ -37,14 +37,14 @@ window.KA_VORLAGEN = {
 window.KA_MAKE = A => {
 const { L, exam, examCards, cardsAll, gData, gStore, shuffle, clozeOf, tileTarget, canHear, say, check, gnorm, esc, $, h, toast, renderHome, startRound, MOCK, save, getApp } = A;
 // ---------- Grammatik passend zur Unit ----------
-// Unit „Theme N …“ aus Camden Town 5/6 gehört zum Grammatik-Band ct-N bzw. ct6-N. „Letzte Unit“ = das Theme davor.
+// Unit „Theme N …“ aus Camden Town 5 bis 8 gehört zum Grammatik-Band ct-N bzw. ct6-N, ct7-N, ct8-N (Band 5 und 6 haben sechs Themes, 7 und 8 fünf). „Letzte Unit“ = das Theme davor.
 function kaBandOf(unit) {
   const c = cardsAll().find(x => x.unit === unit), m = /^Theme (\d+)/.exec(unit || ""), b = c && /Camden Town (\d)/.exec(c.book || "");
   if (!m || !b) return null;
   return { book: +b[1], n: +m[1] };
 }
-function kaBandId(x) { return x.book === 6 ? `ct6-${x.n}` : `ct-${x.n}`; }
-function kaPrevBand(x) { return x.n > 1 ? { book: x.book, n: x.n - 1 } : x.book === 6 ? { book: 5, n: 6 } : null; }
+function kaBandId(x) { return x.book === 5 ? `ct-${x.n}` : `ct${x.book}-${x.n}`; }
+function kaPrevBand(x) { return x.n > 1 ? { book: x.book, n: x.n - 1 } : x.book > 5 ? { book: x.book - 1, n: x.book > 7 ? 5 : 6 } : null; }
 function kaTopics() { const d = gData(); return d ? d.topics.filter(t => t.explain && t.tasks && t.tasks.length) : []; }
 function kaAutoGram(units, withPrev) {
   const bs = units.map(kaBandOf).filter(Boolean), ids = new Set(bs.map(kaBandId));

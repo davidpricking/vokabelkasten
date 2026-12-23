@@ -19,7 +19,7 @@ const speicherFuer = pa => KACH.test(pa) ? KACHELN : KACH_L.test(pa) ? KACHELN_L
 // Ältere Fassung desselben Speichers (z. B. welt-paris-w21 zu welt-paris-w22): Ohne Internet läuft die Welt nach einem Update damit weiter.
 const art = k => k.replace(/\d+$/, ""), nummer = k => +(k.match(/(\d+)$/) || [0, 0])[1];
 const FILES = [
-  "./", "index.html", "style.css", "grammar.js", "grammatik-fr.js", "verbs.js", "verbes-fr.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "lernlogik.js", "speicher.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
+  "./", "index.html", "style.css", "grammar.js", "grammatik-78.js", "grammatik-fr.js", "verbs.js", "verbes-fr.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "lernlogik.js", "speicher.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
   "fonts/bricolage.woff2", "fonts/kalam-400.woff2", "fonts/kalam-700.woff2", "fonts/atkinson-400.woff2", "fonts/atkinson-700.woff2",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
 ];
