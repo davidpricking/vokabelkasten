@@ -282,6 +282,7 @@ async function stadtVorladen(city, cityUrl) {
   } catch (e) {}
 }
 
+const LEICHT = "vokabelkasten.welt.leicht2";   // „1“ = leichte Darstellung (Sparmodus) nach einem echten Grafik-Absturz
 async function openCity(cityUrl, root, api, opt = {}) {
   const api0 = api;
   if (!document.getElementById("stadt-css")) { const st = document.createElement("style"); st.id = "stadt-css"; st.textContent = CSS; document.head.append(st); }
@@ -315,7 +316,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const small = matchMedia("(pointer: coarse)").matches || Math.min(innerWidth, innerHeight) < 700;
   // leichte Darstellung für schwache Handys: wird gemerkt, sobald die Grafik einmal abgestürzt ist (oder ?leicht in der Adresse)
-  let lite = /[?&]leicht/.test(location.search); try { lite = lite || localStorage.getItem("vokabelkasten.welt.leicht") === "1"; } catch (e) {}
+  // Bis w49 schaltete schon das normale Schließen der Welt die leichte Darstellung ein (close() gibt die Grafik frei, das sah aus wie ein Absturz).
+  // Darum zählt der alte Vermerk nicht mehr; stürzt die Grafik wirklich ab, setzt sie den neuen (LEICHT) und die Welt öffnet sich leicht neu.
+  let lite = /[?&]leicht/.test(location.search); try { localStorage.removeItem("vokabelkasten.welt.leicht"); lite = lite || localStorage.getItem(LEICHT) === "1"; } catch (e) {}
 
   // ---------- Gelände: echte Höhen (IGN) als Raster, sonst ein Hügel aus den Daten ----------
   const HL = data.hill, DEM = data.dem, EXTW = data.radius + 260, GNW = DEM ? (small ? 320 : 480) : small ? 120 : 170;
@@ -451,11 +454,11 @@ async function openCity(cityUrl, root, api, opt = {}) {
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
   el.prepend(renderer.domElement);   // Ladebalken bleibt stehen (nicht neu einfügen, sonst springt er zurück)
   // Stürzt die Grafik ab (zu wenig Grafikspeicher), die Welt in der leichten Darstellung neu öffnen
-  let relaunch = null;
-  renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); if (relaunch) return;
-    try { localStorage.setItem("vokabelkasten.welt.leicht", "1"); } catch (e2) {}
+  let relaunch = null, geschlossen = false;   // geschlossen: close() gibt die Grafik selbst frei, das ist kein Absturz
+  renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); if (relaunch || geschlossen) return;
+    try { localStorage.setItem(LEICHT, "1"); } catch (e2) {}
     relaunch = lite ? "fail" : "lite"; setTimeout(() => restart(), 50); });
-  renderer.debug.onShaderError = (gl, prog, vs, fs) => { console.warn("Welt: Shader-Fehler", gl.getProgramInfoLog(prog)); if (!relaunch && !lite) { try { localStorage.setItem("vokabelkasten.welt.leicht", "1"); } catch (e) {} relaunch = "lite"; setTimeout(() => restart(), 50); } };
+  renderer.debug.onShaderError = (gl, prog, vs, fs) => { console.warn("Welt: Shader-Fehler", gl.getProgramInfoLog(prog)); if (!relaunch && !lite) { try { localStorage.setItem(LEICHT, "1"); } catch (e) {} relaunch = "lite"; setTimeout(() => restart(), 50); } };
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog("#CFE7F7", 900, 3200);
   const camera = new THREE.PerspectiveCamera(42, 1, 2, 6000);
@@ -4604,7 +4607,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { m.remove(); api.onClose(); }; m.append(b); root.append(m);
   }
   function close(keep) {
-    alive = false; cancelAnimationFrame(raf); clearInterval(timeTimer); try { snd.ac?.close(); } catch (e) {}
+    alive = false; geschlossen = true; cancelAnimationFrame(raf); clearInterval(timeTimer); try { snd.ac?.close(); } catch (e) {}
     removeEventListener("resize", resize); document.removeEventListener("visibilitychange", onVis);
     if (tour) { W.seen = W.built.length; W.dSeen = openD(); W.built.forEach(w => W.tier[w.id] = tierNow(w)); marks.forEach(o => { if (markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name)) W.mk.push(o.userData.mk.name); }); api.save(); }
     const free = s => s.traverse(o => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
