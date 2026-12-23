@@ -232,6 +232,8 @@ const CSS = `
 .stw .s-geh #s-gvor{min-width:120px;font-size:20px}.stw .s-geh #s-gvor.an{background:#1C3F94;color:#fff}
 .stw .s-load{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .stw .s-lade{z-index:30;background:#7FB2E5;align-content:center;gap:14px;text-align:center;padding:24px;transition:opacity .5s}.stw .s-lade.weg{opacity:0;pointer-events:none}
+.stw .s-startbild{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}.stw .s-lade.bild{align-content:end;padding-bottom:max(72px,calc(env(safe-area-inset-bottom) + 60px));text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.stw .s-lade.bild::before{content:"";position:absolute;inset:55% 0 0;z-index:-1;background:linear-gradient(transparent,rgba(15,25,50,.55))}
 .stw .s-lade small{display:block;font-size:15px;font-weight:600;opacity:.9;margin-top:4px}
 .stw .s-bar{width:min(70vw,320px);height:10px;border-radius:6px;background:rgba(255,255,255,.35);overflow:hidden;margin:0 auto}
 .stw .s-bar i{display:block;height:100%;width:100%;background:#fff;border-radius:6px;transform-origin:left;transform:scaleX(.04);animation:s-lade var(--d,6s) cubic-bezier(.2,.6,.4,1) forwards}
@@ -282,8 +284,26 @@ async function stadtVorladen(city, cityUrl) {
   } catch (e) {}
 }
 
+// Startbild (David 23.12.): Beim Schließen merkt sich das Gerät ein kleines Bild der Stadt; beim nächsten Öffnen steht es sofort da, dahinter wird gebaut.
+// Liegt nur auf dem Gerät (Cache „welt-startbild“, ein Bild je Stadtteil), nicht im Spielstand. sw.js lässt diesen Speicher bei Updates stehen.
+const BILDER = "welt-startbild", bildUrl = (cityUrl, teil) => cityUrl.replace(/stadt\.json.*$/, "startbild-" + (teil || "0") + ".jpg");
+async function bildLaden(cityUrl, teil, haeuser) {
+  try { if (!(await caches.has(BILDER))) return null; const r = await (await caches.open(BILDER)).match(bildUrl(cityUrl, teil)); if (!r || +r.headers.get("x-haeuser") > haeuser) return null;   // mehr Häuser als im Spielstand: Bild gehört zu einem anderen Stand
+    return URL.createObjectURL(await r.blob()); } catch (e) { return null; } }
+function bildMerken(cityUrl, teil, haeuser, quelle) {
+  try { const k = Math.min(1, 900 / Math.max(quelle.width, quelle.height)), c = document.createElement("canvas"); c.width = Math.round(quelle.width * k); c.height = Math.round(quelle.height * k);
+    const g = c.getContext("2d"), st = getComputedStyle(quelle.parentElement).backgroundImage.match(/rgb\([^)]*\)/g) || ["#7FB2E5", "#CFE7F7"], v = g.createLinearGradient(0, 0, 0, c.height); v.addColorStop(0, st[0]); v.addColorStop(.75, st[1] || st[0]); g.fillStyle = v; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(quelle, 0, 0, c.width, c.height);
+    c.toBlob(b => { if (b) caches.open(BILDER).then(q => q.put(bildUrl(cityUrl, teil), new Response(b, { headers: { "content-type": "image/jpeg", "x-haeuser": String(haeuser) } }))).catch(() => {}); }, "image/jpeg", .72); } catch (e) {} }
+
+// Offen gehaltene Stadt (David 23.12.): Beim Schließen bleibt die fertige Stadt im Arbeitsspeicher, das nächste Öffnen ist dann fast sofort da.
+// Höchstens eine, höchstens 10 Minuten, und nur 1 Minute, wenn die App im Hintergrund liegt. Schwache Geräte und iPhones (wenig Speicher je Seite) räumen gleich auf.
+let GEPARKT = null;
+const parkenOk = () => !(navigator.deviceMemory < 4) && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+
 const LEICHT = "vokabelkasten.welt.leicht2";   // „1“ = leichte Darstellung (Sparmodus) nach einem echten Grafik-Absturz
 async function openCity(cityUrl, root, api, opt = {}) {
+  { const g = GEPARKT; GEPARKT = null; if (g) { const da = g.cityUrl === cityUrl && g.root === root && g.state === api.state && !api._auf && !api.teil && g.zurueck(api); if (da) return da; g.weg(); } }
   const api0 = api;
   if (!document.getElementById("stadt-css")) { const st = document.createElement("style"); st.id = "stadt-css"; st.textContent = CSS; document.head.append(st); }
   const el = document.createElement("div"); el.className = "stw";
@@ -297,6 +317,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   root.append(el);
   const ladeEl = el.querySelector(".s-lade"), balken = ladeEl.querySelector("i");
   balken.style.setProperty("--d", ladeS + "s");
+  let startbild = false; const bildTeil = api.teil ? null : api._auf || api.state.auf, bildStand = bildTeil && (api.state.tv?.[bildTeil] || api.state).built?.length;
+  const bildDa = !bildStand ? null : bildLaden(cityUrl, bildTeil, bildStand).then(async u => { if (!u) return; const im = new Image(); im.src = u; await im.decode(); if (!ladeEl.isConnected || ladeEl.classList.contains("weg")) return; startbild = true;
+    im.className = "s-startbild"; im.alt = ""; ladeEl.prepend(im); ladeEl.classList.add("bild"); setTimeout(() => URL.revokeObjectURL(u), 1000); await new Promise(q => requestAnimationFrame(() => setTimeout(q))); }).catch(() => {});
   let city, data, teilFile;
   try {
     city = await (await fetch(cityUrl)).json();
@@ -311,6 +334,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { el.remove(); api.onClose(); }; el.append(b);
     return;
   }
+  if (bildDa) await Promise.race([bildDa, new Promise(q => setTimeout(q, 300))]);   // erst das Startbild malen, dann bauen (das Bauen blockiert die Seite)
   el.style.setProperty("--s-ink", city.farbe || "#1C3F94");
   const [LAT, LON] = data.origin;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -416,7 +440,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   W.built.forEach((w, k) => { if (w.b != null) place(w.b, k); });
   W.built.forEach((w, k) => { if (w.b == null) { w.b = nextSlot(); if (w.b >= 0) place(w.b, k); } });
   if (W.built.some(w => w.b < 0)) { W.built = W.built.filter(w => w.b >= 0); owner.fill(-1); cnt.fill(0); W.built.forEach((w, k) => place(w.b, k)); }
-  const units = api.units ? api.units() : [];
+  let units = api.units ? api.units() : [];
   if (bauHier) units.filter(u => u.done && !W.dist.includes(u.key) && !elseDist.has(u.key) && !(W.alt || []).includes(u.key)).forEach(u => { if (W.dist.length < DIST.length - 1) W.dist.push(u.key); });
   const have = new Set(W.built.map(b => b.id)), wait = [];
   if (bauHier) api.cards().filter(c => c.level >= SIT && !have.has(c.id) && !elseIds.has(c.id)).forEach(c => {
@@ -432,7 +456,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     ROOT.tn[neuTeil] = (city.teilnamen || {})[neuTeil] || neuTeil; (ROOT.to = ROOT.to || {})[neuTeil] = (city.teilorte || {})[neuTeil] || "in " + ROOT.tn[neuTeil]; }
   else if (ROOT.neu && !api.teil && TKEY(city.teile[frei() - 1]) === ROOT.neu && tIdx !== frei() - 1) neuTeil = ROOT.neu;
   if (tKey === ROOT.neu) delete ROOT.neu;
-  const fresh = Math.max(0, W.built.length - W.seen), startBuilt = W.built.length - fresh;
+  let fresh = Math.max(0, W.built.length - W.seen), startBuilt = W.built.length - fresh;
   const levelOf = new Map(api.cards().map(c => [c.id, c.level]));
   const tierNow = w => tierOf(levelOf.get(w.id) ?? SIT);
   const newDist = []; for (let d = W.dSeen + 1; d <= openD(); d++) newDist.push(d);
@@ -454,8 +478,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
   el.prepend(renderer.domElement);   // Ladebalken bleibt stehen (nicht neu einfügen, sonst springt er zurück)
   // Stürzt die Grafik ab (zu wenig Grafikspeicher), die Welt in der leichten Darstellung neu öffnen
+  let geparkt = false, parkUhr = 0, parkTag = "", bereit = false, ERGEBNIS = null;   // offen gehalten (parken/zurueck)
   let relaunch = null, geschlossen = false;   // geschlossen: close() gibt die Grafik selbst frei, das ist kein Absturz
-  renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); if (relaunch || geschlossen) return;
+  renderer.domElement.addEventListener("webglcontextlost", e => { e.preventDefault(); if (relaunch || geschlossen) return; if (geparkt) { wegwerfen(); return; }   // im Hintergrund holt sich das Handy den Speicher zurück: still aufräumen
     try { localStorage.setItem(LEICHT, "1"); } catch (e2) {}
     relaunch = lite ? "fail" : "lite"; setTimeout(() => restart(), 50); });
   renderer.debug.onShaderError = (gl, prog, vs, fs) => { console.warn("Welt: Shader-Fehler", gl.getProgramInfoLog(prog)); if (!relaunch && !lite) { try { localStorage.setItem(LEICHT, "1"); } catch (e) {} relaunch = "lite"; setTimeout(() => restart(), 50); } };
@@ -692,7 +717,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     weiss.g.visible = true; if (plates) plates.visible = false; for (const [i, n] of weiss.nr) weiss.zeig(n, !isBuilt(i)); }
   // Mitgebaute Häuser: solange die Baustelle läuft, bis zur Bauhöhe geschnitten; danach stehen sie fest im Stadtbild (rebuild)
   const mitFertig = i => MITBAU.has(i) && owner[i] < 0 && markOn(MITBAU.get(i)) && bauP(MITBAU.get(i)) >= 1 && !mitG.has(i), mitG = new Map();
-  function mitbauStep() { for (const [i, mk] of MITBAU) { if (owner[i] >= 0) continue; const q = sites.find(x => x.mk === mk), an = q && q.o.visible, p = q ? q.p : 1; let G = mitG.get(i);
+  function mitbauStep() { for (const [i, mk] of MITBAU) { if (owner[i] >= 0) continue; const q = sites.find(x => x.mk === mk), an = q ? q.o.visible : markOn(mk), p = q ? q.p : 1; let G = mitG.get(i);
     if (an && p < 1 && !G) { const m = meta[i], a = Bag(), b = Bag(), c = Bag(), d = Bag(), pl = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), M = x => new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: [pl], side: THREE.DoubleSide, ...x });
       house(i, a, b, 1, undefined, c, d); const g = new THREE.Group(); g.add(meshOf(a, M({ map: facT })), meshOf(c, M({ map: facT })), meshOf(b, M({})), meshOf(d, M({}))); scene.add(g); mitG.set(i, G = { g, pl, m, alt: null }); }
     if (!G) continue; if (an && p >= 1) { scene.remove(G.g); G.g.children.forEach(x => { x.geometry.dispose(); x.material.dispose(); }); mitG.delete(i); rebuild(); continue; }
@@ -1120,10 +1145,10 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   let cafeNah = () => {};
   { const segs = []; data.roads.forEach(r => { if (r[1] === 4) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
     // Raster 25 m: jede Strecke liegt in allen Zellen, die sie mit 25 m Rand berührt (vorher jede Strecke für jede Café-Kante: auf dem Handy viele Sekunden)
-    const SG = new Map(), sk = (x, z) => Math.floor(x / 25) + "," + Math.floor(z / 25);
+    const SG = new Map(), sk = (x, z) => Math.floor(x / 25) * 65536 + Math.floor(z / 25);   // Zahl statt Text als Schlüssel: spart beim Öffnen spürbar Zeit
     for (let s2 = 0; s2 < segs.length; s2 += 2) { const A = segs[s2], B = segs[s2 + 1];
       for (let gx = Math.floor((Math.min(A[0], B[0]) - 25) / 25); gx <= Math.floor((Math.max(A[0], B[0]) + 25) / 25); gx++)
-        for (let gz = Math.floor((Math.min(A[1], B[1]) - 25) / 25); gz <= Math.floor((Math.max(A[1], B[1]) + 25) / 25); gz++) { const k = gx + "," + gz; (SG.get(k) || SG.set(k, []).get(k)).push(s2); } }
+        for (let gz = Math.floor((Math.min(A[1], B[1]) - 25) / 25); gz <= Math.floor((Math.max(A[1], B[1]) + 25) / 25); gz++) { const k = gx * 65536 + gz, q = SG.get(k); if (q) q.push(s2); else SG.set(k, [s2]); } }
     const tables = [], chairs = [];
     for (let i = 0; i < N; i++) { const m = meta[i]; if (m.shop !== 2 || m.d > 5) continue; let best = null, bd = 25;
       for (let k = 0; k < m.pts.length; k++) { const a = m.pts[k], b = m.pts[(k + 1) % m.pts.length], ex = b[0] - a[0], ez = b[1] - a[1], el = Math.hypot(ex, ez); if (el < 3) continue;
@@ -1196,10 +1221,10 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const KMIN = 500, KW = 90, kx = Math.cos(LAT * Math.PI / 180) * 111320, x = (tm[1] - LON) * kx, z = -(tm[0] - LAT) * 110540, r0 = tm[2], key = "vokabelkasten.welt.kulisse." + city.stadt;
     const ids = new Set(); city.teile.forEach((t, i) => { const q = i === tIdx ? W : stOf(i); (q?.built || []).forEach(b => ids.add(b.id)); });
     let alt = 0; try { alt = +localStorage.getItem(key) || 0; } catch (e) {}
-    const soll = Math.max(alt, Math.min(1, ids.size / Math.max(KMIN, api.cards().length)));
+    const ziel = () => Math.max(alt, Math.min(1, ids.size / Math.max(KMIN, api.cards().length))); let soll = ziel();
     const uR = { value: 0 }; let RM = 0, f = alt, warte = 1;
     const rVon = a => a >= 1 ? 1e6 : r0 - 170 + 170 * Math.min(1, a * 50) + Math.max(0, RM - r0) * Math.pow(a, 1.6);   // anfangs wenige Häuser je Wort, später viele: so bleibt der Fortschritt vom ersten Stadtteil aus lange sichtbar
-    return { x, z, uR, soll, dist: (px, pz) => Math.hypot(px - x, pz - z), streu: h => (h - .5) * 160,
+    return { x, z, uR, get soll() { return soll; }, neu() { W.built.forEach(b => ids.add(b.id)); alt = Math.max(alt, f); soll = ziel(); if (soll > f) warte = 1; }, dist: (px, pz) => Math.hypot(px - x, pz - z), streu: h => (h - .5) * 160,
       rand(r) { RM = Math.max(RM, r); uR.value = rVon(f); },   // äußerste Kachel
       los() { if (warte === 1) warte = 0; }, setz(a) { f = a; warte = 2; uR.value = rVon(a); },
       schritt(dt) { if (!RM || warte || f >= soll) return null; const von = uR.value; f = Math.min(soll, f + dt * Math.max(.004, soll - alt) / 3.5); uR.value = rVon(f); if (f >= soll) try { localStorage.setItem(key, String(soll)); } catch (e) {} return [von, uR.value]; },
@@ -2869,19 +2894,23 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   };
   // Wahrzeichen anderer Städte (z. B. welt/london/bauten.js) kommen als eigenes Modul dazu, mit den Helfern von hier
   if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt }));
-  const marks = MARKS.map(mk => {
+  // Wahrzeichen in Vierteln, über denen noch Nebel liegt, sind nicht zu sehen: Dort steht nur ein leerer Platzhalter (David 23.12.: schneller laden).
+  // Neue Viertel öffnen sich nur beim Öffnen der Welt (openD), darum fehlt später nichts; stilApi „alle“ baut sie nach.
+  const markLeer = mk => { const o = new THREE.Group(); o.position.set(mk.x, hAt(mk.x, mk.z), mk.z); Object.assign(o.userData, { mk, leer: true, grow: W.mk.includes(mk.name) ? 1 : 0 }); o.visible = false; scene.add(o); return o; };
+  const markBau = mk => {
     const o = (BUILD[mk.type] || BUILD.label)(mk); if (mk.type !== "funicular" && !window.__noMerge) mergeStatic(o); o.rotation.y = mk.rot || 0;
     const ba = o.userData.baseAt, bp = ba ? new THREE.Vector3(ba[0], 0, ba[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), o.rotation.y) : null;   // Bauten auf Sockel: Höhe vom Vorplatz
     o.position.set(mk.x, bp ? hAt(mk.x + bp.x, mk.z + bp.z) : hAt(mk.x, mk.z), mk.z);
     o.traverse(c => { if (c.isMesh) c.userData.mark = mk; }); o.userData.mk = mk; o.userData.grow = W.mk.includes(mk.name) ? 1 : 0; o.visible = false; scene.add(o);
-    meta.forEach(m => { if (Math.hypot(m.x - mk.x, m.z - mk.z) < 8) markHide.add(m.i); });
     return o;
-  });
+  };
+  MARKS.forEach(mk => meta.forEach(m => { if (Math.hypot(m.x - mk.x, m.z - mk.z) < 8) markHide.add(m.i); }));
+  const marks = MARKS.map(mk => mk.d > openD() ? markLeer(mk) : markBau(mk));
   // ---------- Baustelle: Wahrzeichen mit „bau“ (Wörter bis fertig) entstehen Schicht für Schicht – mit Gerüst, Turmdrehkränen und Arbeitern ----------
   renderer.localClippingEnabled = true;
   // Wörter bauen Häuser, Grammatik baut Wahrzeichen (David 23.12.2026): Die ersten Häuser im Viertel eröffnen die Baustelle (mk.at), fertig wird sie nur mit Grammatik-Bausteinen (LERN.grammatikBausteine).
   // Der höchste Stand bleibt (ROOT.gp), Verbautes bleibt verbaut (ROOT.gb je Wahrzeichen). Was vor der Umstellung schon stand, bleibt als Anteil stehen (W.ga). Ohne api.gramPunkte (Vorschau, Tests) gibt es genug Bausteine.
-  const GP = api.gramPunkte ? (ROOT.gp = Math.max(ROOT.gp || 0, api.gramPunkte() || 0)) : Infinity, GB = ROOT.gb = ROOT.gb || {}, gKey = mk => tKey + "|" + mk.name;
+  let GP = api.gramPunkte ? (ROOT.gp = Math.max(ROOT.gp || 0, api.gramPunkte() || 0)) : Infinity, GB = ROOT.gb = ROOT.gb || {}, gKey = mk => tKey + "|" + mk.name;
   if (!W.ga) { W.ga = {}; const g0 = Math.max(0, api.gram?.() || 0);
     if (built) MARKS.forEach(mk => { if (!mk.bau || !markOn(mk) || W.mk.includes(mk.name)) return; const b = builtIn(mk.d); W.ga[mk.name] = clamp((b + (b >= mk.at ? Math.min(g0, Math.floor(mk.bau * .4)) : 0) - mk.at) / mk.bau, 0, 1); }); }
   const bauK = mk => Math.max(1, Math.round(mk.bau / (city.bausteinTeiler || 6))), steineOffen = mk => Math.max(0, Math.ceil(bauK(mk) * (1 - (W.ga[mk.name] || 0)) - 1e-6) - (GB[gKey(mk)] || 0));
@@ -2913,8 +2942,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(), M4 = new THREE.Matrix4(), MI = new THREE.Matrix4(), A = new THREE.Vector3(), B = new THREE.Vector3(), Cv = new THREE.Vector3(), Q = new THREE.Vector3();
     // 1. Wo steht in welcher Höhe Bauwerk? Belegung je 3-m-Schicht auf einem 2,5-m-Raster (Bauwerk-Koordinaten), aus Punkten auf allen Dreiecken
     const CS = 2.5, BH = 3, occ = new Map(), key = (i, k) => (i + 2000) * 4096 + k + 2000; let lo = 1e9, hi = -1e9, ix0 = 1e9, ix1 = -1e9, iz0 = 1e9, iz1 = -1e9;
-    const put = p => { const i = Math.floor(p.x / CS), k = Math.floor(p.z / CS), b = Math.max(0, Math.floor(p.y / BH)); let s = occ.get(b); if (!s) occ.set(b, s = new Set()); s.add(key(i, k));
-      if (i < ix0) ix0 = i; if (i > ix1) ix1 = i; if (k < iz0) iz0 = k; if (k > iz1) iz1 = k; if (p.y < lo) lo = p.y; if (p.y > hi) hi = p.y; };
+    let li = NaN, lk = 0, lb = 0;
+    const put = p => { const i = Math.floor(p.x / CS), k = Math.floor(p.z / CS), b = Math.max(0, Math.floor(p.y / BH)); if (p.y < lo) lo = p.y; if (p.y > hi) hi = p.y;
+      if (i === li && k === lk && b === lb) return; li = i; lk = k; lb = b;                  // gleiche Zelle wie der Punkt davor: schon eingetragen
+      let s = occ.get(b); if (!s) occ.set(b, s = new Set()); s.add(key(i, k));
+      if (i < ix0) ix0 = i; if (i > ix1) ix1 = i; if (k < iz0) iz0 = k; if (k > iz1) iz1 = k; };
     o.traverse(c => { if (!c.isMesh || c.userData.siteOwn) return; const P = c.geometry.attributes.position, I = c.geometry.index, n = I ? I.count : P.count, mats = [];
       if (c.isInstancedMesh) for (let k = 0; k < c.count; k++) { c.getMatrixAt(k, M4); mats.push(MI.copy(inv).multiply(c.matrixWorld).multiply(M4).clone()); } else mats.push(MI.copy(inv).multiply(c.matrixWorld).clone());
       for (const mm of mats) for (let t = 0; t + 2 < n; t += 3) { const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, d = I ? I.getX(t + 2) : t + 2;
@@ -3093,11 +3125,14 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (!w.ground && w.k === s.sparkW && !walk) { _v.set(x, y + 1, z).applyMatrix4(s.o.matrixWorld); burst(_v.x, _v.y, _v.z, 3, "spark"); } }
     W2.instanceMatrix.needsUpdate = true; s.sparkT -= dt; if (s.sparkT < 0) { s.sparkT = 3 + Math.random() * 4; s.sparkW = Math.floor(Math.random() * s.crew.length); }
   }
-  marks.forEach(o => { if (o.userData.mk.bau) makeSite(o); });
+  // Fertige Wahrzeichen brauchen weder Gerüst noch Kran; nur die Vorschau mit dem Regler (bauVorschau, stilApi) rüstet sie nach
+  const bauNoetig = o => o.userData.mk.bau && !o.userData.leer && !o.userData.site;
+  marks.forEach(o => { if (bauNoetig(o) && !W.mk.includes(o.userData.mk.name)) makeSite(o); });
+  const alleSites = () => { marks.forEach(o => { if (bauNoetig(o)) makeSite(o); }); return sites; };
   // Echte 3D-Modelle (frei lizenziert, Quelle in stadt.json) ersetzen die gebauten Wahrzeichen, sobald sie geladen sind
   const photoMats = [];
   (async () => {
-    const want = marks.filter(o => (city.modelle || {})[o.userData.mk.name]); if (!want.length) return;
+    const want = marks.filter(o => !o.userData.leer && (city.modelle || {})[o.userData.mk.name]); if (!want.length) return;
     try {
       const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("../vendor/GLTFLoader.js"), import("../vendor/meshopt_decoder.module.js")]);
       const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -3252,7 +3287,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const TJ = ["#E63946", "#F4A261", "#2A9D8F", "#E9C46A", "#F1FAEE", "#457B9D", "#FF6B6B", "#6A4C93", "#8AC926", "#FFFFFF", "#1982C4", "#FFCA3A"], FL = ["#E63946", "#FFCA3A", "#1982C4", "#8AC926", "#FF6B6B"];
     const plz = (data.plazas || []).map(a => decode(a, 0)).filter(q => q.length > 2);
     const inPoly = (x, z, q) => { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) if ((q[i][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[i][0]) * (z - q[i][1]) / (q[j][1] - q[i][1]) + q[i][0]) c = !c; return c; };
-    const zones = marks.filter(o => !/^(label|funicular|wall)$/.test(o.userData.mk.type)).map((o, mi) => {
+    const zones = marks.filter(o => !o.userData.leer && !/^(label|funicular|wall)$/.test(o.userData.mk.type)).map((o, mi) => {
       const mk = o.userData.mk, cr = o.userData.crowd, rot = o.rotation.y, cs = Math.cos(rot), sn = Math.sin(rot);
       const box = new THREE.Box3().setFromObject(o), hx = (box.max.x - box.min.x) / 2, hz = (box.max.z - box.min.z) / 2, R = Math.max(hx, hz);
       // Standfläche per Strahl von oben: Boden oder flache, niedrige Fläche des Bauwerks (Vorplatz, Treppenabsatz); Dächer und Wände nie
@@ -4142,7 +4177,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   }
   $("#s-hour").oninput = e => { hourOverride = +e.target.value; applyTime(); };
   $("#s-now").onclick = () => { hourOverride = null; applyTime(); };
-  const timeTimer = setInterval(() => { if (hourOverride === null) applyTime(); }, 60000);
+  const timeTimer = setInterval(() => { if (!geparkt && hourOverride === null) applyTime(); }, 60000);
 
   // ---------- Wetter ----------
   // „Echt“: wetter.json neben der App (stündlich von einer GitHub Action bei MET Norway geholt, CC BY 4.0). Das Handy fragt nur die eigene Seite.
@@ -4198,15 +4233,15 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
 
   // ---------- Tagesschatz ----------
   let treasure = null;
-  const TR = api.treasure;
-  if (TR && TR.ready && startBuilt >= 3) {
+  let TR = api.treasure;
+  const schatzHin = () => { if (!(TR && TR.ready && startBuilt >= 3)) return;
     let hs = 0; for (const ch of TR.day) hs = (hs * 31 + ch.charCodeAt(0)) >>> 0;
     const m = meta[W.built[hs % startBuilt].b], y = m.top + 8, box3 = new THREE.Group();
     [[3, 3, 3, 0, "#F2B705"], [3.3, .9, 3.3, 1.5, "#D7263D"], [.7, 3.2, 3.2, 0, "#D7263D"], [3.2, 3.2, .7, 0, "#D7263D"]].forEach(([w, h, d, yy, c]) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c, emissive: C(c), emissiveIntensity: .35 })); b.position.y = yy; box3.add(b); });
     box3.position.set(m.x, y, m.z); box3.scale.setScalar(1.6);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 4, 300, 16, 1, true).translate(0, 150, 0), new THREE.MeshBasicMaterial({ color: "#FFE08A", transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     beam.position.set(m.x, y - 6, m.z); scene.add(box3, beam); treasure = { box: box3, beam, m, y, found: false, t: 0 };
-  }
+  }; schatzHin();
   function findTreasure() {
     treasure.found = true; TR.claim(); $("#s-hint").hidden = true; burst(treasure.m.x, treasure.y, treasure.m.z, 200, "conf"); api.sound?.("up"); api.confetti?.();
     banner("🎁 Schatz gefunden!", "Ein Sticker-Päckchen wartet auf der Startseite", 2400);
@@ -4253,12 +4288,15 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (!skip) await banner(`★ ${mk.name}`, "Neues Wahrzeichen!", 2400);
   }
   const unitName = d => { const k2 = W.dist[d - 1] || ""; if (k2.startsWith("voll:")) return null; const u = units.find(u => u.key === k2); return u ? u.name : null; };
-  let tour = false, skip = false;
+  let tour = false, skip = false, weiter = false;
+  const startAnsicht = () => { const ov = overviewTarget(); Object.assign(cam, { tx: ov.x, ty: 15, tz: ov.z, dist: overviewDist(), pol: .95, az: .45 }); };
   async function intro() {
-    cam.tx = home.x; cam.tz = home.z; cam.dist = 1400; cam.pol = .35; placeCam();
     const ov = overviewTarget();
+    if (weiter) weiter = false;                                  // offen gehaltene Stadt: vom letzten Blick aus losfliegen
+    else if (startbild) { startAnsicht(); placeCam(); }          // gleicher Blick wie auf dem Startbild: Es geht ohne Anflug weiter
+    else { cam.tx = home.x; cam.tz = home.z; cam.dist = 1400; cam.pol = .35; placeCam(); }
     verteile(); const anyNews = fresh || newDist.length || ups.length || BONUS > (W.bonus || 0) || marks.some(o => markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name));
-    if (!anyNews) { await flyTo(ov.x, 15, ov.z, overviewDist(), .95, .45, 2.6); finishIntro(); return; }
+    if (!anyNews) { if (!startbild) await flyTo(ov.x, 15, ov.z, overviewDist(), .95, .45, 2.6); finishIntro(); return; }
     tour = true;
     const sk = document.createElement("button"); sk.className = "s-btn s-skip"; sk.textContent = "Überspringen ⏭"; el.append(sk); sk.onclick = () => { skip = true; sk.remove(); };
     await flyTo(ov.x, 15, ov.z, overviewDist(), .95, .45, 2.2);
@@ -4498,7 +4536,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
 
   // ---------- Schleife ----------
   const clock = new THREE.Clock(); let raf = 0, alive = true, T = 0;
-  function resize() { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = rCam.aspect = w / h; rCam.fov = w < h ? 78 : 60; if (runde) camera.setViewOffset(w, h, 0, Math.round(h * runde.unten), w, h); camera.updateProjectionMatrix(); rCam.updateProjectionMatrix(); }
+  function resize() { if (geparkt) return; const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = rCam.aspect = w / h; rCam.fov = w < h ? 78 : 60; if (runde) camera.setViewOffset(w, h, 0, Math.round(h * runde.unten), w, h); camera.updateProjectionMatrix(); rCam.updateProjectionMatrix(); }
   addEventListener("resize", resize); resize();
   const _sf = new THREE.Vector3(), _sr = new THREE.Vector3(), _su = new THREE.Vector3(), _st = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   function frame() {
@@ -4593,7 +4631,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (vis && (Lb.mark || Lb.wort) && taken.some(b => bx[0] < b[2] && bx[2] > b[0] && bx[1] < b[3] && bx[3] > b[1])) vis = false; if (vis) taken.push(bx);
       Lb.d.style.display = vis ? "" : "none"; if (vis) Lb.d.style.transform = `translate(${clamp(x, 8 + Lb.d.offsetWidth / 2, w - 8 - Lb.d.offsetWidth / 2)}px,${yy}px) translate(-50%,-100%)`; }
   }
-  const onVis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!raf && alive) { clock.getDelta(); frame(); } };
+  const onVis = () => { if (geparkt) { clearTimeout(parkUhr); parkUhr = setTimeout(wegwerfen, document.hidden ? 60e3 : 600e3); return; } if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!raf && alive) { clock.getDelta(); frame(); } };
   document.addEventListener("visibilitychange", onVis);
 
   rebuild(); hud(); applyTime(); placeCam();
@@ -4606,6 +4644,42 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const m = document.createElement("div"); m.className = "stw"; m.innerHTML = `<div class="s-load">Dein Gerät schafft die 3D-Welt leider nicht.</div>`;
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { m.remove(); api.onClose(); }; m.append(b); root.append(m);
   }
+  // ---------- Offen halten: schließen ohne wegzuwerfen, beim nächsten Öffnen nur das Neue einlesen ----------
+  function wegwerfen() { if (GEPARKT?.el === el) GEPARKT = null; clearTimeout(parkUhr); if (alive) close(true); }
+  function bildVonHier() { if (api.teil || !built || inRoom) return; const c = { ...cam }; try { startAnsicht(); placeCam(); renderer.render(scene, camera); bildMerken(cityUrl, tKey, W.built.length, renderer.domElement); } finally { Object.assign(cam, c); placeCam(); } }
+  function parken() {
+    if (api.teil || !parkenOk() || !bereit || lite || relaunch || tour || runde || neuTeil || STIL.nb) return false;
+    cancelAnimationFrame(raf); raf = 0; hideSheet(); snd.ac?.suspend?.(); try { speechSynthesis.cancel(); } catch (e) {}
+    api.save(); geparkt = true; parkTag = new Date().toDateString(); el.style.display = "none"; GEPARKT = { el, cityUrl, root, state: api.state, zurueck, weg: wegwerfen }; parkUhr = setTimeout(wegwerfen, 600e3);
+    return true;
+  }
+  // Gibt es Neues, das die offene Stadt nicht nachtragen kann (neues Viertel, neuer Stadtteil, neue Belohnung, neuer Tag), wird normal neu gebaut
+  function zurueck(neu) {
+    const karten = neu.cards(), u2 = neu.units ? neu.units() : [], st = Math.max(0, neu.streak?.() || 0), bon = st >= 14 ? 3 : st >= 7 ? 2 : st >= 3 ? 1 : 0;
+    if (!alive || parkTag !== new Date().toDateString() || bon !== BONUS || ROOT.auf !== tKey) return null;
+    if (bauHier && W.dist.length < DIST.length - 1 && u2.some(u => u.done && !W.dist.includes(u.key) && !elseDist.has(u.key) && !(W.alt || []).includes(u.key))) return null;
+    const da = new Set(W.built.map(b => b.id)), dazu = bauHier ? karten.filter(c => c.level >= SIT && !da.has(c.id) && !elseIds.has(c.id)) : [];
+    let platz = 0; for (let d = 0; d <= openD(); d++) for (const i of order[d]) if (owner[i] < 0) platz++; if (dazu.length > platz) return null;
+    // ab hier wird übernommen
+    Object.assign(api0, neu); Object.assign(api, neu); units = u2; levelOf.clear(); karten.forEach(c => levelOf.set(c.id, c.level));
+    startBuilt = built = W.built.length; dazu.forEach(c => { const b = nextSlot(); place(b, W.built.length); W.built.push({ id: c.id, en: c.en, de: c.de, t: Date.now(), b }); });
+    if (bauHier) W.wait = []; fresh = W.built.length - startBuilt; newDist.length = ups.length = 0; let blass = false;
+    W.built.forEach((w, k) => { const t = tierNow(w), alt = W.tier[w.id] ?? 1; if (k >= startBuilt) shownTier[w.b] = t; else if (t > alt && t >= 2) ups.push(k); else { if ((shownTier[w.b] ?? 1) !== t) { shownTier[w.b] = t; blass = true; } W.tier[w.id] = t; } });
+    if (api.gramPunkte) GP = ROOT.gp = Math.max(ROOT.gp || 0, api.gramPunkte() || 0);
+    TR = neu.treasure; if (treasure && (treasure.found || !TR?.ready)) { scene.remove(treasure.box, treasure.beam); treasure = null; } const neuSchatz = !treasure; if (neuSchatz) schatzHin();
+    KUL?.neu(); clearTimeout(parkUhr); geparkt = false; skip = false; el.style.display = ""; resize(); if (hourOverride === null) applyTime(); if (blass) rebuild(); hud(); snd.ac?.resume?.(); api.save();
+    const vorher = Object.values(GB).reduce((a, b) => a + b, 0); verteile(); const steine = Object.values(GB).reduce((a, b) => a + b, 0) > vorher;
+    clock.getDelta(); frame();
+    if (fresh || ups.length || marks.some(o => markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name))) { weiter = true; intro(); } else { KUL?.los(); if (steine) hud(); if (neuSchatz && treasure) finishIntro(); }
+    return ERGEBNIS;
+  }
+  function schliessen() {
+    if (inRoom) { inRoom = false; $("#s-room").hidden = true; $("#s-labels").style.visibility = ""; el.querySelector(".s-top").style.visibility = ""; $("#s-bottom").style.visibility = ""; $("#s-fade").classList.remove("on"); }
+    if (geh.an) gehenSofortAus(); if (fly) { const q = fly.res; fly = null; q?.(); }
+    const bild = !tour && !runde && !STIL.nb;
+    if (parken()) { api.onClose(); if (bild) setTimeout(() => { if (geparkt && alive) bildVonHier(); }, 400); }   // erst zurück zur App, dann das Bild
+    else { if (bild) bildVonHier(); close(); }
+  }
   function close(keep) {
     alive = false; geschlossen = true; cancelAnimationFrame(raf); clearInterval(timeTimer); try { snd.ac?.close(); } catch (e) {}
     removeEventListener("resize", resize); document.removeEventListener("visibilitychange", onVis);
@@ -4615,7 +4689,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     dispose.forEach(t => t.dispose()); renderer.dispose(); renderer.forceContextLoss?.();
     el.remove(); if (keep !== true) api.onClose();
   }
-  $("#s-close").onclick = close;
+  $("#s-close").onclick = schliessen;
   // nur für Tests und den Entwurf: Lernen nachspielen, ohne Daten anzufassen
   // ---------- Lernrunde in Paris (Probe 17.12.): die App fragt wie immer, die Stadt ist nur die Bühne ----------
   // Gezählt und bewertet wird nur in der App (gleiche Auswahl, Reihenfolge, Karten). Die Stadt fliegt zum Haus des Wortes, lädt den nächsten Halt vor und zeigt das Ergebnis.
@@ -4728,10 +4802,10 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     h.aus.forEach((e, k) => { const a = Math.atan2(e.z1 - e.z0, e.x1 - e.x0); _hvQ.setFromAxisAngle(_hvY, -a); _hvM.compose(_hvP.set((e.x0 + e.x1) / 2 + e.nx * .45, m.lo + 1, (e.z0 + e.z1) / 2 + e.nz * .45), _hvQ, _hvS.set(e.L + 2.2, Math.max(.01, gh - 1), 1)); h.nI.setMatrixAt(k, _hvM); }); h.nI.instanceMatrix.needsUpdate = true;
     const dx = m.x - h.kr.position.x, dz = m.z - h.kr.position.z, ab = Math.hypot(dx, dz) * (.75 + .25 * Math.sin(p * 40));   // Ausleger zeigt aufs Haus und schwenkt ein wenig
     h.kr.visible = p < .97; h.kr.rotation.y = Math.atan2(-dz, dx) + Math.sin(p * 23) * .25; const lh = h.kh - (m.lo + wand + 1.5 - h.kr.position.y); h.seil.position.set(ab, h.kh, 0); h.seil.scale.y = Math.max(.5, lh); h.last.position.set(ab, h.kh - lh, 0); }
-  function bvMark(name, p) { const s2 = sites.find(x => x.mk.name === name); if (!s2) return false; sites.forEach(x => { if (x !== s2 && x.force != null) { x.force = null; } });
+  function bvMark(name, p) { const s2 = alleSites().find(x => x.mk.name === name); if (!s2) return false; sites.forEach(x => { if (x !== s2 && x.force != null) { x.force = null; } });
     s2.force = p; if (p < 1) { s2.finished = false; s2.fall = 0; s2.g.visible = true; s2.g.position.y = 0; s2.g.scale.setScalar(1); s2.p = s2.pGoal = s2.pRes = p; siteLevel(s2, p); } return true; }
   const bauVorschau = { haus: () => bvHausNeu(), hausStufe: p => bvHaus(p), hausWeg: bvHausWeg,
-    wahrzeichen: () => sites.map(x => x.mk.name),
+    wahrzeichen: () => alleSites().map(x => x.mk.name),
     zeige(name) { const o = marks.find(x => x.userData.mk.name === name); if (!o) return; const mk = o.userData.mk, b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
       flyTo(mk.x, b.min.y + sz.y * .35, mk.z, clamp(Math.max(sz.x, sz.z) * 1.6, 60, 380), 1.05, undefined, 1.4); },
     stufe: (name, p) => bvMark(name, p) };
@@ -4739,12 +4813,12 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     // o: { look: "leer"|"normal"|"modell"|"skizze", anteil: 0..1, stufen: true, wz: bool, bau: 0..1, nebel: Dichte, fall, farbe, stunde, licht: bool }
     set(o = {}) { STIL.nb = true;
       if (o.look) STIL.look = o.look;
-      if (o.alle && W.dist.length < DIST.length - 1) { while (W.dist.length < DIST.length - 1) W.dist.push("foto:" + W.dist.length); shownD = W.dSeen = openD(); clouds.forEach((g, d) => { if (g) { scene.remove(g); clouds[d] = null; } }); }
+      if (o.alle && W.dist.length < DIST.length - 1) { while (W.dist.length < DIST.length - 1) W.dist.push("foto:" + W.dist.length); shownD = W.dSeen = openD(); clouds.forEach((g, d) => { if (g) { scene.remove(g); clouds[d] = null; } }); marks.forEach((q, i) => { if (q.userData.leer) { scene.remove(q); marks[i] = markBau(q.userData.mk); if (bauNoetig(marks[i]) && !W.mk.includes(q.userData.mk.name)) makeSite(marks[i]); } }); }
       if (o.anteil != null) { const all = []; for (let d = 0; d <= shownD; d++) all.push(...order[d]); const k = Math.round(all.length * o.anteil), rnd = i => (Math.sin(i * 12.9898) * 43758.5453) % 1;
         const dm = Math.max(1, ...all.map(i => Math.hypot(meta[i].x - home.x, meta[i].z - home.z))), key = i => .7 * Math.abs(rnd(i)) + .3 * Math.hypot(meta[i].x - home.x, meta[i].z - home.z) / dm; const pick = all.slice().sort((a, b) => key(a) - key(b)).slice(0, k);
         owner.fill(-1); cnt.fill(0); W.built = []; pick.forEach((b, n) => { place(b, n); W.built.push({ id: "s" + b, en: "", b }); const r = Math.abs(rnd(b + 7)); shownTier[b] = r < .05 * o.anteil + .02 ? 3 : r < .4 ? 2 : 1; }); built = W.seen = W.built.length; }
       if (o.wz != null) { STIL.wz = o.wz; marks.forEach(m => { if (!o.wz && m.parent) { scene.remove(m); marksAus.push(m); } }); if (o.wz) marksAus.splice(0).forEach(m => scene.add(m)); }
-      if (o.bau != null) sites.forEach(x => { x.force = o.bau; if (o.bau < 1) { x.finished = false; x.fall = 0; x.g.visible = true; x.g.position.y = 0; x.g.scale.setScalar(1); x.p = x.pGoal = x.pRes = o.bau; siteLevel(x, o.bau); } });
+      if (o.bau != null) alleSites().forEach(x => { x.force = o.bau; if (o.bau < 1) { x.finished = false; x.fall = 0; x.g.visible = true; x.g.position.y = 0; x.g.scale.setScalar(1); x.p = x.pGoal = x.pRes = o.bau; siteLevel(x, o.bau); } });
       if (o.stunde != null) { hourOverride = o.stunde; applyTime(); }
       if (o.licht != null) STIL.licht = o.licht;
       STIL.matDunkel.emissiveIntensity = 0;
@@ -4802,6 +4876,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { kulisse: a => { if (a != null) KUL?.setz(a); return KUL && [KUL.soll, KUL.uR.value]; }, gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  bereit = true;
+  ERGEBNIS = { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { kulisse: a => { if (a != null) KUL?.setz(a); return KUL && [KUL.soll, KUL.uR.value]; }, gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
+  return ERGEBNIS;
 }
