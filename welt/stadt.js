@@ -732,7 +732,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Boden wird in der Tiefe leicht nach hinten geschoben: liegt ein Bauwerk genau auf Geländehöhe (Terrasse, Platz, Sockel), gewinnt immer das Bauwerk – kein Flackern
   const ground = new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({ map: groundT, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 })); ground.receiveShadow = true; scene.add(ground);
   // Scharfes Nahbild: 320 m um den Blickpunkt, 3- bis 4-mal feiner als das grobe Bild; wird neu gemalt, wenn der Blickpunkt weit genug wandert
-  const WT = { value: 0 }, WETTER = { schatten: { value: 0 }, lampN: { value: 0 }, art: "klar", b: 0 }, NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
+  const WT = { value: 0 }, WETTER = { schatten: { value: 0 }, lampN: { value: 0 }, schnee: { value: 0 }, schneeH: { value: 1 }, art: "klar", b: 0 }, NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
   { const cv = document.createElement("canvas"); cv.width = cv.height = NAH.n; NAH.g = cv.getContext("2d"); NAH.tex = new THREE.CanvasTexture(cv); NAH.tex.colorSpace = THREE.SRGBColorSpace; NAH.tex.anisotropy = 8; dispose.push(NAH.tex);
     NAH.map = { value: NAH.tex }; const gm = ground.material;
     gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect; sh.uniforms.uWolkS = WETTER.schatten; sh.uniforms.uWT = WT; sh.uniforms.uLampM = NAH.lamp; sh.uniforms.uNahMask = NAH.mask; sh.uniforms.uLampN = WETTER.lampN;
@@ -3584,7 +3584,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       <button class="s-btn s-hint" id="s-fix" hidden></button>
       <div class="s-task" id="s-task" hidden></div>
       <div class="s-goal" id="s-goal"></div>
-      <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
+      <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button><button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
     </div>
     <div class="s-sheet" id="s-sheet" role="dialog" aria-live="polite"></div>
     <div class="s-banner" id="s-banner"></div>
@@ -3988,7 +3988,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   }
   function sheet(html) { $("#s-sheet").innerHTML = `<button class="s-btn s-x" aria-label="Schließen">✕</button>` + html; $("#s-sheet").classList.add("on"); $("#s-bottom").style.visibility = "hidden"; $("#s-sheet .s-x").onclick = hideSheet; }
   function hideSheet() { $("#s-sheet").classList.remove("on"); $("#s-bottom").style.visibility = ""; }
-  if ($("#s-src")) $("#s-src").onclick = e => { e.preventDefault(); sheet(`<div class="s-en" style="font-size:22px">Quellen</div><div class="s-how">Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0.<br>${Object.entries(city.modelle || {}).map(([n, md]) => `${esc(n)}: ${esc(md.quelle)}<br>`).join("")}${(city.quellen || []).map(q => esc(q) + "<br>").join("")}3D-Grafik: three.js (MIT).</div>`); };
+  if ($("#s-src")) $("#s-src").onclick = e => { e.preventDefault(); sheet(`<div class="s-en" style="font-size:22px">Quellen</div><div class="s-how">Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0.<br>${Object.entries(city.modelle || {}).map(([n, md]) => `${esc(n)}: ${esc(md.quelle)}<br>`).join("")}${(city.quellen || []).map(q => esc(q) + "<br>").join("")}Wetter: MET Norway (api.met.no), CC BY 4.0.<br>3D-Grafik: three.js (MIT).</div>`); };
   const pplBtn = () => { $("#s-ppl").style.opacity = showPeople ? "" : ".45"; $("#s-ppl").setAttribute("aria-pressed", showPeople ? "true" : "false"); }; pplBtn();
   $("#s-find").onclick = () => { hideSheet(); newTask(); };
   $("#s-fix").onclick = () => { hideSheet(); startWalk(); };
@@ -4033,26 +4033,57 @@ async function openCity(cityUrl, root, api, opt = {}) {
   $("#s-now").onclick = () => { hourOverride = null; applyTime(); };
   const timeTimer = setInterval(() => { if (hourOverride === null) applyTime(); }, 60000);
 
-  // ---------- Wetter: ohne Internet aus Datum und Stunde gewürfelt (je 3 Stunden ein Wetter), London öfter grau und nieselig ----------
-  // klar: Wolkenschatten ziehen über den Boden; wolkig: weniger Sonne, mehr Wolken; dunstig: Dunst, morgens Bodennebel; Niesel: grau, feiner Regen
-  const WARTEN = { klar: { b: .1, sch: .22 }, wolkig: { b: .5, sch: .38 }, dunstig: { b: .6, sch: 0 }, niesel: { b: .9, sch: 0 } };
+  // ---------- Wetter ----------
+  // „Echt“: wetter.json neben der App (stündlich von einer GitHub Action bei MET Norway geholt, CC BY 4.0). Das Handy fragt nur die eigene Seite.
+  // Ohne Datei (offline, zu alt) wird wie früher aus Datum und Stunde gewürfelt (je 3 Stunden ein Wetter), London öfter grau und nieselig.
+  // Das Kind kann das Wetter selbst wählen (Knopf 🌦️, David 23.12.). Die Wahl liegt nur auf dem Gerät, nicht im Spielstand.
+  // klar: Wolkenschatten; wolkig: weniger Sonne; dunstig: Dunst, morgens Bodennebel; nebel: dichter Nebel; niesel: grau, feiner Regen; regen: dunkel, starker Regen; schnee: Flocken
+  const WARTEN = { klar: { b: .1, sch: .22 }, wolkig: { b: .5, sch: .38 }, dunstig: { b: .6, sch: 0 }, nebel: { b: .7, sch: 0 }, niesel: { b: .9, sch: 0 }, regen: { b: 1, sch: 0 }, schnee: { b: .8, sch: 0 } };
   const WMIX = city.wetter === "london" ? [["klar", .25], ["wolkig", .35], ["dunstig", .15], ["niesel", .25]] : [["klar", .45], ["wolkig", .35], ["dunstig", .1], ["niesel", .1]];
   const WFEST = (location.search.match(/[?&]wetter=(\w+)/) || [])[1];
-  const regen = (() => { const n = lite ? 500 : 1500, R = 70, Hh = 50, pos = new Float32Array(n * 6), drop = []; for (let k = 0; k < n; k++) drop.push([(hash(k) - .5) * 2 * R, hash(k + .3) * Hh, (hash(k + .7) - .5) * 2 * R]);
+  const WORT = city.wetterort || (city.wetter === "london" ? "london" : "paris"), WSYM = { klar: "☀️", wolkig: "☁️", dunstig: "🌫️", nebel: "🌫️", niesel: "🌦️", regen: "🌧️", schnee: "❄️" };
+  const WWAHL = [["echt", "🛰️ Echt"], ["klar", "☀️ Sonne"], ["wolkig", "☁️ Wolken"], ["regen", "🌧️ Regen"], ["schnee", "❄️ Schnee"], ["nebel", "🌫️ Nebel"]];
+  let wWahl = "echt", wEcht = null; try { wWahl = localStorage.getItem("vokabelkasten.welt.wetter") || "echt"; wEcht = JSON.parse(localStorage.getItem("vokabelkasten.welt.wetterdaten") || "null"); } catch (e) {}
+  if (!WWAHL.some(([k]) => k === wWahl)) wWahl = "echt";
+  fetch(new URL("../wetter.json", import.meta.url), { cache: "no-cache" }).then(r => r.ok ? r.json() : null).then(j => { if (!j || !j[WORT]) return; wEcht = j; try { localStorage.setItem("vokabelkasten.welt.wetterdaten", JSON.stringify(j)); } catch (e) {} applyTime(); }).catch(() => {});
+  // Wetterart aus der Datei für diese Zeit (3-Stunden-Stufen), sonst null
+  const echtArt = t => { const L = wEcht?.[WORT]; if (!L?.length) return null; t /= 1000; if (t < L[0][0] - 3 * 3600 || t >= L[L.length - 1][0] + 3 * 3600) return null;
+    let a = L[0][1]; for (const [k, w] of L) if (k <= t) a = w; return WARTEN[a] ? a : null; };
+  // Niederschlag um die Kamera: Regen als Striche, Schnee als langsame, schwankende Flocken
+  const regen = (() => { const n = lite ? 700 : 2000, R = 70, Hh = 50, pos = new Float32Array(n * 6), drop = []; for (let k = 0; k < n; k++) drop.push([(hash(k) - .5) * 2 * R, hash(k + .3) * Hh, (hash(k + .7) - .5) * 2 * R]);
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    const ls = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: "#C8D2DC", transparent: true, opacity: .45, depthWrite: false })); ls.frustumCulled = false; ls.visible = false; scene.add(ls);
-    return { ls, step(dt) { if (!ls.visible) return; const c = camera.position, p = geo.attributes.position.array, sx = -.12, v = 11;
+    const mat = new THREE.LineBasicMaterial({ color: "#C8D2DC", transparent: true, opacity: .45, depthWrite: false }), ls = new THREE.LineSegments(geo, mat); ls.frustumCulled = false; ls.visible = false; scene.add(ls);
+    let stark = false;
+    return { ls, setze(art) { ls.visible = art === "niesel" || art === "regen"; stark = art === "regen"; mat.opacity = stark ? .6 : .45; geo.setDrawRange(0, (stark ? n : Math.round(n * .6)) * 2); },
+      step(dt) { if (!ls.visible) return; const c = camera.position, p = geo.attributes.position.array, sx = stark ? -.3 : -.12, v = stark ? 17 : 11, lg = stark ? 1.6 : 1.1;
       for (let k = 0; k < n; k++) { const d = drop[k]; d[1] -= v * dt; if (d[1] < 0) d[1] += Hh;
         const x = c.x + ((d[0] - c.x) % (2 * R) + 3 * R) % (2 * R) - R, z = c.z + ((d[2] - c.z) % (2 * R) + 3 * R) % (2 * R) - R, y = c.y - Hh / 2 + d[1], i = k * 6;
-        p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = x + sx; p[i + 4] = y - 1.1; p[i + 5] = z; } geo.attributes.position.needsUpdate = true; } }; })();
+        p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = x + sx; p[i + 4] = y - lg; p[i + 5] = z; } geo.attributes.position.needsUpdate = true; } }; })();
+  const schnee = (() => { const n = lite ? 900 : 2500, R = 60, Hh = 40, pos = new Float32Array(n * 3), fl = []; for (let k = 0; k < n; k++) fl.push([(hash(k + 11) - .5) * 2 * R, hash(k + 11.3) * Hh, (hash(k + 11.7) - .5) * 2 * R, hash(k + 12.1) * 6.28]);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const fc = document.createElement("canvas"); fc.width = fc.height = 32; const g = fc.getContext("2d"), rg = g.createRadialGradient(16, 16, 0, 16, 16, 16); rg.addColorStop(0, "rgba(255,255,255,1)"); rg.addColorStop(.5, "rgba(255,255,255,.8)"); rg.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = rg; g.fillRect(0, 0, 32, 32);
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(fc), size: .35, transparent: true, opacity: .9, depthWrite: false })); pts.frustumCulled = false; pts.visible = false; scene.add(pts);
+    let t = 0;
+    return { pts, step(dt) { if (!pts.visible) return; t += dt; const c = camera.position, p = geo.attributes.position.array;
+      for (let k = 0; k < n; k++) { const d = fl[k]; d[1] -= 1.3 * dt; if (d[1] < 0) d[1] += Hh; const sw = Math.sin(t * .9 + d[3]) * .8;
+        p[k * 3] = c.x + ((d[0] + sw - c.x) % (2 * R) + 3 * R) % (2 * R) - R; p[k * 3 + 1] = c.y - Hh / 2 + d[1]; p[k * 3 + 2] = c.z + ((d[2] + sw * .6 - c.z) % (2 * R) + 3 * R) % (2 * R) - R; }
+      geo.attributes.position.needsUpdate = true; } }; })();
   function wetterSetzen(d, h, sky) {
-    let art = WFEST && WARTEN[WFEST] ? WFEST : null;
+    let art = WFEST && WARTEN[WFEST] ? WFEST : wWahl !== "echt" ? wWahl : echtArt(d.getTime());
     if (!art) { const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5), blk = Math.floor((doy * 24 + Math.floor(h)) / 3); let r = hash(blk * 7.31 + d.getFullYear()), acc = 0; art = WMIX[WMIX.length - 1][0]; for (const [a, p] of WMIX) { acc += p; if (r < acc) { art = a; break; } } }
-    const W = WARTEN[art], b = W.b; WETTER.art = art; WETTER.b = b; WETTER.schatten.value = W.sch * (1 - NIGHT); WETTER.lampN.value = NIGHT * (art === "niesel" ? 1.25 : 1);
-    sun.intensity *= 1 - .6 * b; hemi.intensity *= 1 + .15 * b; const grau = C("#B9C0C6").multiplyScalar(1 - NIGHT * .85);
+    const W = WARTEN[art], b = W.b; WETTER.art = art; WETTER.b = b; WETTER.schatten.value = W.sch * (1 - NIGHT); WETTER.lampN.value = NIGHT * (art === "niesel" || art === "regen" ? 1.25 : 1);
+    sun.intensity *= 1 - .6 * b; hemi.intensity *= 1 + .15 * b; const grau = C(art === "schnee" ? "#D6DBE0" : art === "regen" ? "#9AA3AB" : "#B9C0C6").multiplyScalar(1 - NIGHT * .85);
     const top = sky.top.clone().lerp(grau, b * .7), hor = sky.hor.clone().lerp(grau, b * .6); scene.fog.color.copy(hor); el.style.background = `linear-gradient(#${top.getHexString()},#${hor.getHexString()} 75%)`;
-    const morgen = art === "dunstig" && h >= 5 && h < 10.5; scene.fog.near = morgen ? 15 : art === "dunstig" ? 100 : art === "niesel" ? 300 : 900; scene.fog.far = morgen ? 330 : art === "dunstig" ? 950 : art === "niesel" ? 1800 : 3200;
-    skyC.forEach(c => c.material.opacity = .7 + .25 * b); regen.ls.visible = art === "niesel"; }
+    const morgen = art === "dunstig" && h >= 5 && h < 10.5, F = { nebel: [10, 260], dunstig: [100, 950], niesel: [300, 1800], regen: [220, 1500], schnee: [150, 1300] }[art] || [900, 3200];
+    scene.fog.near = morgen ? 15 : F[0]; scene.fog.far = morgen ? 330 : F[1];
+    skyC.forEach(c => c.material.opacity = .7 + .25 * b); regen.setze(art); schnee.pts.visible = art === "schnee"; WETTER.schnee.value = art === "schnee" ? .85 : 0; WETTER.schneeH.value = 1 - NIGHT * .75;
+    const wb = $("#s-wetter"); if (wb) { wb.textContent = WSYM[art] || "🌦️"; wb.title = `Wetter: ${wWahl === "echt" ? (echtArt(d.getTime()) ? "echt" : "erfunden") : "selbst gewählt"}`; } }
+  $("#s-wetter").onclick = () => {
+    const echt = !!echtArt(Date.now());
+    sheet(`<div class="s-en" style="font-size:22px">Wetter</div><div class="s-pills">${WWAHL.map(([k, n]) => `<button class="s-btn" data-w="${k}" style="min-height:38px;${k === wWahl ? "outline:3px solid #F2B705" : ""}">${n}</button>`).join("")}</div>
+      <div class="s-how">${echt ? `„Echt“ zeigt das Wetter, das gerade in ${WORT === "london" ? "London" : "Paris"} ist (Vorhersage von MET Norway, stündlich neu).` : "Gerade gibt es kein echtes Wetter (ohne Internet). „Echt“ würfelt dann ein Wetter, das zur Stadt passt."}</div>`);
+    el.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { wWahl = b.dataset.w; try { localStorage.setItem("vokabelkasten.welt.wetter", wWahl); } catch (e) {} hideSheet(); applyTime(); });
+  };
 
   // ---------- Tagesschatz ----------
   let treasure = null;
@@ -4378,7 +4409,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     if (!geh.an) { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -4490,16 +4521,17 @@ async function openCity(cityUrl, root, api, opt = {}) {
   function rPinAn(p, lv) { rPin.material.color.set(lv ? FC[lv] : "#FFFFFF"); rPin.userData.y = p.y + 9; rPin.position.set(p.x, p.y + 9, p.z); rPin.visible = true; }
   function rVor(k) { const s = runde?.stops[k]; if (!s) { preP = null; kach?.pre(null); return; } const p = rPos(s); preP = p; kach?.pre(p.x, p.z); }
   // ---------- Fotoreihen-Probe (17.12.): Nebel wie echter Bodennebel (Höhennebel mit Schwaden), der um gebaute Häuser aufreißt ----------
-  const NB = { uNebel: { value: 0 }, uFall: { value: 1 / 9 }, uBase: { value: 0 }, uMask: { value: null }, uMaskR: { value: 1200 }, uT: { value: 0 }, uFarbe: { value: C("#E4E7EA") }, uWeiss: { value: 0 }, uHell: { value: 1 }, uDunst: { value: 1 / 650 } };
+  const NB = { uNebel: { value: 0 }, uFall: { value: 1 / 9 }, uBase: { value: 0 }, uMask: { value: null }, uMaskR: { value: 1200 }, uT: { value: 0 }, uFarbe: { value: C("#E4E7EA") }, uWeiss: { value: 0 }, uHell: { value: 1 }, uDunst: { value: 1 / 650 }, uSchnee: WETTER.schnee, uSchneeH: WETTER.schneeH };
   { const cv = document.createElement("canvas"); cv.width = cv.height = 512; NB.cv = cv; NB.uMask.value = new THREE.CanvasTexture(cv); }
   function nebelPatch(mat) { if (mat.userData.nebel || mat.isShaderMaterial || mat.fog === false || mat.isLineBasicMaterial || mat.isPointsMaterial || mat.isSpriteMaterial) return; mat.userData.nebel = 1;
     // ganz: kleine Dinge (Bäume, Autos, Menschen) nehmen die Farbe an ihrem Fußpunkt, damit nie ein Baum halb weiß, halb grün ist
     const ganz = !!mat.userData.ganz, prev = mat.onBeforeCompile; mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); Object.assign(sh.uniforms, NB);
-      sh.vertexShader = "varying vec3 vNW; varying vec2 vMQ;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 nw = vec4(transformed, 1.0), n0 = vec4(0.0, 0.0, 0.0, 1.0);\n#ifdef USE_INSTANCING\nnw = instanceMatrix * nw; n0 = instanceMatrix * n0;\n#endif\nvNW = (modelMatrix * nw).xyz; vMQ = " + (ganz ? "(modelMatrix * n0).xz" : "vNW.xz") + "; }");
-      sh.fragmentShader = "varying vec3 vNW; varying vec2 vMQ; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell, uDunst; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
+      sh.vertexShader = "varying vec3 vNW; varying vec2 vMQ; varying float vNY;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 nw = vec4(transformed, 1.0), n0 = vec4(0.0, 0.0, 0.0, 1.0);\n#ifdef USE_INSTANCING\nnw = instanceMatrix * nw; n0 = instanceMatrix * n0;\n#endif\nvNW = (modelMatrix * nw).xyz; vec3 wn = mat3(modelMatrix) * normal; vNY = dot(wn, wn) > 1e-8 ? wn.y / length(wn) : 0.0; vMQ = " + (ganz ? "(modelMatrix * n0).xz" : "vNW.xz") + "; }");
+      sh.fragmentShader = "varying vec3 vNW; varying vec2 vMQ; varying float vNY; uniform float uNebel, uFall, uBase, uMaskR, uT, uWeiss, uHell, uDunst, uSchnee, uSchneeH; uniform vec3 uFarbe; uniform sampler2D uMask;\nfloat nbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat nbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nbH(i), nbH(i + vec2(1, 0)), f.x), mix(nbH(i + vec2(0, 1)), nbH(i + vec2(1, 1)), f.x), f.y); }\n" +
         sh.fragmentShader.replace("#include <fog_fragment>", `if (uWeiss > 0.0) { vec2 mq = vMQ / (2.0 * uMaskR) + 0.5; float cm = texture2D(uMask, mq).g; float wn = 0.6 * nbN(vMQ * 0.045) + 0.4 * nbN(vMQ * 0.13 + 7.3);
           cm = smoothstep(0.22, 0.62, cm + (wn - 0.5) * 0.45); float gr = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11));
           vec3 gips = vec3(0.97, 0.955, 0.93) * clamp(gr * 1.25 + 0.3 * uHell + ${ganz ? "0.22 * uHell" : "0.0"}, 0.0, 1.06); gl_FragColor.rgb = mix(gl_FragColor.rgb, gips, uWeiss * (1.0 - cm)); }
+        if (uSchnee > 0.0) { float sn = smoothstep(0.5, 0.88, vNY) * (0.75 + 0.25 * nbN(vNW.xz * 0.35)); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.9, 0.93, 0.97) * uSchneeH, sn * uSchnee); }   // Schnee liegt auf allem, was nach oben zeigt
         #include <fog_fragment>
         #ifdef USE_FOG
         { float ad = max(length(vNW - cameraPosition) - 80.0, 0.0); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - exp(-ad * uDunst)) * 0.55); }   // Luftperspektive: Ferne wird blasser (David 23.12.)
@@ -4533,7 +4565,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (best !== ML.m) { ML.m = best; ML.ok = false; if (best) { const bb = new THREE.Box3().setFromObject(best), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), rr = Math.max(sz.x, sz.z) * .5 + 8, hh = sz.y;
       if (isFinite(hh) && hh >= 6 && rr <= 400) { ML.ok = true; ML.sp.forEach((l, k) => { const a = k * Math.PI / 2 + .6; l.distance = rr * 3.2; l.position.set(c.x + Math.cos(a) * rr * 1.05, bb.min.y + 1.5, c.z + Math.sin(a) * rr * 1.05); l.target.position.set(c.x, bb.min.y + hh * .62, c.z); l.target.updateMatrixWorld(); }); } } }
     ML.sp.forEach(l => l.intensity = ML.ok && NIGHT > .05 ? NIGHT * 3.2 : 0); }
-  function modellStep() { const now = performance.now(); if (!modellLook || !ML.bereit || now < ML.t) return; ML.t = now + 1500; NB.uHell.value = 1 - NIGHT; nebelAlle(); nebelMaske(); strahlerStep(); }
+  function modellStep() { const now = performance.now(); if (!ML.bereit || now < ML.t) return; ML.t = now + 1500; nebelAlle(); if (!modellLook) return; NB.uHell.value = 1 - NIGHT; nebelMaske(); strahlerStep(); }
   // ---------- Bau-Vorschau (David 22.12.2026): ein Haus oder ein Wahrzeichen per Regler in Bauabschnitten zeigen, mit Gerüst ----------
   // Nur für Vorschau-Seiten (london-vorschau.html); im Spiel nicht benutzt. Ändert keinen Spielstand.
   const BV = { haus: null };
@@ -4653,6 +4685,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   ML.bereit = true; lookBtn(); if (modellLook) modellAn(true);
   // Shader vorab übersetzen (David 22.12.: Paris braucht beim Öffnen lange). Mit KHR_parallel_shader_compile übersetzt das Handy
   // im Hintergrund, statt beim ersten Bild alle Programme nacheinander zu bauen. Höchstens 10 s warten, dann einfach anfangen.
+  nebelAlle();   // Luftperspektive und Schnee stecken im Nebel-Shader: alle Stoffe vor dem Übersetzen umbauen, sonst gibt es sie nur im Modell-Look
   try { await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 10000))]); } catch (e) {}
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
