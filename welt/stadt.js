@@ -678,9 +678,15 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && !sW) { const m = meta[i]; const tri = THREE.ShapeUtils.triangulateShape(m.pts.map(p => new THREE.Vector2(p[0], p[1])), []); const c = C("#E9E2D3"); tri.forEach(t => [t[0], t[2], t[1]].forEach(k => vert(pl, m.pts[k][0], hAt(m.pts[k][0], m.pts[k][1]) + .35, m.pts[k][1], 0, 1, 0, c, i))); }
     [city3, city3F, cityG, cityOther, cityRoof, plates].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
     city3 = meshOf(walls, wallMat); city3F = meshOf(wallsF, wallMatF); cityG = meshOf(groundBag, groundMat); cityOther = meshOf(other, flatMat); cityRoof = meshOf(roofs, roofMat); plates = meshOf(pl, Object.assign(flatMat.clone(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), false); plates.receiveShadow = true;
-    scene.add(city3, city3F, cityG, cityOther, cityRoof, plates);
+    scene.add(city3, city3F, cityG, cityOther, cityRoof, plates); if (ML.bereit) weissStep();
   }
   const markHide = new Set();
+  // „Modell + Licht“: alle Häuser des Viertels stehen von Anfang an weiß da (Davids Wahl 23.12.2026), jedes Wort gibt einem Haus Farbe. Einmal gebaut, danach nur ein- und ausgeblendet.
+  let weiss = null; const weissSteht = i => !!weiss?.g.visible && weiss.nr.has(i) && !isBuilt(i);
+  function weissStep() { if (!modellLook || !kach || !KUL) { if (weiss) weiss.g.visible = false; if (plates) plates.visible = true; return; }
+    if (!weiss) { const L = meta.filter(m => !markHide.has(m.i) && !MITBAU.has(m.i));
+      weiss = kach.modell(L.map(m => ({ h: m.top - m.lo - 2.5, rc: 0, da: m.dach || 0, st: m.st || 0, pts: m.pts, holes: [], sd: m.i, y: m.lo, df: null }))); weiss.nr = new Map(L.map((m, n) => [m.i, n])); scene.add(weiss.g); }
+    weiss.g.visible = true; if (plates) plates.visible = false; for (const [i, n] of weiss.nr) weiss.zeig(n, !isBuilt(i)); }
   // Mitgebaute Häuser: solange die Baustelle läuft, bis zur Bauhöhe geschnitten; danach stehen sie fest im Stadtbild (rebuild)
   const mitFertig = i => MITBAU.has(i) && owner[i] < 0 && markOn(MITBAU.get(i)) && bauP(MITBAU.get(i)) >= 1 && !mitG.has(i), mitG = new Map();
   function mitbauStep() { for (const [i, mk] of MITBAU) { if (owner[i] >= 0) continue; const q = sites.find(x => x.mk === mk), an = q && q.o.visible, p = q ? q.p : 1; let G = mitG.get(i);
@@ -1194,10 +1200,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       rand(r) { RM = Math.max(RM, r); uR.value = rVon(f); },   // äußerste Kachel
       los() { if (warte === 1) warte = 0; }, setz(a) { f = a; warte = 2; uR.value = rVon(a); },
       schritt(dt) { if (!RM || warte || f >= soll) return null; const von = uR.value; f = Math.min(soll, f + dt * Math.max(.004, soll - alt) / 3.5); uR.value = rVon(f); if (f >= soll) try { localStorage.setItem(key, String(soll)); } catch (e) {} return [von, uR.value]; },
-      patch(mat) { mat.userData.kul = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat); mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); sh.uniforms.uKulR = uR; sh.uniforms.uKulT = GLANZ;
+      patch(mat) { mat.userData.kul = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat); mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r); sh.uniforms.uKulR = uR; sh.uniforms.uKulT = GLANZ; sh.uniforms.uKulW = NB.uWeiss;   // bei „Modell + Licht“ heller, passend zum weißen Boden
+       
         sh.vertexShader = "attribute float kD; varying float vKD;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvKD = kD;");
-        sh.fragmentShader = "uniform float uKulR, uKulT; varying float vKD;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n float kulF = 1.0 - smoothstep(uKulR - ${KW.toFixed(1)}, uKulR, vKD); totalEmissiveRadiance *= kulF;`)
-          .replace("#include <fog_fragment>", "{ float kg = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)); gl_FragColor.rgb = mix(mix(vec3(0.62, 0.72, 1.25), vec3(0.97, 0.955, 0.93), uKulT) * (kg * 0.62 + 0.42 * smoothstep(0.02, 0.3, kg)), gl_FragColor.rgb, kulF); }\n#include <fog_fragment>"); };
+        sh.fragmentShader = "uniform float uKulR, uKulT, uKulW; varying float vKD;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n float kulF = 1.0 - smoothstep(uKulR - ${KW.toFixed(1)}, uKulR, vKD); totalEmissiveRadiance *= kulF;`)
+          .replace("#include <fog_fragment>", "{ float kg = dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11)); gl_FragColor.rgb = mix(mix(vec3(0.62, 0.72, 1.25), vec3(0.97, 0.955, 0.93), uKulT) * mix(kg * 0.62 + 0.42 * smoothstep(0.02, 0.3, kg), kg * 0.42 + 0.6 * smoothstep(0.02, 0.3, kg), uKulW), gl_FragColor.rgb, kulF); }\n#include <fog_fragment>"); };
         mat.customProgramCacheKey = () => pk + "|kul"; return mat; } }; })();
   const kach = (() => {
     if (!city.kacheln) return null;
@@ -1256,7 +1263,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         const v0 = u0 / fk / WN, v1 = nf / WN, uu = u / WN, o = hash(ax * .37 + az * .11); WU.push(o, v0, o + uu, v0, o + uu, v1, o, v0, o + uu, v1, o, v1); for (let k = 0; k < 6; k++) { const f = k === 0 || k === 1 || k === 3 ? .78 : 1; WC.push(c.r * f, c.g * f, c.b * f); } };   // Wandfuß dunkler
       // Dreieck mit Vorderseite nach oben in die Dachliste
       const upT = (A, B, Cc, r) => { if ((B[2] - A[2]) * (Cc[0] - A[0]) - (B[0] - A[0]) * (Cc[2] - A[2]) < 0) [B, Cc] = [Cc, B]; for (const q of [A, B, Cc]) { RP.push(q[0], q[1], q[2]); RC.push(r.r, r.g, r.b); } };
-      for (const { h, rc, da, st, pts, holes, sd, y, df } of t.H) { kVoll(); if (KUL) kd = KUL.dist(pts[0][0], pts[0][1]) + KUL.streu(hash(sd * .37)); KST = st || 0; const c = STONE[sd % STONE.length], r = !rc && da === 1 ? DACHZ[sd % 3] : !rc && da === 2 ? DACHS[sd % 3] : roofOf(rc, sd), ccw = ccwOf(pts), top = y + 2.5 + h, u0 = -2.2;
+      for (const { h, rc, da, st, pts, holes, sd, y, df } of t.H) { kVoll(); t.R?.push([WP.length / 3, RP.length / 3]); if (KUL) kd = t.blass ? 1e9 : KUL.dist(pts[0][0], pts[0][1]) + KUL.streu(hash(sd * .37)); KST = st || 0; const c = STONE[sd % STONE.length], r = !rc && da === 1 ? DACHZ[sd % 3] : !rc && da === 2 ? DACHS[sd % 3] : roofOf(rc, sd), ccw = ccwOf(pts), top = y + 2.5 + h, u0 = -2.2;
         if (df) { const D = dachBau(pts, df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])), yb = y + 2.5;
           for (const f of D.flaechen) for (const [px, py, pz] of f.p) { RP.push(px, yb + py, pz); RC.push(r.r, r.g, r.b); }
           for (let k = 0; k < pts.length; k++) { const S = D.wand(pts[k], pts[(k + 1) % pts.length]); if (!ccw) S.reverse();
@@ -1319,7 +1326,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (!t.st && loading < 4) { t.st = 1; loading++; fetch(new URL(t.key + ".json", KU)).then(r => r.json()).then(raw => { decodeTile(t, raw); t.st = 2; }).catch(() => { t.st = 0; }).finally(() => loading--); }
       if (t.st === 2 && NEAR && !t.lv.near && performance.now() - t0 < BUDGET) { const o = buildHouses(t, true); o.traverse(m => { m.matrixAutoUpdate = false; m.updateMatrix(); }); fadeMats(o); o.visible = false; scene.add(o); t.lv.near = o; } } };
     const preFertig = () => tiles.filter(t => t.pre).every(t => t.st === 2 && (!NEAR || t.lv.near));
-    return { step, tiles, weg, pre, preFertig, night: v => { NI = v * .9; } };
+    // Weiße Häuser für „Modell + Licht“ (weissBau): Häuser des eigenen Viertels in der Bauweise der Kulisse, immer blass; weg(n) nimmt Haus n heraus, sobald ein Wort es baut
+    const modell = H => { const t = { H, R: [], blass: 1 }, g = buildHouses(t, false), P = g.children.map(c => c.geometry.attributes.position); fadeMats(g); g.traverse(m => { m.matrixAutoUpdate = false; m.castShadow = !lite; m.receiveShadow = true; });
+      const alt = P.map(p => p.array.slice()), da = new Uint8Array(H.length).fill(1);
+      return { g, zeig(n, an) { if (!!da[n] === an) return; da[n] = an ? 1 : 0; P.forEach((p, k) => { const a = t.R[n][k] * 3, b = n + 1 < t.R.length ? t.R[n + 1][k] * 3 : p.array.length; if (an) p.array.set(alt[k].subarray(a, b), a); else p.array.fill(0, a, b); p.needsUpdate = true; }); }, ende: () => drop(g) }; };
+    return { step, tiles, modell, weg, pre, preFertig, night: v => { NI = v * .9; } };
   })();
   let eiffel = null;
   const hzNear = city.horizont && Math.hypot((city.horizont.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, (city.horizont.lat - LAT) * 110540) < data.radius;   // im eigenen Viertel steht das Wahrzeichen selbst
@@ -3808,7 +3819,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const hausBei = (() => { let G = null; const K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
     return (x, z) => { if (!G) { G = new Map(); meta.forEach((m, i) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [px, pz] of m.pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
         for (let a = Math.floor(x0 / 25); a <= Math.floor(x1 / 25); a++) for (let b = Math.floor(z0 / 25); b <= Math.floor(z1 / 25); b++) { const k = a * 100003 + b; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } }); }
-      for (const i of G.get(K(x, z)) || []) { if ((!isBuilt(i) && !mitFertig(i)) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return true; }
+      for (const i of G.get(K(x, z)) || []) { if ((!isBuilt(i) && !mitFertig(i) && !weissSteht(i)) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return true; }
       return false; }; })();
   // Dreiecke der Wahrzeichen in einem 2-m-Raster (je Wahrzeichen einmal, sobald man es erreicht): so kann man Stufen und Treppen hinaufgehen und an Wänden stehen bleiben
   const MARKD = new Map(), MZ = 2;
@@ -3931,10 +3942,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (treasure && !treasure.found) { _v.copy(treasure.box.position).project(camera); if (Math.hypot(sx(_v) - ex, sy(_v) - ey) < 50) return findTreasure(); }
     const near = birds.filter(b => { if (b.fly) _v.set(home.x + Math.cos(b.a) * b.r, b.y, home.z + Math.sin(b.a) * b.r); else _v.set(b.x, hAt(b.x, b.z), b.z); _v.project(camera); return _v.z < 1 && Math.hypot(sx(_v) - ex, sy(_v) - ey) < 60; });
     if (near.length) { birds.forEach(b => { if (b.fly) b.scatter = 1; else if (!b.up && near.some(n => !n.fly && Math.hypot(n.x - b.x, n.z - b.z) < 14)) b.up = .001; }); api.sound?.("tap"); if (near.some(b => !b.fly)) return; }
-    const hits = ray.intersectObjects([city3, city3F, cityG, cityOther, cityRoof, ...marks.filter(o => o.visible)], true);
+    const hits = ray.intersectObjects([city3, city3F, cityG, cityOther, cityRoof, ...marks.filter(o => o.visible), ...(weiss?.g.visible ? [weiss.g] : [])], true);
     for (const h of hits) {
       if (h.object === city3 || h.object === city3F || h.object === cityG || h.object === cityOther || h.object === cityRoof) { const i = h.object.userData.ids[h.face.a]; if (i != null && isBuilt(i)) return select(i); if (i != null && MITBAU.has(i)) return markSheet(MITBAU.get(i)); continue; }
       if (h.object.userData.mark) return markSheet(h.object.userData.mark);
+      if (h.object.parent === weiss?.g) { let b = -1, bd = 1e9; for (const m of meta) if (weissSteht(m.i)) { const d = Math.hypot(m.x - h.point.x, m.z - h.point.z) - m.r; if (d < bd) { bd = d; b = m.i; } } if (b >= 0) return showLot(b); }
     }
     if (hits.length === 0 || true) {                         // Bauplatz oder Nebel?
       const pl = ray.intersectObject(ground)[0]; if (pl) {
@@ -4079,8 +4091,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   }
   function showLot(i) {
     const m = meta[i], left = upcoming().indexOf(i) + 1;
-    sheet(`<div class="s-en" style="font-size:24px">${m.d > shownD ? "Im Nebel" : "Bauplatz"}</div><div class="s-de">${m.d > shownD ? `Das Viertel ${esc(DIST[m.d][0])} liegt noch im Nebel. Jede Unit, die du schaffst (8 von 10 Wörtern ab Fach ${SIT}), öffnet ein neues Viertel.`
-      : left > 0 ? `Hier wird gebaut, wenn noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).` : "Hier wird später gebaut."}</div>`);
+    sheet(`<div class="s-en" style="font-size:24px">${m.d > shownD ? "Im Nebel" : weissSteht(i) ? "Noch ohne Farbe" : "Bauplatz"}</div><div class="s-de">${m.d > shownD ? `Das Viertel ${esc(DIST[m.d][0])} liegt noch im Nebel. Jede Unit, die du schaffst (8 von 10 Wörtern ab Fach ${SIT}), öffnet ein neues Viertel.`
+      : left > 0 ? `${weissSteht(i) ? "Dieses Haus bekommt Farbe" : "Hier wird gebaut"}, wenn noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).` : weissSteht(i) ? "Dieses Haus bekommt später Farbe." : "Hier wird später gebaut."}</div>`);
   }
   function sheet(html) { $("#s-sheet").innerHTML = `<button class="s-btn s-x" aria-label="Schließen">✕</button>` + html; $("#s-sheet").classList.add("on"); $("#s-bottom").style.visibility = "hidden"; $("#s-sheet .s-x").onclick = hideSheet; }
   function hideSheet() { $("#s-sheet").classList.remove("on"); $("#s-bottom").style.visibility = ""; }
@@ -4652,7 +4664,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (STIL.wz) marks.forEach(o => { const mk = o.userData.mk; if (o.parent && o.visible) { hole(mk.x, mk.z, (VIEWD[mk.type] || 90) * .9); fleck(mk.x, mk.z, (VIEWD[mk.type] || 90) * .8, 1); } });
     g.globalCompositeOperation = "source-over"; NB.uMask.value.needsUpdate = true; }
   const marksAus = [];
-  function modellAn(an) { modellLook = an; NB.uWeiss.value = an ? 1 : 0; STIL.wz = an; NB.uHell.value = 1 - NIGHT; ML.t = 0;
+  function modellAn(an) { modellLook = an; weissStep(); NB.uWeiss.value = an ? 1 : 0; STIL.wz = an; NB.uHell.value = 1 - NIGHT; ML.t = 0;
     if (!an && ML.sp.length) { ML.sp.forEach(l => scene.remove(l, l.target)); ML.sp = []; ML.m = null; scene.traverse(x => { if (x.material) [].concat(x.material).forEach(mm => mm.needsUpdate = true); }); }
     lookBtn?.(); }
   // Scheinwerfer: feste 4 Lichter (kein Neuübersetzen der Shader), sie wandern zum nächsten fertigen Wahrzeichen; Sparmodus ohne
