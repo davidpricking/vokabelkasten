@@ -176,7 +176,7 @@ const CSS = `
 .stw .s-goal b.n{display:block;font-size:19px;line-height:1.15;margin:2px 0 8px}
 .stw .s-bar{height:10px;border-radius:6px;background:#E6E2D8;overflow:hidden}
 .stw .s-bar i{display:block;height:100%;background:linear-gradient(90deg,#F2B705,#FF8A3D);border-radius:6px;transition:width .6s}
-.stw.fest .s-bottom{display:none}.stw .s-time{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 7px;background:rgba(20,22,28,.55);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:14px;padding:4px 12px;font-size:14px}
+.stw.fest .s-bottom{display:none}.stw.schau .s-bottom,.stw.schau .s-top,.stw.schau .s-lbl{visibility:hidden}.stw .s-time{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 7px;background:rgba(20,22,28,.55);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:14px;padding:4px 12px;font-size:14px}
 .stw .s-time input{flex:1;accent-color:#F2B705;height:32px;min-width:60px;width:0}.stw .s-time span:first-child{min-width:0}
 .stw .s-time span{font-variant-numeric:tabular-nums;min-width:3em}
 .stw .s-time button{min-height:30px;padding:0 8px}
@@ -839,16 +839,20 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     G.needsUpdate = true; }
   // Fluss: eine Wasserfläche auf Höhe des Wasserspiegels; sie zeigt sich nur dort, wo das Gelände tiefer liegt
   // Wasser bewegt sich: kleine Wellen (Summe mehrerer Sinuswellen) kippen die Normale, die Sonne glitzert darauf, flach geblickt spiegelt es den Himmel
+  const SOW = { uSoD: { value: new THREE.Vector3(0, 1, 0) }, uSoF: { value: C("#000") } };   // Sonne im Wasser: Richtung und Farbe mal Stärke (sonneSetzen)
   if (WL != null) { const wm = new THREE.MeshPhongMaterial({ color: "#4F7FA3", specular: C("#9C9482"), shininess: 60, transparent: true, opacity: .92, emissive: C("#0A1A2A"), emissiveIntensity: .2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
-    wm.onBeforeCompile = sh => { sh.uniforms.uWT = WT; sh.vertexShader = "varying vec2 vWW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xz;");
-      sh.fragmentShader = "uniform float uWT; varying vec2 vWW;\n" + sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+    wm.onBeforeCompile = sh => { sh.uniforms.uWT = WT; Object.assign(sh.uniforms, SOW); sh.vertexShader = "varying vec2 vWW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      sh.fragmentShader = "uniform float uWT; uniform vec3 uSoD, uSoF; varying vec2 vWW; vec2 wNeig;\n" + sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
   { vec2 p = vWW; float t = uWT; vec2 d = vec2(0.0);
     d += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 0.9 + t * 1.3) * 0.06; d += vec2(-0.5, 0.86) * cos(dot(p, vec2(-0.5, 0.86)) * 1.7 + t * 1.9) * 0.04;
     d += vec2(0.2, -0.98) * cos(dot(p, vec2(0.2, -0.98)) * 3.1 + t * 2.6) * 0.025; d += vec2(-0.93, -0.37) * cos(dot(p, vec2(-0.93, -0.37)) * 5.3 + t * 3.4) * 0.015;
     d += vec2(0.62, -0.78) * cos(dot(p, vec2(0.62, -0.78)) * 2.3 + sin(p.x * 0.05 + t * 0.3) * 2.0 + t * 2.1) * 0.035; d += vec2(-0.99, 0.12) * cos(dot(p, vec2(-0.99, 0.12)) * 4.1 + sin(p.y * 0.07) * 3.0 + t * 2.9) * 0.02;
-    normal = normalize(normal + (viewMatrix * vec4(d.x, 0.0, d.y, 0.0)).xyz); }`).replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0); outgoingLight = mix(outgoingLight, vec3(0.62, 0.74, 0.86) * min(1.0, 1.6 * length(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse)), fr * 0.45); }
+    wNeig = d; normal = normalize(normal + (viewMatrix * vec4(d.x, 0.0, d.y, 0.0)).xyz); }`).replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0); outgoingLight = mix(outgoingLight, vec3(0.62, 0.74, 0.86) * min(1.0, 1.6 * length(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse)), fr * 0.45);
+  // tiefe Sonne: glitzernder Streifen auf dem Wasser, vom Betrachter zur Sonne hin
+  vec2 hin = normalize(vWW - cameraPosition.xz), so = normalize(uSoD.xz + 1e-5); float weit = smoothstep(120.0, 420.0, length(vWW - cameraPosition.xz)), q = length(hin - so + wNeig * 0.35 * (1.0 - weit)), gl = mix(smoothstep(-0.03, 0.11, wNeig.x * so.x + wNeig.y * so.y), 0.4, weit);   // weit weg glatt, sonst entstehen Streifenmuster
+  outgoingLight += uSoF * (exp(-q * q * 220.0) * (0.3 + 1.1 * gl) + exp(-q * q * 14.0) * 0.16); }
 #include <opaque_fragment>`); };
-    wm.customProgramCacheKey = () => "wellen";
+    wm.customProgramCacheKey = () => "wellen2";
     const wp = new THREE.Mesh(new THREE.PlaneGeometry(2 * EXT, 2 * EXT, 1, 1).rotateX(-Math.PI / 2).translate(0, WL + .15, 0), wm); wp.receiveShadow = true; scene.add(wp); }
   // Boote auf dem Fluss: Schnellboot (wie die Linienboote auf der Themse), Ausflugsschiff, Lastkahn. Sie halten einen festen Abstand zum Ufer
   // (Abstandsfeld auf 8-m-Raster) und fahren so dem Flusslauf nach; am Rand der Welt tauchen sie an einer anderen Stelle wieder auf
@@ -3842,6 +3846,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const ptrs = new Map(); let pinch0 = 0, mid0 = null, downAt = null;
   const cv = renderer.domElement;
   cv.addEventListener("pointerdown", () => audioStart(), { once: true });
+  cv.addEventListener("pointerdown", () => { if (!fly) schauAus(); });
   cv.addEventListener("pointerdown", e => { try { cv.setPointerCapture(e.pointerId); } catch (x) { } ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); mid0 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; } });
   cv.addEventListener("pointermove", e => {
@@ -3849,7 +3854,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (inRoom) { if (ptrs.size === 1) { rYaw = clamp(rYaw + dx * .004, -.9, .9); rPitch = clamp(rPitch + dy * .003, -.45, .3); } return; }
     if (fly || tour) return;
     if (geh.an) { if (ptrs.size === 1) { geh.yaw += dx * .005; geh.pitch = clamp(geh.pitch - dy * .004, -.7, .6); geh.zieh = 1.5; geh.seit = 99; } return; }
-    if (ptrs.size === 1) { cam.az -= dx * .006; cam.pol = clamp(cam.pol - dy * .004, .3, Math.max(1.32, Math.min(cam.pol, 1.42))); }
+    if (ptrs.size === 1) { cam.az -= dx * .006; cam.pol = clamp(cam.pol - dy * .004, .3, Math.max(1.32, Math.min(cam.pol, 1.54))); }
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (pinch0) cam.dist = clamp(cam.dist * pinch0 / d, 40, 1300); pinch0 = d;
       if (mid0) { const k = cam.dist / 700, mx = mid[0] - mid0[0], my = mid[1] - mid0[1], c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(mx * c + my * s) * k, -(-mx * s + my * c) * k); } mid0 = mid; }
@@ -4223,6 +4228,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const SONNKLAR = { klar: 1, wolkig: .7, dunstig: .45 }, roh = (c, hex) => c.setStyle(hex, THREE.LinearSRGBColorSpace);   // Farben gehen ungewandelt aufs Bild
   const _c2 = new THREE.Color();
   function sonneSetzen(s) { const u = sonne.material.uniforms, r = Math.PI / 180, klar = SONNKLAR[WETTER.art] || 0, tief = clamp((14 - s.alt) / 13, 0, 1);
+    // Licht: bei tiefer Sonne golden, die Schattenseite kühler. Um den Wechsel zum Mondlicht (-4 Grad) herum wird es sanft schwach, sonst springen die Schatten
+    const gold = klar * clamp((13 - s.alt) / 9, 0, 1) * clamp((s.alt + 3) / 4, 0, 1); sun.color.lerp(C("#FF9A48"), gold * .55); sun.intensity *= (1 + .75 * gold) * clamp(Math.abs(s.alt + 4) / 3, 0, 1);
+    hemi.color.lerp(C("#9FB0E0"), gold * .35); hemi.intensity *= 1 - .18 * gold;
+    const rosa = klar * clamp((9 - s.alt) / 7, 0, 1) * clamp((s.alt + 8) / 6, 0, 1); HI.uHell.value.lerp(C("#FF9C86"), rosa * .7); HI.uDunkel.value.lerp(C("#9A5F86"), rosa * .55);
+    SOW.uSoF.value.copy(C("#FFB45E")).lerp(C("#FF6A3A"), clamp((3 - s.alt) / 5, 0, 1)).multiplyScalar(klar * clamp((22 - s.alt) / 14, 0, 1) * clamp((s.alt + 3) / 4, 0, 1) * 1.1); SOW.uSoD.value.set(Math.sin(s.az * r), 0, -Math.cos(s.az * r));
     sonne.visible = klar > 0 && s.alt > -9; if (!sonne.visible) return;
     u.uDir.value.set(Math.sin(s.az * r) * Math.cos(s.alt * r), Math.sin(s.alt * r), -Math.cos(s.az * r) * Math.cos(s.alt * r));
     roh(u.uScheibe.value, "#FFFBEA").lerp(roh(_c2, "#FFF0BE"), Math.min(1, tief * 1.4)).lerp(roh(_c2, "#FFC27A"), clamp((2 - s.alt) / 3, 0, 1));
@@ -4233,20 +4243,28 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   function sonnenZeiten() { const d = new Date(); d.setHours(0, 0, 0, 0); const t0 = d.getTime(), a = m => sunPos(t0 + m * 6e4, LAT, LON).alt > -.833; let auf = null, unter = null, v = a(0);
     for (let m = 1; m <= 1440; m++) { const n = a(m); if (n && !v) auf = m / 60; if (!n && v) unter = m / 60; v = n; } return { auf, unter }; }
   const uhrzeit = h => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
-  // Sonnenaufgang oder -untergang ansehen: Blick zur Sonne, die Uhr läuft etwa 80 Minuten in 16 Sekunden
-  let sonnenlauf = null;
+  // Sonnenaufgang oder -untergang ansehen: Das höchste fertige Wahrzeichen steht vor der Sonne, die Kamera wandert mit ihr mit, die Uhr läuft etwa eine Stunde in 16 Sekunden.
+  // Knöpfe und Schilder sind so lange weg (Klasse schau), Tippen beendet es
+  let sonnenlauf = null, schauUhr = 0;
+  const schauAus = () => { clearTimeout(schauUhr); sonnenlauf = null; el.classList.remove("schau"); };
+  const sonnenAz = h => { const d = new Date(); d.setHours(0, 0, 0, 0); return sunPos(d.getTime() + h * 36e5, LAT, LON).az; };
+  function aussicht() { const o = marks.filter(m => !m.userData.leer && markDone(m.userData.mk) && m.userData.mk.type !== "label" && (m.userData.top || 0) >= 9).sort((a, b) => b.userData.top - a.userData.top)[0];
+    if (!o) { const u = overviewTarget(); return { x: u.x, y: hAt(u.x, u.z) + 45, z: u.z, dist: 420, pol: 1.42 }; }
+    const { x, z } = o.position, top = o.userData.top, boden = hAt(x, z), y = boden + Math.max(14, top * .5), dist = clamp(top * 3 + 110, 190, 520), hoch = Math.max(y + dist * .05, boden + 36);   // über den Dächern, sonst steht ein Haus im Bild
+    return { x, y, z, dist, pol: Math.acos((hoch - y) / dist) }; }
   function sonneAnsehen(auf) { const z = sonnenZeiten(), h = auf ? z.auf : z.unter; if (h === null || tour) return;
-    const von = h - (auf ? .45 : .9), d = new Date(); d.setHours(0, 0, 0, 0); const az = sunPos(d.getTime() + h * 36e5, LAT, LON).az, o = overviewTarget();
-    hourOverride = von; applyTime(); cam.frei = false; flyTo(o.x, hAt(o.x, o.z) + 45, o.z, 420, 1.42, -az * Math.PI / 180, 1.8);
-    sonnenlauf = { h: von, bis: h + (auf ? .9 : .45), warte: reduce ? 0 : 1.6, takt: 0 }; if (reduce) { hourOverride = h + (auf ? .25 : -.25); applyTime(); sonnenlauf = null; }
+    const von = h - (auf ? .35 : .7), a = aussicht(), dreh = .075;   // Sonne etwas neben dem Wahrzeichen
+    hourOverride = von; applyTime(); cam.frei = true; el.classList.add("schau"); clearTimeout(schauUhr); flyTo(a.x, a.y, a.z, a.dist, a.pol, -sonnenAz(von) * Math.PI / 180 + dreh, 1.8);
+    sonnenlauf = { h: von, bis: h + (auf ? .7 : .4), warte: 1.9, takt: 0, dreh }; if (reduce) { sonnenlauf = null; hourOverride = h + (auf ? .25 : -.25); applyTime(); schauUhr = setTimeout(schauAus, 6000); }
     const w = city.sonne?.[auf ? "auf" : "unter"]; if (w) banner(w, auf ? "der Sonnenaufgang" : "der Sonnenuntergang", 3000); }
-  function sonnenlaufStep(dt) { const l = sonnenlauf; if (!l || (l.warte -= dt) > 0) return; l.h += dt * 1.35 / 16; l.takt += dt;
-    if (l.takt < .06 && l.h < l.bis) return; l.takt = 0; hourOverride = Math.min(l.h, l.bis); applyTime(); if (l.h >= l.bis) sonnenlauf = null; }
+  function sonnenlaufStep(dt) { const l = sonnenlauf; if (!l || fly || (l.warte -= dt) > 0) return; l.h = Math.min(l.h + dt * 1.1 / 16, l.bis); l.takt += dt;
+    cam.az = -sonnenAz(l.h) * Math.PI / 180 + l.dreh; placeCam();
+    if (l.takt < .06 && l.h < l.bis) return; l.takt = 0; hourOverride = l.h; applyTime(); if (l.h >= l.bis) { sonnenlauf = null; schauUhr = setTimeout(schauAus, 5000); } }
   function applyTime() {
     const d = new Date(), h = hourOverride ?? d.getHours() + d.getMinutes() / 60;
     d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
     const s = sunPos(d.getTime(), LAT, LON), sky = skyAt(s.alt), r = Math.PI / 180;
-    const alt = s.alt > -4 ? Math.max(8, s.alt) : 35, az = s.alt > -4 ? s.az : s.az + 180;
+    const alt = s.alt > -4 ? Math.max(4.5, s.alt) : 35, az = s.alt > -4 ? s.az : s.az + 180;
     sun.userData.dir = new THREE.Vector3(Math.sin(az * r) * Math.cos(alt * r), Math.sin(alt * r), -Math.cos(az * r) * Math.cos(alt * r));
     sun.color.copy(sky.sun); sun.intensity = sky.sunI; hemi.color.copy(sky.hemi); hemi.groundColor.copy(sky.ground); hemi.intensity = sky.hemiI;
     scene.fog.color.copy(sky.hor); el.style.background = `linear-gradient(#${sky.top.getHexString()},#${sky.hor.getHexString()} 75%)`;
@@ -4262,8 +4280,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       <div class="s-how">${klar ? "Tippe an, dann läuft die Zeit schneller. Die Sonne steht dort, wo sie heute wirklich steht." : "Bei diesem Wetter sieht man die Sonne nicht gut. Stell das Wetter auf Sonne, dann siehst du sie."}</div>`);
     el.querySelectorAll("[data-so]").forEach(b => b.onclick = () => { hideSheet(); sonneAnsehen(b.dataset.so === "1"); });
     const k = $("#s-klar"); if (k) k.onclick = () => { wWahl = "klar"; try { localStorage.setItem("vokabelkasten.welt.wetter", wWahl); } catch (e) {} applyTime(); $("#s-sonne").onclick(); }; };
-  $("#s-hour").oninput = e => { sonnenlauf = null; hourOverride = +e.target.value; applyTime(); };
-  $("#s-now").onclick = () => { sonnenlauf = null; hourOverride = null; applyTime(); };
+  $("#s-hour").oninput = e => { schauAus(); hourOverride = +e.target.value; applyTime(); };
+  $("#s-now").onclick = () => { schauAus(); hourOverride = null; applyTime(); };
   const timeTimer = setInterval(() => { if (!geparkt && hourOverride === null) applyTime(); }, 60000);
 
   // ---------- Wetter ----------
@@ -4758,7 +4776,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // ---------- Offen halten: schließen ohne wegzuwerfen, beim nächsten Öffnen nur das Neue einlesen ----------
   function wegwerfen() { if (GEPARKT?.el === el) GEPARKT = null; clearTimeout(parkUhr); if (alive) close(true); }
   function bildVonHier() { if (api.teil || !built || inRoom) return; const c = { ...cam }; try { startAnsicht(); placeCam(); renderer.render(scene, camera); bildMerken(cityUrl, tKey, W.built.length, renderer.domElement); } finally { Object.assign(cam, c); placeCam(); } }
-  function parken() { sonnenlauf = null;
+  function parken() { schauAus();
     if (api.teil || !parkenOk() || !bereit || lite || relaunch || tour || runde || neuTeil || STIL.nb) return false;
     cancelAnimationFrame(raf); raf = 0; hideSheet(); snd.ac?.suspend?.(); try { speechSynthesis.cancel(); } catch (e) {}
     api.save(); geparkt = true; parkTag = new Date().toDateString(); el.style.display = "none"; GEPARKT = { el, cityUrl, root, state: api.state, zurueck, weg: wegwerfen }; parkUhr = setTimeout(wegwerfen, 600e3);
