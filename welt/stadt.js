@@ -2747,12 +2747,12 @@ async function openCity(cityUrl, root, api, opt = {}) {
         const add = (geo, mat) => { const o = new THREE.Mesh(shear(geo), mat); o.castShadow = true; c.add(o); return o; };
         const part = (w, h, d, y, mat, x = 0, z = 0) => add(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), mat);
         add(new THREE.ExtrudeGeometry(hex, { depth: 10, bevelEnabled: false }).translate(0, 0, -5), metal);          // Wagenkasten
-        for (const sx of [-1, 1]) { part(.05, 1.55, 9.3, 1.62, glass, sx * 1.39); for (const mz of [-3.5, -1.2, 1.2, 3.5]) part(.07, 1.6, .16, 1.6, L("#3B4248"), sx * 1.41, mz); for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.04, .04, 9.8).translate(sx * (.85 + k * .15), .55 + k * .24, 0), ridge); }
-        for (const sz of [-1, 1]) { part(2.3, 1.55, .05, 1.62, glass, 0, sz * 5.02); part(1.5, .22, .05, 1.3, lampM, 0, sz * 5.03);           // Frontfenster und Leuchtband
+        for (const sx of [-1, 1]) { part(.05, 1.55, 9.3, 1.62, glass, sx * 1.39); for (const mz of [-3.5, -1.2, 1.2, 3.5]) part(.2, 1.6, .16, 1.6, L("#3B4248"), sx * 1.38, mz); for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(.04, .04, 9.8).translate(sx * (.85 + k * .15), .55 + k * .24, 0), ridge); }
+        for (const sz of [-1, 1]) { part(2.3, 1.55, .2, 1.62, glass, 0, sz * 5); part(1.5, .22, .2, 1.3, lampM, 0, sz * 5);           // Frontfenster und Leuchtband
           for (let k = 0; k < 3; k++) part(2.1 - k * .3, .05, .05, .55 + k * .25, ridge, 0, sz * 5.03);
-          part(1.9, .85, 1.3, -.45, black, 0, sz * 4.4); part(.3, .3, .1, -.35, L("#D0D0C8"), -.6, sz * 5.06); part(.3, .3, .1, -.35, L("#D0D0C8"), .6, sz * 5.06); }   // schwarzer Keil mit Puffern
-        part(1.6, .5, 7, -.2, black);                                                                                // Fahrgestell
-        for (const z of [-3.2, 3.2]) for (const x of [-.72, .72]) part(.18, .45, .6, -.25, black, x, z);              // Räder
+          part(1.76, .85, 1.3, -.45, black, 0, sz * 4.4); part(.3, .3, .1, -.35, L("#D0D0C8"), -.6, sz * 5.06); part(.3, .3, .1, -.35, L("#D0D0C8"), .6, sz * 5.06); }   // schwarzer Keil mit Puffern
+        part(1.2, .5, 7, -.2, black);                                                                                // Fahrgestell
+        for (const z of [-3.2, 3.2]) for (const x of [-.72, .72]) part(.3, .45, .6, -.25, black, x, z);              // Räder; alle Teile mindestens 5 cm neben Schienen und Balken, sonst flackert es
         g.add(c); return c; });
       g.userData = { cabins, paths: lines, base: [mk.x, by, mk.z], bed: BED, top: 14 }; return g;
     }

@@ -1,4 +1,5 @@
 // Exportiert die Dreiecke aller Wahrzeichen (lokale Koordinaten) für die Flacker-Prüfung
+// Ecken auf 6 Stellen: bei 1 mm Rundung kippt die Ebene schmaler Teile (Fensterholme) weit vom Ursprung um viele cm und die Prüfung meldet falsche Stellen
 const { chromium } = require('playwright'); const fs = require('fs');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] });
@@ -19,7 +20,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
         const lv = m.userData.lv ?? m.parent?.userData?.lv ?? 0, mat = (Array.isArray(m.material) ? m.material[0] : m.material).uuid;
         for (let k = 0; k < cnt; k++) { if (m.isInstancedMesh) { m.getMatrixAt(k, im); mm.multiplyMatrices(base, im); } else mm.copy(base); src++; { const bb = (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox)).clone().applyMatrix4(mm); const c = (Array.isArray(m.material) ? m.material[0] : m.material).color; info[src] = [bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z].map(x => +x.toFixed(2)).concat(c ? '#' + c.getHexString() : ''); }
           for (let t = 0; t < n; t += 3) { const tri = [];
-            for (let q = 0; q < 3; q++) { const i = idx ? idx.getX(t + q) : t + q; v.fromBufferAttribute(pos, i).applyMatrix4(mm); tri.push(+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)); }
+            for (let q = 0; q < 3; q++) { const i = idx ? idx.getX(t + q) : t + q; v.fromBufferAttribute(pos, i).applyMatrix4(mm); tri.push(+v.x.toFixed(6), +v.y.toFixed(6), +v.z.toFixed(6)); }
             tri.push(src, lv); tris.push(tri); } } });
       res['info_top' + g.userData.top + '@' + Math.round(g.position.x) + ',' + Math.round(g.position.z)] = info; res['top' + g.userData.top + '@' + Math.round(g.position.x) + ',' + Math.round(g.position.z)] = tris; });
     return res; });
