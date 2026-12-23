@@ -1,0 +1,25 @@
+# Holt stündlich das Wetter für Paris und London (MET Norway, CC BY 4.0) und legt es als wetter.json neben die App.
+# Ein Commit entsteht nur, wenn sich die Wetterart ändert. Commits dieses Ablaufs starten keinen Rauchtest.
+name: Wetter
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: wetter
+jobs:
+  wetter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/wetter-holen.py wetter.json
+      - run: |
+          if ! git diff --quiet -- wetter.json || [ -n "$(git status --porcelain wetter.json)" ]; then
+            git config user.name "wetter-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add wetter.json
+            git commit -m "Wetter aktualisiert (MET Norway)"
+            git pull --rebase origin main && git push origin HEAD:main
+          fi
