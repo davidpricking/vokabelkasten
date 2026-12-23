@@ -3647,7 +3647,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (inRoom) { if (ptrs.size === 1) { rYaw = clamp(rYaw + dx * .004, -.9, .9); rPitch = clamp(rPitch + dy * .003, -.45, .3); } return; }
     if (fly || tour) return;
-    if (geh.an) { if (ptrs.size === 1) { geh.yaw += dx * .005; geh.pitch = clamp(geh.pitch - dy * .004, -.7, .6); geh.zieh = 1.5; } return; }
+    if (geh.an) { if (ptrs.size === 1) { geh.yaw += dx * .005; geh.pitch = clamp(geh.pitch - dy * .004, -.7, .6); geh.zieh = 1.5; geh.seit = 99; } return; }
     if (ptrs.size === 1) { cam.az -= dx * .006; cam.pol = clamp(cam.pol - dy * .004, .3, 1.32); }
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (pinch0) cam.dist = clamp(cam.dist * pinch0 / d, 40, 1300); pinch0 = d;
@@ -3670,15 +3670,42 @@ async function openCity(cityUrl, root, api, opt = {}) {
 
   // ---------- Spazieren (David 22.12.2026): auf Augenhöhe die Straßen entlang gehen ----------
   // Straßen (OSM) als Netz: Knoten auf 0,5-m-Raster zusammengelegt. Gehen folgt der Straße; an Kreuzungen geht es in die Straße, in die man schaut.
-  const geh = { an: false, yaw: 0, pitch: -.05, zieh: 0, v: 0, ziel: 0, a: null, b: null, s: 0, y: 0, netz: null };
+  const geh = { an: false, yaw: 0, pitch: -.05, zieh: 0, v: 0, ziel: 0, a: null, b: null, s: 0, y: 0, netz: null, f: null, soll: 0, seit: 99 };   // f: {x, z, weg}, solange man frei neben den Straßen geht
   function gehNetz() { if (geh.netz) return geh.netz; const K = new Map(), kn = (x, z) => { const k = Math.round(x * 2) * 100003 + Math.round(z * 2); let n = K.get(k); if (!n) K.set(k, n = { x, z, nb: [] }); return n; };
     data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) { const a = kn(p[k - 1][0], p[k - 1][1]), b = kn(p[k][0], p[k][1]); if (a !== b && !a.nb.includes(b)) { a.nb.push(b); b.nb.push(a); } } });
     return geh.netz = [...K.values()].filter(n => n.nb.length); }
   const winkel = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
   const richtung = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
   const besteNb = (n, yaw, ohne) => { let best = null, bw = 1e9; for (const c of n.nb) { if (c === ohne && n.nb.length > 1) continue; const w = Math.abs(winkel(yaw, richtung(n, c))); if (w < bw) { bw = w; best = c; } } return best; };
+  // Frei gehen (David 23.12.2026: auf dem Platz am Observatorium ging es nicht weiter): Am Ende eines Wegs oder beim Blick zur Seite geht es über Plätze und Wiesen
+  // in Blickrichtung weiter. Häuser, Wahrzeichen, Wasser und der Rand der Stadt halten auf; Zäune nicht, sonst säße man zwischen ihnen fest.
+  const hausBei = (() => { let G = null; const K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
+    return (x, z) => { if (!G) { G = new Map(); meta.forEach((m, i) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [px, pz] of m.pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
+        for (let a = Math.floor(x0 / 25); a <= Math.floor(x1 / 25); a++) for (let b = Math.floor(z0 / 25); b <= Math.floor(z1 / 25); b++) { const k = a * 100003 + b; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } }); }
+      for (const i of G.get(K(x, z)) || []) { if (!isBuilt(i) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return true; }
+      return false; }; })();
+  const gehRay = new THREE.Raycaster(), gehVon = new THREE.Vector3(), gehHin = new THREE.Vector3();
+  // Ist der Weg von (x, z) in Richtung yaw auf w Meter frei?
+  function wegFrei(x, z, yaw, w) { const sx = Math.sin(yaw), sz = Math.cos(yaw), drin = hausBei(x, z), nass = (a, b) => WL != null && hAt(a, b) < WL + .2, imWasser = nass(x, z);
+    for (let d = Math.min(w, 1); ; d = Math.min(w, d + 1)) { const a = x + sx * d, b = z + sz * d; if (!drin && hausBei(a, b) || !imWasser && nass(a, b)) return false;
+      const R = Math.hypot(a, b); if (R > data.radius && R > Math.hypot(x, z)) return false; if (d >= w) break; }
+    gehRay.camera = camera; gehRay.far = w; gehRay.set(gehVon.set(x, hAt(x, z) + 1.2, z), gehHin.set(sx, 0, sz));
+    return !gehRay.intersectObjects(marks.filter(o => o.visible && Math.hypot(o.position.x - x, o.position.z - z) < 250), true).some(h => !h.object.isSprite && h.object.visible); }
+  // Beim Losgehen: dorthin, wohin man schaut. Nach hinten: Straße zurück. Zur Seite: frei über den Platz, wenn dort 3 m Luft sind (sonst weiter der Straße nach)
+  function gehLos() { geh.ziel = 1; geh.soll = geh.yaw; geh.seit = 0; if (geh.f) return; const w = Math.abs(winkel(geh.yaw, richtung(geh.a, geh.b))), p = gehPos();
+    if (w > .7 && w < 2.45 && wegFrei(p.x, p.z, geh.yaw, 3)) geh.f = { x: p.x, z: p.z, weg: 0 };
+    else if (w > Math.PI / 2) { const a = geh.a; geh.a = geh.b; geh.b = a; geh.s = Math.max(0, p.L - geh.s); } }
+  function freiSchritt(weg) { const f = geh.f;
+    for (const dreh of [0, .5, -.5, 1.1, -1.1]) { const y = geh.yaw + dreh; if (!wegFrei(f.x, f.z, y, weg + .8)) continue;     // an einer Wand entlang gleiten
+      const s = weg * Math.cos(dreh); f.x += Math.sin(y) * s; f.z += Math.cos(y) * s; f.weg += s; if (f.weg > 6 && Math.floor(f.weg) !== Math.floor(f.weg - s)) aufStrasse(); return; }
+    geh.v = 0; }
+  // Liegt eine Straße direkt vor den Füßen und führt in Blickrichtung weiter, geht es auf ihr weiter
+  function aufStrasse() { const { x, z } = geh.f;
+    for (const a of gehNetz()) for (const b of a.nb) { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || .01, t = ((x - a.x) * dx + (z - a.z) * dz) / L; if (t < 0 || t > L) continue;
+      const q = Math.abs((x - a.x) * dz - (z - a.z) * dx) / L; if (q > .8 || Math.abs(winkel(geh.yaw, richtung(a, b))) > .5 || b.nb.length < 2 && L - t < 15) continue;
+      Object.assign(geh, { a, b, s: t, f: null }); return; } }
   // Los geht es auf dem Straßenstück a → b, s Meter hinter a
-  function gehenBei(a, b, s) { Object.assign(geh, { an: true, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b) }); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
+  function gehenBei(a, b, s) { Object.assign(geh, { an: true, f: null, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b) }); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
     camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); }
   // Doppelt getippt: nächste Straße zur getippten Stelle suchen und dort weitergehen, Blick möglichst wie bisher
   function hierhin(e) { if (tour || fly || inRoom || runde || geh.sprung) return; const N = gehNetz(); if (!N.length) return;
@@ -3704,25 +3731,27 @@ async function openCity(cityUrl, root, api, opt = {}) {
       cam.tx = p.x; cam.tz = p.z; cam.ty = hAt(p.x, p.z); cam.dist = 160; cam.pol = .95; cam.az = geh.yaw + Math.PI; cam.frei = true; placeCam(); $("#s-fade").classList.remove("on"); }, 380); }
   // Flug (⌂, Aufträge, Wahrzeichen) beendet das Spazieren sofort; die Kamera startet dann über dem Spaziergänger
   function gehenSofortAus() { geh.an = false; geh.ziel = 0; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); cam.ty = hAt(cam.tx, cam.tz); cam.dist = Math.max(cam.dist, 120); }
-  const gehPos = () => { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || 1, f = clamp(geh.s / L, 0, 1); return { x: geh.a.x + (geh.b.x - geh.a.x) * f, z: geh.a.z + (geh.b.z - geh.a.z) * f, L }; };
+  const gehPos = () => { if (geh.f) return { x: geh.f.x, z: geh.f.z, L: 0 }; const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || 1, f = clamp(geh.s / L, 0, 1); return { x: geh.a.x + (geh.b.x - geh.a.x) * f, z: geh.a.z + (geh.b.z - geh.a.z) * f, L }; };
   function gehStep(dt) {
     const jetzt = performance.now(); if (dt > 0) dt = Math.min(.25, (jetzt - (geh.t0 || jetzt)) / 1000) || dt; geh.t0 = jetzt;   // echte Zeit: auch bei wenig Bildern pro Sekunde gleich schnell
     geh.v += (geh.ziel * 5 - geh.v) * Math.min(1, dt * 4);    // 5 m/s, weich anfahren und bremsen
-    let weg = geh.v * dt, n = 0;
+    let weg = geh.v * dt, n = 0; geh.seit += weg;
+    if (geh.f) { if (weg > .001) freiSchritt(weg); weg = 0; }
     while (weg > 0 && n++ < 20) { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || .01, rest = L - geh.s;
       if (weg < rest) { geh.s += weg; weg = 0; break; }
-      weg -= rest; const c = besteNb(geh.b, geh.yaw, geh.a); if (!c || c === geh.a && geh.b.nb.length === 1) { geh.s = L; geh.v = 0; break; }   // Sackgasse: stehen bleiben
+      weg -= rest; const c = besteNb(geh.b, geh.yaw, geh.a), blick = geh.seit < 15 ? geh.soll : geh.yaw, quer = c && Math.abs(winkel(blick, richtung(geh.b, c))) > .8;   // gleich nach dem Losgehen zählt, wohin man da geschaut hat
+      if (!c || c === geh.a && geh.b.nb.length === 1 || quer && wegFrei(geh.b.x, geh.b.z, blick, geh.seit < 15 ? 3 : 8)) { if (quer) geh.yaw = blick; geh.f = { x: geh.b.x, z: geh.b.z, weg: 0 }; freiSchritt(weg); break; }   // Ende des Wegs, oder er knickt weg und geradeaus ist Platz: frei weiter, nie von selbst umdrehen
       geh.a = geh.b; geh.b = c; geh.s = 0; }
     geh.zieh = Math.max(0, geh.zieh - dt);
-    if (geh.v > .3 && geh.zieh <= 0) geh.yaw += winkel(geh.yaw, richtung(geh.a, geh.b)) * Math.min(1, dt * 2.5);   // Blick folgt der Straße, solange man nicht selbst dreht
+    if (!geh.f && geh.v > .3 && geh.zieh <= 0) geh.yaw += winkel(geh.yaw, richtung(geh.a, geh.b)) * Math.min(1, dt * 2.5);   // Blick folgt der Straße, solange man nicht selbst dreht
     const p = gehPos(), gy = hAt(clamp(p.x, -EXTW, EXTW), clamp(p.z, -EXTW, EXTW)) + 1.6; geh.y += (gy - geh.y) * Math.min(1, dt * 8 || 1);
     const bob = Math.sin(T * 9) * Math.min(1, geh.v / 5) * .04;
     camera.position.set(p.x, geh.y + bob, p.z); const cp = Math.cos(geh.pitch);
     camera.lookAt(p.x + Math.sin(geh.yaw) * cp, geh.y + bob + Math.sin(geh.pitch), p.z + Math.cos(geh.yaw) * cp);
     cam.tx = p.x; cam.tz = p.z; }
-  { const vor = $("#s-gvor"), los = e => { e.preventDefault(); geh.ziel = 1; vor.classList.add("an"); try { vor.setPointerCapture(e.pointerId); } catch (x) {} }, halt = () => { geh.ziel = 0; vor.classList.remove("an"); };
+  { const vor = $("#s-gvor"), los = e => { e.preventDefault(); gehLos(); vor.classList.add("an"); try { vor.setPointerCapture(e.pointerId); } catch (x) {} }, halt = () => { geh.ziel = 0; vor.classList.remove("an"); };
     vor.addEventListener("pointerdown", los); vor.addEventListener("pointerup", halt); vor.addEventListener("pointercancel", halt); vor.addEventListener("lostpointercapture", halt);
-    $("#s-gdreh").onclick = () => { const a = geh.a; geh.a = geh.b; geh.b = a; geh.s = Math.max(0, gehPos().L - geh.s); geh.yaw += Math.PI; geh.zieh = .6; };
+    $("#s-gdreh").onclick = () => { if (geh.f) { geh.yaw += Math.PI; return; } const a = geh.a; geh.a = geh.b; geh.b = a; geh.s = Math.max(0, gehPos().L - geh.s); geh.yaw += Math.PI; geh.zieh = .6; geh.seit = 99; };
     $("#s-gaus").onclick = gehenAus; $("#s-gehen").onclick = gehenAn; }
 
   // ---------- Antippen ----------
@@ -4555,6 +4584,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, abseits: !!geh.f, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
