@@ -257,9 +257,29 @@ async function vorladen(cityUrl, state = {}) {
   const city = await (await fetch(cityUrl)).json(), fr = Math.min(city.teile.length, state.frei || 1), TK = t => t.replace(/\.json$/, "");
   const teil = city.teile.slice(0, fr).find(t => TK(t) === state.auf) || city.teile[fr - 1] || city.teile[0];
   const urls = [new URL(teil, cityUrl), new URL("boden-" + TK(teil) + ".webp", cityUrl), ...(city.daecher ? [new URL(city.daecher + teil, cityUrl)] : []),
-    ...["baeume.json", "autos.json", "figuren.json", "../vendor/GLTFLoader.js", "../vendor/meshopt_decoder.module.js"].map(f => new URL(f, import.meta.url))];
+    ...["baeume.json", "autos.json", "figuren.json", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url))];
   for (const u of urls) { try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch (e) {} }   // nacheinander, damit das Handy nicht stockt
+  await stadtVorladen(city, cityUrl);
   return true;
+}
+
+// Danach die ganze übrige Stadt (David 23.12.): alle 500-m-Kacheln, je Stadt 4 bis 5 MB Download und rund 12 MB Speicher.
+// Nur was im Offline-Speicher noch fehlt; bricht das Laden ab, geht es beim nächsten Start weiter.
+// Nur im WLAN: Das iPhone verrät die Verbindungsart nicht, dort kommen die Kacheln wie bisher erst beim Hinfliegen.
+async function stadtVorladen(city, cityUrl) {
+  const wlan = () => { const net = navigator.connection; return navigator.onLine && !net?.saveData && (net?.type ? net.type !== "cellular" : !/iPhone|iPod|Android/.test(navigator.userAgent)); };
+  if (!city.kacheln || !wlan() || !navigator.serviceWorker?.controller || !window.caches) return;   // ohne sw.js würde nichts gespeichert
+  try {
+    const platz = await navigator.storage?.estimate?.(); if (platz?.quota && platz.quota - platz.usage < 60e6) return;
+    const KU = new URL(city.kacheln, cityUrl), ixU = new URL("index.json", KU), ix = await (await fetch(ixU)).json();
+    await new Promise(r => setTimeout(r, 1500));   // sw.js legt die Übersicht nebenbei ab: erst dann ist der richtige Speicher zu erkennen
+    const nr = k => +k.match(/\d+$/)[0], namen = (await caches.keys()).filter(k => /-kacheln-\d+$/.test(k)).sort((a, b) => nr(b) - nr(a));
+    let da = null; for (const k of namen) { const c = await caches.open(k); if (await c.match(ixU, { ignoreSearch: true })) { da = new Set((await c.keys()).map(q => new URL(q.url).pathname)); break; } }
+    if (!da) return;
+    const fehlt = Object.keys(ix.k).map(k => new URL(k + ".json", KU)).filter(u => !da.has(u.pathname));
+    let fehler = 0; const holen = async () => { while (fehlt.length && fehler < 5 && wlan()) { try { const r = await fetch(fehlt.shift()); if (r.ok) await r.arrayBuffer(); else fehler++; } catch (e) { fehler++; } } };
+    await Promise.all([holen(), holen(), holen()]);
+  } catch (e) {}
 }
 
 async function openCity(cityUrl, root, api, opt = {}) {
