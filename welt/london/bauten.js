@@ -182,7 +182,7 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
     // ---------- Queen's House (Inigo Jones, 1616–1635): weiße Villa, erster palladianischer Bau Englands ----------
     // Würfel 34 × 36 m, zwei Geschosse (unten Bossenwerk), flaches Dach mit Balustrade; nach Norden (zur Themse, lokal −x) die Hufeisentreppe zur Terrasse,
     // nach Süden (zum Park, lokal +x) die Loggia im Obergeschoss mit ionischen Säulen.
-    queenshouse() {
+    queenshouse(mk) {
       // Nach Fotos (Nordseite mit Hufeisentreppe, Luftbild): unten Bossenwerk, oben glatter Putz, sieben Fensterachsen, Mittelteil leicht vorgezogen,
       // oben Gesims und Balustrade mit Postamenten, flaches Bleidach mit niedrigem Walmdach in der Mitte und vier weißen Schornsteinen.
       const g = new THREE.Group(), { M, box, inst, balu } = helper(g);
@@ -227,11 +227,13 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
       box(oben, TX - 2, TX, -1.2, TH, -2.4, 2.4); box(L("#CFCBC0"), TX - 6.2, TX - 1.9, -1.2, .05, -2.3, 2.3); box(weiss, TX - 6.6, TX - 6.2, -1.2, -.12, -2.3, 2.3, 1); box(weiss, TX - 2.1, TX, TH, TH + .12, -2.5, 2.5, 1); bal.push(...balu(weiss, TX - 1.85, -2.4, TX - 1.85, 2.4, TH + .12, 1, .85));
       box(dk, TX - 2.07, TX - 2.05, 0, 1.9, -.65, .65, 1); { const bo = new THREE.Mesh(new THREE.CircleGeometry(.65, 10, 0, Math.PI), dk); bo.position.set(TX - 2.06, 1.9, 0); bo.rotation.y = -Math.PI / 2; bo.userData.lv = 1; g.add(bo); }
       const stufe = new THREE.BoxGeometry(1, 1, 1), stufen = [], R = 3.4, xL = TX - 1;
+      const cs = Math.cos(mk.rot || 0), sn = Math.sin(mk.rot || 0), welt = (x, z) => hAt(mk.x + x * cs + z * sn, mk.z - x * sn + z * cs), boden = (x, z) => welt(x, z) - welt(-26, 12);   // Boden unter (x, z), gemessen vom Vorplatz
       for (const sd of [-1, 1]) { const cx = xL - R, cz = sd * 2.4, N = 13, rail = [[], []];
         for (let k = 0; k < N; k++) { const t = (k + .5) / N, th = t * Math.PI / 2, y = TH * (1 - k / N), px = cx + R * Math.cos(th), pz = cz + sd * R * Math.sin(th);
           const o = new THREE.Mesh(stufe, weiss); o.scale.set(2.1, y + 1.2, R * Math.PI / 2 / N + .08); o.position.set(px, y / 2 - .6, pz); o.rotation.y = sd * th; o.castShadow = o.receiveShadow = true; g.add(o);
           [R - 1.1, R + 1.1].forEach((rr, i) => rail[i].push([cx + rr * Math.cos(th), y, cz + sd * rr * Math.sin(th)])); }
-        for (let k = 0; k < 3; k++) { const y = TH * (2 - k) / N * .9; box(weiss, cx - .35 - (k + 1) * .34, cx - .35 - k * .34, -1.2, Math.max(.12, y), cz + sd * (R - 1.1) - .2, cz + sd * (R + 1.1) + .2); }
+        // unten weiter mit Stufen, bis der Boden erreicht ist: Er liegt auf der einen Seite gut einen halben Meter tiefer
+        for (let k = 0; k < 9; k++) { const y = -TH / N * k, xk = cx - (k + .5) * .34, bo = boden(xk, cz + sd * R); if (y < bo + .05) break; box(weiss, xk - .17, xk + .17, Math.min(-1.2, bo - .5), y, cz + sd * (R - 1.1) - .2, cz + sd * (R + 1.1) + .2); }
         rail.forEach(r => { for (let k = 0; k + 1 < r.length; k++) { const [a, b] = [r[k], r[k + 1]], l = Math.hypot(b[0] - a[0], b[2] - a[2]), o = M(new THREE.BoxGeometry(l + .05, .16, .3), weiss, 1);
             o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + .85, (a[2] + b[2]) / 2); o.rotation.set(0, -Math.atan2(b[2] - a[2], b[0] - a[0]), Math.atan2(b[1] - a[1], l)); bal.push([a[0], a[1] + .4, a[2]]); } }); }
       inst(new THREE.CylinderGeometry(.09, .12, .72, 5), weiss, bal, 2);
