@@ -2533,11 +2533,11 @@ function gmark(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<mark>$1</mark>").r
 function gStars(r) { if (!r) return ""; const n = r.best >= 1 ? 3 : r.best >= .75 ? 2 : 1; return "★".repeat(n) + "☆".repeat(3 - n); }
 // Grammatik-Kasten: Geübte Themen bekommen ein Fach und melden sich in wachsenden Abständen in der Tagesrunde.
 // Haken für „Wir sind bei“ (Lernlogik): gesperrte Themen kommen nicht in die Tagesrunde.
-// Grammatik aus Camden Town 5 (band ct-N) und 6 (band ct6-N) kommt erst, wenn Theme N im Buch erreicht ist („Wir sind bei“).
+// Grammatik aus Camden Town 5 (band ct-N) und 6 bis 8 (band ct6-N, ct7-N, ct8-N) kommt erst, wenn Theme N im Buch erreicht ist („Wir sind bei“).
 // Mit part ("A"/"B") erst, wenn dieser Part erreicht ist.
-// Buchkarten zu einem band: ct-N / ct6-N (Camden Town 5/6, Theme N), ap1-N (À plus! 1, Unité N); null = kein Buch-band
+// Buchkarten zu einem band: ct-N / ct6-N … ct8-N (Camden Town 5/6 … 8, Theme N), ap1-N (À plus! 1, Unité N); null = kein Buch-band
 function gBandCards(id) {
-  let m = /^ct(6)?-(\d+)$/.exec(id || "");
+  let m = /^ct(\d)?-(\d+)$/.exec(id || "");
   if (m) { const bk = new RegExp(`^Camden Town ${m[1] || 5}`), re = new RegExp(`^Theme ${m[2]}\\b`); return cardsL().filter(c => bk.test(c.book || "") && re.test(c.unit)); }
   m = /^ap(\d)-(\d+)$/.exec(id || "");
   if (m) return cardsL().filter(c => c.book === `À plus! ${m[1]}` && c.unit === `Unité ${m[2]}`);
@@ -3113,7 +3113,8 @@ function renderGrammar() {
       const list = ts.length ? ready : rev, done = list.filter(t => st[t.id]).length;
       const info = !list.length ? "Übungen folgen" : state[b.id] === "later" ? "noch nicht dran" : ts.length ? `${done} von ${list.length} geübt` : "Wiederholung";
       const open = gOpen.has(b.id) || current[b.group] === b.id;
-      const body = ts.length ? withParts(ready) : rev.map(t => item(t, `Wiederholung · ${esc(t.de)}`)).join("");
+      const revHtml = rev.map(t => item(t, `Wiederholung · ${esc(t.de)}`)).join("");
+      const body = ts.length ? withParts(ready) + (rev.length ? `<p class="gpart">Wiederholung</p>${revHtml}` : "") : revHtml;
       return `${head}<details class="gband${state[b.id] === "later" ? " glater" : ""}" data-band="${b.id}"${open ? " open" : ""}><summary><b>${esc(b.label)}</b><span class="muted small">${info}</span></summary>
         ${b.note ? `<p class="muted small">${esc(b.note)}.</p>` : ""}<div class="gtopics">${body}</div></details>`;
     }

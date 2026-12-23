@@ -1,6 +1,6 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v143";
+const VERSION = "v144";
 // 3D-Welten (London und Paris): große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // So lädt niemand three.js, Karten und Fotos vorab, der die Welt nie öffnet.
 // Nur erhöhen, wenn sich Programm-Dateien unter welt/ (*.js, stadt.json) oder vendor/ (three und Zusätze) ändern. Große Daten: DATEN (unten).
@@ -19,7 +19,7 @@ const speicherFuer = pa => KACH.test(pa) ? KACHELN : KACH_L.test(pa) ? KACHELN_L
 // Ältere Fassung desselben Speichers (z. B. welt-paris-w21 zu welt-paris-w22): Ohne Internet läuft die Welt nach einem Update damit weiter.
 const art = k => k.replace(/\d+$/, ""), nummer = k => +(k.match(/(\d+)$/) || [0, 0])[1];
 const FILES = [
-  "./", "index.html", "style.css", "grammar.js", "grammatik-fr.js", "verbs.js", "verbes-fr.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "lernlogik.js", "speicher.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
+  "./", "index.html", "style.css", "grammar.js", "grammatik-78.js", "grammatik-fr.js", "verbs.js", "verbes-fr.js", "sprachen.js", "klassenarbeit.js", "wortangaben.js", "lernlogik.js", "speicher.js", "app.js", "manifest.webmanifest", "vendor/qrcode.js",
   "fonts/bricolage.woff2", "fonts/kalam-400.woff2", "fonts/kalam-700.woff2", "fonts/atkinson-400.woff2", "fonts/atkinson-700.woff2",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"
 ];

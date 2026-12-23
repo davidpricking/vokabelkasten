@@ -129,5 +129,18 @@ console.log("Dachformen mit First");
   const u = D.ueblich(P, 8), q = D.ueblich(P, 8, 0); ok(u && u[1] % 180 === 0 && q && q[1] === 90 && D.ueblich(P, 30) === null, "übliches Dach: First längs, bei Brandmauern quer dazu");
 }
 
+console.log("Grammatik Klasse 7 und 8");
+{
+  globalThis.window = {}; require("../grammar.js"); const vorher = window.GRAMMAR.Englisch.topics.map(t => t.id);
+  require("../grammatik-78.js"); const E = window.GRAMMAR.Englisch, ids = E.topics.map(t => t.id);
+  ok(new Set(ids).size === ids.length && vorher.every(id => ids.includes(id)), "jede Themen-id genau einmal, keine alte verloren (Lernstand hängt daran)");
+  ok(E.bands.every(b => (b.review || []).every(id => ids.includes(id))), "Wiederholungen zeigen auf vorhandene Themen");
+  const neu = E.topics.filter(t => /^ct[78]-/.test(t.band));
+  ok(["ct7", "ct8"].every(k => [1, 2, 3, 4, 5].every(n => neu.some(t => t.band === `${k}-${n}`))), "jedes Theme hat eigene Themen");
+  const kaputt = neu.flatMap(t => (t.tasks || []).filter(a => a[0] === "pick" && (new Set(a[2]).size !== a[2].length || a[1].split("___").length > 2)).map(a => `${t.id}: ${a[1]}`));
+  ok(!kaputt.length, "Auswahl ohne doppelte Antworten, höchstens eine Lücke: " + kaputt.join(" | "));
+  ok(neu.every(t => t.explain && t.tasks && t.tasks.length >= 8), "jedes Thema hat Erklärung und mindestens acht Aufgaben");
+}
+
 console.log(failed ? `\n${failed} von ${n} Prüfungen fehlgeschlagen` : `\nAlle ${n} Prüfungen in Ordnung`);
 process.exit(failed ? 1 : 0);
