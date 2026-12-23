@@ -841,10 +841,27 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const mk = (arr, col, hgt) => { const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, -.5, 0), new THREE.MeshLambertMaterial({ color: col }), Math.max(1, arr.length));
       arr.forEach(([x, y, z, ry, w, d], k) => { _m.compose(_v.set(x, y + hgt, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(w, 1.2, d + .03)); I.setMatrixAt(k, _m); }); I.count = arr.length; I.receiveShadow = true; scene.add(I); return I; };
     mk(st, "#E4DBCB", .12); mk(ch, "#C9BEAB", .7); }
+  // Für das Spazieren: 25-m-Raster über Wege, Plätze und Hindernisse
+  const Raster = () => { const G = new Map(), Z = 25; return { rein(x0, z0, x1, z1, o) { for (let a = Math.floor(x0 / Z); a <= Math.floor(x1 / Z); a++) for (let b = Math.floor(z0 / Z); b <= Math.floor(z1 / Z); b++) { const k = a * 100003 + b; (G.get(k) || G.set(k, []).get(k)).push(o); } },
+    bei: (x, z) => G.get(Math.floor(x / Z) * 100003 + Math.floor(z / Z)) || [] }; };
+  const inRing = (x, z, q) => { let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; return c; };
+  // Begehbar ist, was im Bodenbild als Platz, Weg, Straße oder Gehsteig gemalt ist
+  const BELAG = Raster(); BD.plazas.forEach(a => BELAG.rein(...a.b, { q: a.p }));
+  BD.roads.forEach(r => { const w = r.w / 2 + (r.k > 0 && r.k < 4 ? 2 : .3); for (let k = 1; k < r.p.length; k++) { const [ax, az] = r.p[k - 1], [bx, bz] = r.p[k]; BELAG.rein(Math.min(ax, bx) - w, Math.min(az, bz) - w, Math.max(ax, bx) + w, Math.max(az, bz) + w, { ax, az, dx: bx - ax, dz: bz - az, w }); } });
+  const belagBei = (x, z) => BELAG.bei(x, z).some(o => { if (o.q) return inRing(x, z, o.q); const f = clamp(((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1), 0, 1); return Math.hypot(x - o.ax - o.dx * f, z - o.az - o.dz * f) <= o.w; });
+  // Hindernisse: Linien (Zäune, Mauern, Hecken, Beckenränder) und Kreise (Bänke, Stühle, Tische, Bäume, Laternen …)
+  const HIND = Raster(), linie = (x0, z0, x1, z1, b) => { const w = b / 2 + .25; HIND.rein(Math.min(x0, x1) - w, Math.min(z0, z1) - w, Math.max(x0, x1) + w, Math.max(z0, z1) + w, { ax: x0, az: z0, dx: x1 - x0, dz: z1 - z0, w }); }, kreis = (x, z, r) => HIND.rein(x - r - 3, z - r - 3, x + r + 3, z + r + 3, { x, z, r });
+  const kreuzt = (ax, az, bx, bz, o) => { const ex = bx - ax, ez = bz - az, n = ex * o.dz - ez * o.dx; if (Math.abs(n) < 1e-6) return -1; const t = ((o.ax - ax) * o.dz - (o.az - az) * o.dx) / n, u = ((o.ax - ax) * ez - (o.az - az) * ex) / n; return t >= 0 && t <= 1 && u >= -.001 && u <= 1.001 ? t : -1; };
+  // Wo ein Weg durch Zaun, Mauer oder Hecke führt, ist in Wirklichkeit ein Tor: dort eine Lücke lassen
+  function mitToren([x0, z0], [x1, z1]) { const l = Math.hypot(x1 - x0, z1 - z0), zu = new Set(), L = []; if (l < .2) return [];
+    for (let d = 0; ; d = Math.min(l, d + 12)) { for (const o of BELAG.bei(x0 + (x1 - x0) * d / l, z0 + (z1 - z0) * d / l)) { if (o.q || zu.has(o)) continue; zu.add(o); const t = kreuzt(x0, z0, x1, z1, o); if (t < 0) continue;
+        const sin = Math.abs((x1 - x0) * o.dz - (z1 - z0) * o.dx) / l / Math.hypot(o.dx, o.dz), g = Math.min(o.w * 2.5, o.w / sin) / l; L.push([t - g, t + g]); } if (d >= l) break; }
+    L.sort((a, b) => a[0] - b[0]); const out = []; let von = 0; for (const [a, b] of [...L, [1, 1]]) { if ((a - von) * l > .3) out.push([x0 + (x1 - x0) * von, z0 + (z1 - z0) * von, x0 + (x1 - x0) * Math.min(1, a), z0 + (z1 - z0) * Math.min(1, a)]); von = Math.max(von, b); } return out; }
   // Mauern, Stützmauern, Zäune und Geländer, Hecken (OSM) folgen dem Gelände
   if (data.walls) { const balu = [], wb = Bag(), sC = C("#DCD3C3"), hC = C("#3F7A35"), fC = C("#6E757C"), aC = C("#4B443C"); let arcRun = 0;
     const quad = (a, b, c, d, nx, ny, nz, col) => { for (const q of [a, b, c, a, c, d]) vert(wb, q[0], q[1], q[2], nx, ny, nz, col, 0); };
     data.walls.forEach(r => { const kind = r[0], hh = r[1] / 10, p = decode(r, 2);
+      if (kind === 1) for (let k = 1; k < p.length; k++) linie(...p[k - 1], ...p[k], .5);
       if (kind === 1) {     // Stützmauer als durchgehendes Band: unten der tiefe Hang, oben die hohe Seite plus Brüstung, mit Deckplatte
         const pts = []; for (let k = 0; k + 1 < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[k + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .2) continue;
           const nx = (z1 - z0) / l, nz = -(x1 - x0) / l, n = Math.max(1, Math.ceil(l / 2));
@@ -868,7 +885,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
             for (let s2 = 0; s2 < 8; s2++) { const a0 = s2 / 8 * Math.PI, a1 = (s2 + 1) / 8 * Math.PI; for (const q of [P(0, rh), P(Math.cos(a0) * w, rh + Math.sin(a0) * w), P(Math.cos(a1) * w, rh + Math.sin(a1) * w)]) vert(wb, q[0], q[1], q[2], A.nx * sd, 0, A.nz * sd, aC, 0); }
             box(wb, A.x + A.nx * .5 * sd - tx * 3.5, y0, A.z + A.nz * .5 * sd - tz * 3.5, ry, .5, rh + w + .8, .9, C("#D2C8B6"), 0); } }
         return; }
-      for (let k = 0; k + 1 < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[k + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .2) continue;
+      for (let k = 0; k + 1 < p.length; k++) for (const [x0, z0, x1, z1] of mitToren(p[k], p[k + 1])) { const l = Math.hypot(x1 - x0, z1 - z0); linie(x0, z0, x1, z1, kind === 3 ? 1.1 : kind ? .06 : .45);
         const ry = Math.atan2(x1 - x0, z1 - z0), nx = (z1 - z0) / l, nz = -(x1 - x0) / l, n = Math.max(1, Math.ceil(l / 2.5));
         for (let j = 0; j < n; j++) { const t = (j + .5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, len = l / n + .04, y = hAt(x, z);
           if (kind === 0) { box(wb, x, y - .3, z, ry, .45, (hh || 1.8) + .3, len, sC, 0); box(wb, x, y + (hh || 1.8), z, ry, .6, .15, len, sC, 0); }
@@ -883,7 +900,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       balu.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); bI.setMatrixAt(k, _m); }); bI.castShadow = true; scene.add(bI); } }
   // Brunnenbecken: niedriger Steinrand entlang der echten Form
   if (data.water) { const rb = Bag(), rc = C("#E4DCCC");
-    data.water.forEach(a => { const p = decode(a, 0); for (let k = 0; k < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[(k + 1) % p.length], l = Math.hypot(x1 - x0, z1 - z0); if (l < .1) continue;
+    data.water.forEach(a => { const p = decode(a, 0); for (let k = 0; k < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[(k + 1) % p.length], l = Math.hypot(x1 - x0, z1 - z0); if (l < .1) continue; linie(x0, z0, x1, z1, .45);
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; box(rb, mx, hAt(mx, mz) - .2, mz, Math.atan2(x1 - x0, z1 - z0), .45, .75, l + .2, rc, 0); } });
     scene.add(meshOf(rb, flatMat)); }
   // Bänke (zur nächsten Straße gedreht) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
@@ -901,7 +918,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
         if (bd < r * BG) break; }
       return ry; };
     const bench = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .08, .5).translate(0, .45, 0), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), back = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .45, .06).translate(0, .75, -.24), new THREE.MeshLambertMaterial({ color: "#3D5A45" }), bp.length), legs = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .45, .4).translate(0, .22, 0), new THREE.MeshLambertMaterial({ color: "#2B2E31" }), bp.length);
-    bp.forEach(([x, z], k) => { _m.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(0, face(x, z), 0)), _s.set(1, 1, 1)); bench.setMatrixAt(k, _m); back.setMatrixAt(k, _m); _s.set(1, 1, .25); _m.compose(_v, _q, _s); legs.setMatrixAt(k, _m); });
+    bp.forEach(([x, z], k) => { const ry = face(x, z); for (const d of [-.6, 0, .6]) kreis(x + Math.cos(ry) * d, z - Math.sin(ry) * d, .3); _m.compose(_v.set(x, hAt(x, z), z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(1, 1, 1)); bench.setMatrixAt(k, _m); back.setMatrixAt(k, _m); _s.set(1, 1, .25); _m.compose(_v, _q, _s); legs.setMatrixAt(k, _m); });
     bench.castShadow = back.castShadow = true; scene.add(bench, back, legs); }
   // Straßenmöbel aus OSM: Métro-Eingänge im Guimard-Stil (grünes Gusseisen, zwei Leuchten, Schild), Litfaßsäulen (Colonnes Morris), Zeitungskioske
   let streetGlow = null;
@@ -909,7 +926,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const segs = []; data.roads.forEach(r => { if (r[1] < 1) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
     const along = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < segs.length; k += 2) { const a = segs[k], b = segs[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
       if (d < bd) { bd = d; ry = Math.atan2(dx, dz); } } return ry; };
-    for (let k = 0; k + 2 < data.street.length; k += 3) { const x = data.street[k] / 10, z = data.street[k + 1] / 10, kind = data.street[k + 2], y = hAt(x, z);
+    for (let k = 0; k + 2 < data.street.length; k += 3) { const x = data.street[k] / 10, z = data.street[k + 1] / 10, kind = data.street[k + 2], y = hAt(x, z); kreis(x, z, kind === 1 ? .8 : kind === 2 ? 1.4 : kind === 3 ? .6 : kind === 4 ? .3 : kind === 5 || LON ? .1 : 1.2);
       if (kind === 1) { cols.push([x, y, z]); continue; } if (kind === 2) { kios.push([x, y, z, along(x, z)]); continue; }
       if (kind >= 3) { if (LON) [tel, post, halt][kind - 3].push([x, y, z, along(x, z)]); continue; }
       if (LON) { tube.push([x, y, z, along(x, z)]); continue; }   // London: U-Bahn-Eingang mit Roundel-Schild statt Guimard-Métro
@@ -954,7 +971,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
         setz(list, new THREE.InstancedMesh(new THREE.CylinderGeometry(.05, .05, h, 6).translate(0, h / 2, 0), pfahl, list.length),
           new THREE.InstancedMesh(new THREE.BoxGeometry(.06, .62, .62).translate(0, h + .2, .36), new THREE.MeshLambertMaterial({ map: tx }), list.length)); } } }
   if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
-    for (let k = 0; k + 2 < data.fountains.length; k += 3) { const x = data.fountains[k] / 10, z = data.fountains[k + 1] / 10, y = hAt(x, z);
+    for (let k = 0; k + 2 < data.fountains.length; k += 3) { const x = data.fountains[k] / 10, z = data.fountains[k + 1] / 10, y = hAt(x, z); kreis(x, z, data.fountains[k + 2] ? 2.9 : .4);
       if (data.fountains[k + 2]) { for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2; box(fb, x + Math.sin(t) * 2.6, y - .2, z + Math.cos(t) * 2.6, t, 1.4, .8, .35, sC, 0); }
         box(fb, x, y, z, 0, 4.8, .45, 4.8, wC, 0); box(fb, x, y, z, 0, .5, 1.8, .5, sC, 0); box(fb, x, y + 1.8, z, 0, 1.2, .2, 1.2, sC, 0); }
       else { box(fb, x, y, z, 0, .5, 2.2, .5, gC, 0); box(fb, x, y + 2.2, z, Math.PI / 4, .9, .5, .9, gC, 0); } }
@@ -993,6 +1010,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     for (const [dx, dz] of [[.35, .1], [-.3, -.2], [.05, .38]]) { const b = new THREE.CylinderGeometry(.06, .12, .55, 5).toNonIndexed(); b.rotateZ(-dx * 1.4); b.rotateX(dz * 1.4); b.translate(dx * .4, 1.0, dz * .4);
       const ba = b.attributes.position; for (let i = 0; i < ba.count; i++) { ast.push(ba.getX(i), ba.getY(i), ba.getZ(i)); Cc.push(.6, .57, .48); } }
     const P = [...a.array, ...ast], G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); G.computeVertexNormals(); return G; }
+  treePts.forEach(([x, z]) => kreis(x, z, .35));
   const treeI = new THREE.InstancedMesh(blattKrone(krone().scale(.8, .8, .8), lite ? 14 : 22, .5), kronMat(), Math.max(1, treePts.length));
   const trunkI = new THREE.InstancedMesh(stamm(), new THREE.MeshLambertMaterial({ color: "#B4A88F", vertexColors: true }), Math.max(1, treePts.length));
   treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.setFromAxisAngle(BAUMUP, hash(i * 3.1) * 6.28), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
@@ -1068,7 +1086,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   if (lampPts.length) { const LAMPC = city.laternenfarbe || "#2E3B33", post = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .13, 4.4, 6).translate(0, 2.2, 0), new THREE.MeshLambertMaterial({ color: LAMPC }), lampPts.length),
       head = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .18, .6, 6).translate(0, 4.75, 0), new THREE.MeshLambertMaterial({ color: "#F5E7B8", emissive: C("#FFD98A"), emissiveIntensity: .15 }), lampPts.length),
       cap = new THREE.InstancedMesh(new THREE.ConeGeometry(.38, .35, 6).translate(0, 5.2, 0), new THREE.MeshLambertMaterial({ color: LAMPC }), lampPts.length);
-    lampPts.forEach(([x, z], k) => { _m.makeTranslation(x, hAt(x, z), z); post.setMatrixAt(k, _m); head.setMatrixAt(k, _m); cap.setMatrixAt(k, _m); });
+    lampPts.forEach(([x, z], k) => { kreis(x, z, .13); _m.makeTranslation(x, hAt(x, z), z); post.setMatrixAt(k, _m); head.setMatrixAt(k, _m); cap.setMatrixAt(k, _m); });
     post.castShadow = true; scene.add(post, head, cap); lampHead = head.material; }
   // Café-Terrassen: vor jedem Café runde Tischchen mit zwei Stühlen auf der Seite zur nächsten Straße
   let cafeNah = () => {};
@@ -1088,6 +1106,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
       if (!best) continue; const n = Math.min(4, Math.floor(best.el / 2.6));
       for (let j = 0; j < n; j++) { const f = (j + .5) / n, x = best.a[0] + best.ex * f + best.nx * 1.9, z = best.a[1] + best.ez * f + best.nz * 1.9, y = hAt(x, z);
         tables.push([x, y, z]); const wi = Math.atan2(best.ex, best.ez), dr = q => (hash(tables.length * 3.7 + q) - .5) * .5; chairs.push([x + best.ex / best.el * .55, y, z + best.ez / best.el * .55, wi + Math.PI + dr(1)], [x - best.ex / best.el * .55, y, z - best.ez / best.el * .55, wi + dr(2)]); } }
+    tables.forEach(t => kreis(t[0], t[2], .32)); chairs.forEach(t => kreis(t[0], t[2], .25));
     if (tables.length) { const T1 = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .06, .74, 10).translate(0, .37, 0), new THREE.MeshLambertMaterial({ color: "#D9D4CB" }), tables.length),
         C1 = new THREE.InstancedMesh(new THREE.BoxGeometry(.38, .82, .38).translate(0, .41, 0), new THREE.MeshLambertMaterial({ color: "#8A3B2E" }), chairs.length);
       const setz = (im, L) => { L.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); im.setMatrixAt(k, _m); }); im.castShadow = true; im.frustumCulled = false; scene.add(im); }; setz(T1, tables); setz(C1, chairs);
@@ -3680,7 +3699,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (inRoom) { if (ptrs.size === 1) { rYaw = clamp(rYaw + dx * .004, -.9, .9); rPitch = clamp(rPitch + dy * .003, -.45, .3); } return; }
     if (fly || tour) return;
-    if (geh.an) { if (ptrs.size === 1) { geh.yaw += dx * .005; geh.pitch = clamp(geh.pitch - dy * .004, -.7, .6); geh.zieh = 1.5; } return; }
+    if (geh.an) { if (ptrs.size === 1) { geh.yaw += dx * .005; geh.pitch = clamp(geh.pitch - dy * .004, -.7, .6); geh.zieh = 1.5; geh.seit = 99; } return; }
     if (ptrs.size === 1) { cam.az -= dx * .006; cam.pol = clamp(cam.pol - dy * .004, .3, 1.32); }
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (pinch0) cam.dist = clamp(cam.dist * pinch0 / d, 40, 1300); pinch0 = d;
@@ -3703,15 +3722,50 @@ async function openCity(cityUrl, root, api, opt = {}) {
 
   // ---------- Spazieren (David 22.12.2026): auf Augenhöhe die Straßen entlang gehen ----------
   // Straßen (OSM) als Netz: Knoten auf 0,5-m-Raster zusammengelegt. Gehen folgt der Straße; an Kreuzungen geht es in die Straße, in die man schaut.
-  const geh = { an: false, yaw: 0, pitch: -.05, zieh: 0, v: 0, ziel: 0, a: null, b: null, s: 0, y: 0, netz: null };
+  const geh = { an: false, yaw: 0, pitch: -.05, zieh: 0, v: 0, ziel: 0, a: null, b: null, s: 0, y: 0, netz: null, f: null, soll: 0, seit: 99, ox: 0, oz: 0 };   // f: {x, z, weg}, solange man frei neben den Straßen geht
   function gehNetz() { if (geh.netz) return geh.netz; const K = new Map(), kn = (x, z) => { const k = Math.round(x * 2) * 100003 + Math.round(z * 2); let n = K.get(k); if (!n) K.set(k, n = { x, z, nb: [] }); return n; };
     data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) { const a = kn(p[k - 1][0], p[k - 1][1]), b = kn(p[k][0], p[k][1]); if (a !== b && !a.nb.includes(b)) { a.nb.push(b); b.nb.push(a); const w = r[1] >= 1 && r[1] <= 3 ? r[0] / 10 : 0; (a.w ||= new Map()).set(b, w); (b.w ||= new Map()).set(a, w); } } });
     return geh.netz = [...K.values()].filter(n => n.nb.length); }
   const winkel = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
   const richtung = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
   const besteNb = (n, yaw, ohne) => { let best = null, bw = 1e9; for (const c of n.nb) { if (c === ohne && n.nb.length > 1) continue; const w = Math.abs(winkel(yaw, richtung(n, c))); if (w < bw) { bw = w; best = c; } } return best; };
+  // Frei gehen (David 23.12.2026: auf dem Platz am Observatorium ging es nicht weiter): Auf Plätzen und breiten Wegen geht es frei
+  // in Blickrichtung, nicht über Wiesen (Davids Wunsch). Häuser, Wahrzeichen, Wasser, Zäune, Möbel und der Rand der Stadt halten auf.
+  const hausBei = (() => { let G = null; const K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
+    return (x, z) => { if (!G) { G = new Map(); meta.forEach((m, i) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [px, pz] of m.pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
+        for (let a = Math.floor(x0 / 25); a <= Math.floor(x1 / 25); a++) for (let b = Math.floor(z0 / 25); b <= Math.floor(z1 / 25); b++) { const k = a * 100003 + b; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } }); }
+      for (const i of G.get(K(x, z)) || []) { if (!isBuilt(i) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return true; }
+      return false; }; })();
+  const gehRay = new THREE.Raycaster(), gehVon = new THREE.Vector3(), gehHin = new THREE.Vector3();
+  // Ist der Weg von (x, z) in Richtung yaw auf w Meter frei? Auf einem eingezeichneten Weg (netz) zählen nur Wände, Zäune und Wahrzeichen: Kleinem weicht man dort aus (umGehen)
+  function wegFrei(x, z, yaw, w, netz) { const sx = Math.sin(yaw), sz = Math.cos(yaw), drin = hausBei(x, z), nass = (a, b) => WL != null && hAt(a, b) < WL + .2, imWasser = nass(x, z), aufBelag = belagBei(x, z);
+    const ab = (o, a, b) => { if (o.r != null) return Math.hypot(a - o.x, b - o.z) - o.r - .3; const f = clamp(((a - o.ax) * o.dx + (b - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1), 0, 1); return Math.hypot(a - o.ax - o.dx * f, b - o.az - o.dz * f) - o.w; };
+    for (let d = Math.min(w, .25); ; d = Math.min(w, d + .25)) { const a = x + sx * d, b = z + sz * d; if (!drin && hausBei(a, b)) return false;
+      for (const o of HIND.bei(a, b)) if (netz ? o.r == null && kreuzt(x, z, a, b, o) >= 0 : ab(o, a, b) < 0 && ab(o, a, b) < ab(o, x, z)) return false;
+      if (!netz) { if (aufBelag && !belagBei(a, b) || !imWasser && nass(a, b)) return false; const R = Math.hypot(a, b); if (R > data.radius && R > Math.hypot(x, z)) return false; }
+      if (d >= w) break; }
+    const da = marks.filter(o => o.visible && Math.hypot(o.position.x - x, o.position.z - z) < 250); gehRay.camera = camera; gehRay.far = w;
+    for (const h of netz ? [1.2] : [1.2, .5]) { gehRay.set(gehVon.set(x, hAt(x, z) + h, z), gehHin.set(sx, 0, sz)); if (gehRay.intersectObjects(da, true).some(t => !t.object.isSprite && t.object.visible)) return false; }
+    return true; }
+  // Steht auf dem Weg eine Bank, ein Stuhl, ein Baum …, geht man seitlich vorbei: quer zur Laufrichtung (dx, dz) verschobene Stelle
+  function umGehen(x, z, dx, dz) { let best = 0; for (const o of HIND.bei(x, z)) { if (o.r == null || o.r > 2) continue; const R = o.r + .35, ex = x - o.x, ez = z - o.z, l = Math.abs(ex * dx + ez * dz), q = ex * dz - ez * dx; if (l > R + 1.2 || Math.abs(q) > R) continue;
+      const f = clamp((R + 1.2 - l) / 1.2, 0, 1), sd = q < 0 ? -1 : 1, geht = v => !hausBei(x + dz * v, z - dx * v) && !HIND.bei(x, z).some(i => i.r == null && kreuzt(x, z, x + dz * v * 1.1, z - dx * v * 1.1, i) >= 0);
+      const v = [(sd * R - q) * f, (-sd * R - q) * f].find(geht) || 0; if (Math.abs(v) > Math.abs(best)) best = v; } return best; }   // nicht durch einen Zaun ausweichen, dann lieber zur anderen Seite
+  // Beim Losgehen: dorthin, wohin man schaut. Nach hinten: Straße zurück. Zur Seite: frei über den Platz, wenn dort 3 m Platz ist (sonst weiter der Straße nach)
+  function gehLos() { geh.ziel = 1; geh.soll = geh.yaw; geh.seit = 0; if (geh.f) return aufStrasse(); const w = Math.abs(winkel(geh.yaw, richtung(geh.a, geh.b))), p = gehPos();
+    if (w > .7 && w < 2.45 && wegFrei(p.x, p.z, geh.yaw, 3)) geh.f = { x: p.x, z: p.z, weg: 0 };
+    else if (w > Math.PI / 2) { const a = geh.a; geh.a = geh.b; geh.b = a; geh.s = Math.max(0, p.L - geh.s); } }
+  function freiSchritt(weg) { const f = geh.f;
+    for (const dreh of [0, .5, -.5, 1.1, -1.1]) { const y = geh.yaw + dreh; if (!wegFrei(f.x, f.z, y, weg + .8)) continue;     // an einer Wand entlang gleiten
+      const s = weg * Math.cos(dreh); f.x += Math.sin(y) * s; f.z += Math.cos(y) * s; f.weg += s; if (f.weg > 6 && Math.floor(f.weg) !== Math.floor(f.weg - s)) aufStrasse(); return; }
+    geh.v = 0; }
+  // Liegt eine Straße direkt vor den Füßen und führt in Blickrichtung weiter, geht es auf ihr weiter
+  function aufStrasse() { const { x, z } = geh.f;
+    for (const a of gehNetz()) for (const b of a.nb) { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || .01, t = ((x - a.x) * dx + (z - a.z) * dz) / L; if (t < 0 || t > L) continue;
+      const q = Math.abs((x - a.x) * dz - (z - a.z) * dx) / L; if (q > .8 && (q > Math.max(2, a.w?.get(b) ? a.w.get(b) / 2 + 2.2 : 0) || BD.plazas.some(o => x > o.b[0] && x < o.b[2] && z > o.b[1] && z < o.b[3])) || Math.abs(winkel(geh.yaw, richtung(a, b))) > .5 || b.nb.length < 2 && L - t < 15) continue;
+      Object.assign(geh, { a, b, s: t, f: null, ox: x - a.x - dx * t / L, oz: z - a.z - dz * t / L }); return; } }
   // Los geht es auf dem Straßenstück a → b, s Meter hinter a
-  function gehenBei(a, b, s) { Object.assign(geh, { an: true, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b), ox: null, oz: null }); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
+  function gehenBei(a, b, s) { Object.assign(geh, { an: true, f: null, ox: 0, oz: 0, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b) }); seitlich(1); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
     camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); }
   // Doppelt getippt: nächste Straße zur getippten Stelle suchen und dort weitergehen, Blick möglichst wie bisher
   function hierhin(e) { if (tour || fly || inRoom || runde || geh.sprung) return; const N = gehNetz(); if (!N.length) return;
@@ -3737,28 +3791,37 @@ async function openCity(cityUrl, root, api, opt = {}) {
       cam.tx = p.x; cam.tz = p.z; cam.ty = hAt(p.x, p.z); cam.dist = 160; cam.pol = .95; cam.az = geh.yaw + Math.PI; cam.frei = true; placeCam(); $("#s-fade").classList.remove("on"); }, 380); }
   // Flug (⌂, Aufträge, Wahrzeichen) beendet das Spazieren sofort; die Kamera startet dann über dem Spaziergänger
   function gehenSofortAus() { geh.an = false; geh.ziel = 0; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); cam.ty = hAt(cam.tx, cam.tz); cam.dist = Math.max(cam.dist, 120); }
-  const gehPos = () => { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || 1, f = clamp(geh.s / L, 0, 1); return { x: geh.a.x + (geh.b.x - geh.a.x) * f, z: geh.a.z + (geh.b.z - geh.a.z) * f, L }; };
+  const gehMitte = () => { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || 1, f = clamp(geh.s / L, 0, 1), dx = (geh.b.x - geh.a.x) / L, dz = (geh.b.z - geh.a.z) / L; return { x: geh.a.x + dx * L * f, z: geh.a.z + dz * L * f, dx, dz, L }; };
+  const gehPos = () => { if (geh.f) return { x: geh.f.x, z: geh.f.z, L: 0 }; const m = gehMitte(), x = m.x + geh.ox, z = m.z + geh.oz, q = umGehen(x, z, m.dx, m.dz); return { x: x + m.dz * q, z: z - m.dx * q, L: m.L }; };
+  // Auf dem Gehweg rechts neben der Fahrbahn gehen, an Ecken weich hinüber (David 23.12.); wo dort ein Haus, Zaun oder eine Mauer steht, näher an die Mitte.
+  // Dasselbe schwenkt nach einem Platz sanft auf den Weg ein
+  function seitlich(kf) { const m = gehMitte(), rw = geh.a.w?.get(geh.b) || 0, off = rw ? rw / 2 + 1.6 : 0, ok = (x, z, ox, oz) => !hausBei(x + ox * 1.1, z + oz * 1.1) && !HIND.bei(x + ox, z + oz).some(o => o.r == null && kreuzt(x, z, x + ox * 1.1, z + oz * 1.1, o) >= 0);
+    let k = off ? 1 : 0; for (; k > .05; k -= .2) if ([0, 1.5].every(v => ok(m.x + m.dx * v, m.z + m.dz * v, -m.dz * off * k, m.dx * off * k))) break; if (k < .05) k = 0;
+    geh.ox += (-m.dz * off * k - geh.ox) * kf; geh.oz += (m.dx * off * k - geh.oz) * kf;
+    for (let n = 0; n < 12 && !hausBei(m.x, m.z) && !ok(m.x, m.z, geh.ox, geh.oz); n++) { geh.ox *= .75; geh.oz *= .75; } }
   function gehStep(dt) {
     const jetzt = performance.now(); if (dt > 0) dt = Math.min(.25, (jetzt - (geh.t0 || jetzt)) / 1000) || dt; geh.t0 = jetzt;   // echte Zeit: auch bei wenig Bildern pro Sekunde gleich schnell
     geh.v += (geh.ziel * 5 - geh.v) * Math.min(1, dt * 4);    // 5 m/s, weich anfahren und bremsen
-    let weg = geh.v * dt, n = 0;
+    let weg = geh.v * dt, n = 0; geh.seit += weg;
+    if (geh.f) { if (weg > .001) freiSchritt(weg); weg = 0; }
+    if (weg > .001 && !geh.f) { const p = gehMitte(); if (!wegFrei(p.x, p.z, richtung(geh.a, geh.b), weg + .5, true)) { weg = 0; geh.v = 0; } }   // Wand oder Zaun quer über dem Weg
     while (weg > 0 && n++ < 20) { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || .01, rest = L - geh.s;
       if (weg < rest) { geh.s += weg; weg = 0; break; }
-      weg -= rest; const c = besteNb(geh.b, geh.yaw, geh.a); if (!c || c === geh.a && geh.b.nb.length === 1) { geh.s = L; geh.v = 0; break; }   // Sackgasse: stehen bleiben
+      weg -= rest; const c = besteNb(geh.b, geh.yaw, geh.a), blick = geh.seit < 15 ? geh.soll : geh.yaw, quer = c && Math.abs(winkel(blick, richtung(geh.b, c))) > .8;   // gleich nach dem Losgehen zählt, wohin man da geschaut hat
+      if (!c || c === geh.a && geh.b.nb.length === 1 || quer && wegFrei(geh.b.x, geh.b.z, blick, geh.seit < 15 ? 3 : 8)) { if (quer) geh.yaw = blick; geh.f = { x: geh.b.x + geh.ox, z: geh.b.z + geh.oz, weg: 0 }; freiSchritt(weg);
+        if (geh.f && !geh.f.weg) { geh.f = null; geh.s = L; } break; }   // Ende des Wegs, oder er knickt weg und geradeaus ist Platz: frei weiter, sonst stehen bleiben; nie von selbst umdrehen
       geh.a = geh.b; geh.b = c; geh.s = 0; }
     geh.zieh = Math.max(0, geh.zieh - dt);
-    if (geh.v > .3 && geh.zieh <= 0) geh.yaw += winkel(geh.yaw, richtung(geh.a, geh.b)) * Math.min(1, dt * 2.5);   // Blick folgt der Straße, solange man nicht selbst dreht
-    // auf dem Gehweg rechts neben der Fahrbahn gehen, an Ecken weich hinüber (David 23.12.)
-    const p = gehPos(), rw = geh.a.w?.get(geh.b) || 0, off = rw ? rw / 2 + 1.6 : 0, dl = p.L, tx = -(geh.b.z - geh.a.z) / dl * off, tz = (geh.b.x - geh.a.x) / dl * off, kf = dt > 0 ? Math.min(1, dt * 2.5) : 1;
-    geh.ox = (geh.ox ?? tx) + (tx - (geh.ox ?? tx)) * kf; geh.oz = (geh.oz ?? tz) + (tz - (geh.oz ?? tz)) * kf; p.x += geh.ox; p.z += geh.oz;
-    const gy = hAt(clamp(p.x, -EXTW, EXTW), clamp(p.z, -EXTW, EXTW)) + 1.6; geh.y += (gy - geh.y) * Math.min(1, dt * 8 || 1);
+    if (!geh.f && geh.v > .3 && geh.zieh <= 0) geh.yaw += winkel(geh.yaw, richtung(geh.a, geh.b)) * Math.min(1, dt * 2.5);   // Blick folgt der Straße, solange man nicht selbst dreht
+    if (!geh.f) seitlich(dt > 0 ? Math.min(1, dt * 2.5) : 0);
+    const p = gehPos(), gy = hAt(clamp(p.x, -EXTW, EXTW), clamp(p.z, -EXTW, EXTW)) + 1.6; geh.y += (gy - geh.y) * Math.min(1, dt * 8 || 1);
     const bob = Math.sin(T * 9) * Math.min(1, geh.v / 5) * .04;
     camera.position.set(p.x, geh.y + bob, p.z); const cp = Math.cos(geh.pitch);
     camera.lookAt(p.x + Math.sin(geh.yaw) * cp, geh.y + bob + Math.sin(geh.pitch), p.z + Math.cos(geh.yaw) * cp);
     cam.tx = p.x; cam.tz = p.z; }
-  { const vor = $("#s-gvor"), los = e => { e.preventDefault(); geh.ziel = 1; vor.classList.add("an"); try { vor.setPointerCapture(e.pointerId); } catch (x) {} }, halt = () => { geh.ziel = 0; vor.classList.remove("an"); };
+  { const vor = $("#s-gvor"), los = e => { e.preventDefault(); gehLos(); vor.classList.add("an"); try { vor.setPointerCapture(e.pointerId); } catch (x) {} }, halt = () => { geh.ziel = 0; vor.classList.remove("an"); };
     vor.addEventListener("pointerdown", los); vor.addEventListener("pointerup", halt); vor.addEventListener("pointercancel", halt); vor.addEventListener("lostpointercapture", halt);
-    $("#s-gdreh").onclick = () => { const a = geh.a; geh.a = geh.b; geh.b = a; geh.s = Math.max(0, gehPos().L - geh.s); geh.yaw += Math.PI; geh.zieh = .6; };
+    $("#s-gdreh").onclick = () => { if (geh.f) { geh.yaw += Math.PI; return; } const a = geh.a; geh.a = geh.b; geh.b = a; geh.s = Math.max(0, gehPos().L - geh.s); geh.yaw += Math.PI; geh.zieh = .6; geh.seit = 99; };
     $("#s-gaus").onclick = gehenAus; $("#s-gehen").onclick = gehenAn; }
 
   // ---------- Antippen ----------
@@ -4594,6 +4657,6 @@ async function openCity(cityUrl, root, api, opt = {}) {
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, abseits: !!geh.f, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
