@@ -1,6 +1,21 @@
 {
  "stadt": "London",
  "sprache": "en-GB",
+ "feier": {
+  "Cutty Sark": [["The ship is ready!", "Das Schiff ist fertig!"], ["It has three tall masts.", "Es hat drei hohe Masten."]],
+  "Old Royal Naval College": [["The college is finished!", "Das College ist fertig!"], ["Look at the two domes!", "Schaut euch die zwei Kuppeln an!"]],
+  "Queen's House": [["The Queen's House is open!", "Das Queen's House ist offen!"], ["It's a beautiful white house.", "Es ist ein schönes weißes Haus."]],
+  "Royal Observatory": [["The Observatory is open!", "Die Sternwarte ist offen!"], ["You can see the stars from here.", "Von hier kann man die Sterne sehen."]]
+ },
+ "fahrt": {
+  "greenwich": {"linie": "DLR", "farbe": "#00857F", "schrift": "#FFFFFF", "halt": "Cutty Sark", "satz": "The next station is Cutty Sark.", "dazu": "Please mind the gap between the train and the platform.", "de": "Die nächste Haltestelle ist Cutty Sark. Achte auf den Spalt zwischen Zug und Bahnsteig."},
+  "camden": {"linie": "Northern line", "farbe": "#1A1D26", "schrift": "#FFFFFF", "halt": "Camden Town", "satz": "The next station is Camden Town.", "dazu": "Please mind the gap between the train and the platform.", "de": "Die nächste Haltestelle ist Camden Town. Achte auf den Spalt zwischen Zug und Bahnsteig."}
+ },
+ "karte": {
+  "gruss": [["Greetings from London!", "Grüße aus London!"], ["London is great!", "London ist toll!"]],
+  "ort": {"greenwich": ["I'm in Greenwich!", "Ich bin in Greenwich!"], "camden": ["I'm in Camden!", "Ich bin in Camden!"]},
+  "haeuser": [["I built {n} houses with my words.", "Ich habe mit meinen Wörtern {n} Häuser gebaut."], ["I built my first house.", "Ich habe mein erstes Haus gebaut."]]
+ },
  "farbe": "#1F4E5F",
  "busfarbe": "#C8102E",
  "linksverkehr": true,
