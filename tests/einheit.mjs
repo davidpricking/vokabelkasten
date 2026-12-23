@@ -102,6 +102,15 @@ console.log("Sicherung prüfen");
   ok(fix.fixed >= 6, "Reparaturen werden gezählt");
 }
 
+console.log("Grammatik-Bausteine");
+{
+  const g = L.grammatikBausteine;
+  ok(g(undefined, undefined) === 0 && g({}, {}) === 0, "ohne Grammatik keine Bausteine");
+  eq([0, 1, 2, 3, 4, 5, 7].map(box => g({}, { fr: { t: { box } } })), [0, 0, 1, 3, 5, 8, 8], "Thema ohne Fehlerquellen: je Fach");
+  ok(g({ fr: { t: { a: { lv: 2 }, b: { lv: 5 } } } }, { fr: { t: { box: 4 } } }) === 9, "Fehlerquellen zählen, das Thema selbst nicht doppelt");
+  ok(g({ fr: { t: { a: 3, b: null } }, en: {} }, { fr: { x: null } }) === 0, "alte Fehlerwerte (Zahlen) und Lücken stören nicht");
+}
+
 console.log("Dachformen mit First");
 {
   const D = await import("../welt/dach.js"), P = [[0, 0], [10, 0], [10, 6], [0, 6]], T = [[0, 1, 2], [0, 2, 3]];

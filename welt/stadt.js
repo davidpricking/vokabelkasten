@@ -375,7 +375,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   (data.landmarks || []).forEach(mk => { if (!mk.ziegel) return; const cr = Math.cos(mk.rot || 0), sr = Math.sin(mk.rot || 0), [ri, ra] = mk.ziegel;
     meta.forEach(m => { const dx = m.x - mk.x, dz = m.z - mk.z, q = Math.max(Math.abs(dx * cr - dz * sr), Math.abs(dx * sr + dz * cr)); if (q > ri && q < ra) m.ziegel = 1; }); });
   // Reihenfolge je Viertel: vom Mittelpunkt nach außen
-  const order = DIST.map(([, x, z], d) => meta.filter(m => m.d === d).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).map(m => m.i));
+  // Häuser, die zu einem Wahrzeichen gehören (stadt.json „mitgebaut“, z. B. der Louvre-Palast zur Pyramide): kein Wort baut sie, sie wachsen mit der Baustelle
+  const MITBAU = new Map(); Object.entries((city.mitgebaut || {})[teilFile.replace(/\.json$/, "")] || {}).forEach(([nm, l]) => { const mk = data.landmarks.find(m => m.name === nm); if (mk) l.forEach(i => i < N && MITBAU.set(i, mk)); });
+  const order = DIST.map(([, x, z], d) => meta.filter(m => m.d === d && !MITBAU.has(m.i)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).map(m => m.i));
   const MARKS = data.landmarks;
 
   // ---------- Spielstand: wie bei Camden { built: [{id,en,de,t,b}], seen, dist, dSeen, tier, wait } + mk (gezeigte Wahrzeichen) ----------
@@ -665,6 +667,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   function rebuild() {
     const walls = Bag(), wallsF = Bag(), other = Bag(), roofs = Bag(), pl = Bag(); groundBag = Bag();
     for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t, undefined, undefined, roofs); }
+    for (const i of MITBAU.keys()) if (mitFertig(i)) house(i, walls, other, 1, undefined, undefined, roofs);
     // freie Bauplätze in offenen Vierteln: helle Grundplatten, damit man sieht, wo die Stadt wachsen wird
     const SL = STIL.look, sW = SL !== "leer" ? Bag() : null, sO = SL !== "leer" ? Bag() : null;
     for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && sW) house(i, sW, sO, SL === "normal" ? 1 : 0, [0, 0, 0], sW);   // Fotoreihen-Probe: Häuser ohne Wort stehen als Modell/Skizze/dunkles Haus
@@ -678,6 +681,13 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     scene.add(city3, city3F, cityG, cityOther, cityRoof, plates);
   }
   const markHide = new Set();
+  // Mitgebaute Häuser: solange die Baustelle läuft, bis zur Bauhöhe geschnitten; danach stehen sie fest im Stadtbild (rebuild)
+  const mitFertig = i => MITBAU.has(i) && owner[i] < 0 && markOn(MITBAU.get(i)) && bauP(MITBAU.get(i)) >= 1 && !mitG.has(i), mitG = new Map();
+  function mitbauStep() { for (const [i, mk] of MITBAU) { if (owner[i] >= 0) continue; const q = sites.find(x => x.mk === mk), an = q && q.o.visible, p = q ? q.p : 1; let G = mitG.get(i);
+    if (an && p < 1 && !G) { const m = meta[i], a = Bag(), b = Bag(), c = Bag(), d = Bag(), pl = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), M = x => new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: [pl], side: THREE.DoubleSide, ...x });
+      house(i, a, b, 1, undefined, c, d); const g = new THREE.Group(); g.add(meshOf(a, M({ map: facT })), meshOf(c, M({ map: facT })), meshOf(b, M({})), meshOf(d, M({}))); scene.add(g); mitG.set(i, G = { g, pl, m, alt: null }); }
+    if (!G) continue; if (an && p >= 1) { scene.remove(G.g); G.g.children.forEach(x => { x.geometry.dispose(); x.material.dispose(); }); mitG.delete(i); rebuild(); continue; }
+    G.g.visible = !!an; G.pl.constant = G.m.lo + .3 + (G.m.top + 9 - G.m.lo) * p; } }
 
   // ---------- Boden: Hang, Straßen, Grün als Bild von oben ----------
   const EXT = EXTW, GN = GNW;
@@ -2830,9 +2840,18 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   });
   // ---------- Baustelle: Wahrzeichen mit „bau“ (Wörter bis fertig) entstehen Schicht für Schicht – mit Gerüst, Turmdrehkränen und Arbeitern ----------
   renderer.localClippingEnabled = true;
-  // Grammatik baut mit: jede Grammatik-Fehlerquelle, die sitzt (Stufe 3+), zählt auf Baustellen wie ein Wort (höchstens 40 % einer Baustelle)
-  const GRAM = Math.max(0, api.gram?.() || 0), gramB = mk => mk.bau && builtIn(mk.d) >= mk.at ? Math.min(GRAM, Math.floor(mk.bau * .4)) : 0;
-  const sites = [], bauP = mk => mk.bau ? clamp((builtIn(mk.d) + gramB(mk) - mk.at) / mk.bau, 0, 1) : 1, markDone = m => markOn(m) && bauP(m) >= 1;
+  // Wörter bauen Häuser, Grammatik baut Wahrzeichen (David 23.12.2026): Die ersten Häuser im Viertel eröffnen die Baustelle (mk.at), fertig wird sie nur mit Grammatik-Bausteinen (LERN.grammatikBausteine).
+  // Der höchste Stand bleibt (ROOT.gp), Verbautes bleibt verbaut (ROOT.gb je Wahrzeichen). Was vor der Umstellung schon stand, bleibt als Anteil stehen (W.ga). Ohne api.gramPunkte (Vorschau, Tests) gibt es genug Bausteine.
+  const GP = api.gramPunkte ? (ROOT.gp = Math.max(ROOT.gp || 0, api.gramPunkte() || 0)) : Infinity, GB = ROOT.gb = ROOT.gb || {}, gKey = mk => tKey + "|" + mk.name;
+  if (!W.ga) { W.ga = {}; const g0 = Math.max(0, api.gram?.() || 0);
+    if (built) MARKS.forEach(mk => { if (!mk.bau || !markOn(mk) || W.mk.includes(mk.name)) return; const b = builtIn(mk.d); W.ga[mk.name] = clamp((b + (b >= mk.at ? Math.min(g0, Math.floor(mk.bau * .4)) : 0) - mk.at) / mk.bau, 0, 1); }); }
+  const bauK = mk => Math.max(1, Math.round(mk.bau / (city.bausteinTeiler || 6))), steineOffen = mk => Math.max(0, Math.ceil(bauK(mk) * (1 - (W.ga[mk.name] || 0)) - 1e-6) - (GB[gKey(mk)] || 0));
+  const sites = [], bauP = mk => !mk.bau || W.mk.includes(mk.name) || !steineOffen(mk) ? 1 : clamp((W.ga[mk.name] || 0) + (GB[gKey(mk)] || 0) / bauK(mk), 0, .999), markDone = m => markOn(m) && bauP(m) >= 1;
+  // freie Bausteine auf die offenen Baustellen geben, eine nach der anderen
+  function verteile() { let frei = GP - Object.values(GB).reduce((a, b) => a + b, 0), neu = false;
+    for (const mk of MARKS) { if (frei <= 0) break; if (!mk.bau || !markOn(mk) || W.mk.includes(mk.name)) continue; const n = Math.min(frei, steineOffen(mk)); if (n > 0) { GB[gKey(mk)] = (GB[gKey(mk)] || 0) + n; frei -= n; neu = true; } }
+    if (neu) api.save(); }
+  const steineTxt = n => `${n} ${n === 1 ? "Grammatik-Baustein" : "Grammatik-Bausteine"}`;
   const _NM = new THREE.Matrix4(), boxM = (bag, m4, c, q) => { _n3.setFromMatrix4(_NM.makeRotationFromQuaternion(q)); const P = BOX36.p, Nn = BOX36.n, e = m4.elements, ne = _n3.elements;
     for (let i = 0; i < 36; i++) { const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2], nx = Nn[i * 3], ny = Nn[i * 3 + 1], nz = Nn[i * 3 + 2];
       vert(bag, e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14], ne[0] * nx + ne[3] * ny + ne[6] * nz, ne[1] * nx + ne[4] * ny + ne[7] * nz, ne[2] * nx + ne[5] * ny + ne[8] * nz, c, 0); } };
@@ -3623,14 +3642,16 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
 
   function upcoming(max = 4000) { const atA = [...slotAt], n = [...cnt], out = [], saved = owner.slice(); while (out.length < max) { const b = nextSlot(atA, n); if (b < 0) break; out.push(b); owner[b] = 1e9; n[meta[b].d]++; } owner.set(saved); return out; }
   function hud() {
+    verteile();
     let gold = 0; for (let k = 0; k < built; k++) if (shownTier[W.built[k].b] === 3) gold++;
     $("#s-count").textContent = `${built} ${built === 1 ? "Haus" : "Häuser"}${gold ? ` · ${gold} ${gold === 1 ? "goldenes Dach" : "goldene Dächer"}` : ""}`;
     $("#s-dn").textContent = `${shownD + 1}/${DIST.length}`;
     const next = MARKS.filter(m => m.d <= shownD && !markOn(m)).map(m => ({ m, left: m.at + 1 - builtIn(m.d) })).sort((a, b) => a.left - b.left)[0];
     if (next) { const pct = (1 - next.left / Math.max(next.m.at + 1, next.left)) * 100;
       $("#s-goal").innerHTML = `<div class="r"><span>Nächstes Wahrzeichen</span><span>noch <b>${next.left}</b> ${next.left === 1 ? "Wort" : "Wörter"}</span></div><b class="n">★ ${esc(next.m.name)}</b><div class="s-bar"><i style="width:${pct}%"></i></div>`; }
-    const bauNext = !next && MARKS.filter(m => m.d <= shownD && m.bau && markOn(m) && bauP(m) < 1).map(m => ({ m, left: Math.max(1, Math.ceil(m.at + m.bau - builtIn(m.d) - gramB(m))), p: bauP(m) })).sort((a, b) => a.left - b.left)[0];
-    if (bauNext) $("#s-goal").innerHTML = `<div class="r"><span>🏗️ Baustelle</span><span>noch <b>${bauNext.left}</b> ${bauNext.left === 1 ? "Wort" : "Wörter"}</span></div><b class="n">${esc(bauNext.m.name)}</b><div class="s-bar"><i style="width:${Math.round(bauNext.p * 100)}%"></i></div>`;
+    const bauNext = MARKS.filter(m => m.d <= shownD && m.bau && markOn(m) && bauP(m) < 1).map(m => ({ m, left: steineOffen(m), p: bauP(m) }))[0];
+    if (next && bauNext) $("#s-goal").insertAdjacentHTML("beforeend", `<div class="r" style="margin-top:6px"><span>🏗️ ${esc(bauNext.m.name)}</span><span>noch <b>${bauNext.left}</b> 🧩</span></div>`);
+    else if (bauNext) $("#s-goal").innerHTML = `<div class="r"><span>🏗️ Baustelle</span><span>noch <b>${steineTxt(bauNext.left)}</b></span></div><b class="n">${esc(bauNext.m.name)}</b><div class="s-bar"><i style="width:${Math.round(bauNext.p * 100)}%"></i></div>`;
     else if (!next) $("#s-goal").innerHTML = shownD < DIST.length - 1 ? `<div class="r"><span>Alle Wahrzeichen hier stehen</span></div><b class="n">Schaff eine Unit, dann lichtet sich der Nebel über ${esc(DIST[shownD + 1][0])}</b>`
       : `<b class="n">Ganz ${esc(data.name)} ist offen!</b><div class="r"><span>${esc(T_.weiter || "Jedes neue Wort baut weiter.")}</span></div>`;
     marks.forEach(o => { const mk = o.userData.mk, on = markOn(mk) && (W.mk.includes(mk.name) || !!mk.bau); o.visible = on; });
@@ -3762,7 +3783,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const hausBei = (() => { let G = null; const K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
     return (x, z) => { if (!G) { G = new Map(); meta.forEach((m, i) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [px, pz] of m.pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
         for (let a = Math.floor(x0 / 25); a <= Math.floor(x1 / 25); a++) for (let b = Math.floor(z0 / 25); b <= Math.floor(z1 / 25); b++) { const k = a * 100003 + b; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } }); }
-      for (const i of G.get(K(x, z)) || []) { if (!isBuilt(i) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return true; }
+      for (const i of G.get(K(x, z)) || []) { if ((!isBuilt(i) && !mitFertig(i)) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return true; }
       return false; }; })();
   // Dreiecke der Wahrzeichen in einem 2-m-Raster (je Wahrzeichen einmal, sobald man es erreicht): so kann man Stufen und Treppen hinaufgehen und an Wänden stehen bleiben
   const MARKD = new Map(), MZ = 2;
@@ -3887,7 +3908,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (near.length) { birds.forEach(b => { if (b.fly) b.scatter = 1; else if (!b.up && near.some(n => !n.fly && Math.hypot(n.x - b.x, n.z - b.z) < 14)) b.up = .001; }); api.sound?.("tap"); if (near.some(b => !b.fly)) return; }
     const hits = ray.intersectObjects([city3, city3F, cityG, cityOther, cityRoof, ...marks.filter(o => o.visible)], true);
     for (const h of hits) {
-      if (h.object === city3 || h.object === city3F || h.object === cityG || h.object === cityOther || h.object === cityRoof) { const i = h.object.userData.ids[h.face.a]; if (i != null && isBuilt(i)) return select(i); continue; }
+      if (h.object === city3 || h.object === city3F || h.object === cityG || h.object === cityOther || h.object === cityRoof) { const i = h.object.userData.ids[h.face.a]; if (i != null && isBuilt(i)) return select(i); if (i != null && MITBAU.has(i)) return markSheet(MITBAU.get(i)); continue; }
       if (h.object.userData.mark) return markSheet(h.object.userData.mark);
     }
     if (hits.length === 0 || true) {                         // Bauplatz oder Nebel?
@@ -4017,7 +4038,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (!quiet && KIRCHE.has(mk.type) && markDone(mk)) { audioStart(); peal(3); }
     if (!quiet && mk.d <= shownD) { api.sound?.("tap"); flyTo(mk.x, hAt(mk.x, mk.z) + 12, mk.z, (VIEWD[mk.type] || 90), 1.05, undefined, 1.6); }
     const bs = sites.find(q => q.mk === mk && !q.finished && q.g.visible && q.o.visible && markOn(mk)), on = !bs && markOn(mk) && W.mk.includes(mk.name), left = mk.at + 1 - builtIn(mk.d), txt = (city.wahrzeichen || {})[mk.name] || "";
-    sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${Math.max(1, Math.ceil(mk.at + mk.bau - builtIn(mk.d) - gramB(mk)))} Wörter, dann ist es fertig.${gramB(mk) ? ` Deine Grammatik hat ${gramB(mk)} ${gramB(mk) === 1 ? "Wort" : "Wörter"} mitgebaut.` : " Tipp: Auch Grammatik, die sitzt, baut mit."}</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
+    sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${steineTxt(steineOffen(mk))} 🧩, dann ist es fertig. Bausteine bekommst du im Grammatik-Kasten: Was du richtig kannst und behältst, baut hier weiter.</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
     if ($("#s-more")) $("#s-more").onclick = () => infoSheet(mk);
     el.querySelectorAll("#s-sheet .s-bw").forEach(x => x.onclick = () => api.say?.(BAU_WORTE[+x.dataset.i][0]));
   }
@@ -4195,7 +4216,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   async function intro() {
     cam.tx = home.x; cam.tz = home.z; cam.dist = 1400; cam.pol = .35; placeCam();
     const ov = overviewTarget();
-    const anyNews = fresh || newDist.length || ups.length || BONUS > (W.bonus || 0) || marks.some(o => markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name));
+    verteile(); const anyNews = fresh || newDist.length || ups.length || BONUS > (W.bonus || 0) || marks.some(o => markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name));
     if (!anyNews) { await flyTo(ov.x, 15, ov.z, overviewDist(), .95, .45, 2.6); finishIntro(); return; }
     tour = true;
     const sk = document.createElement("button"); sk.className = "s-btn s-skip"; sk.textContent = "Überspringen ⏭"; el.append(sk); sk.onclick = () => { skip = true; sk.remove(); };
@@ -4459,7 +4480,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     if (!geh.an) { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
-    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
@@ -4740,6 +4761,6 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   try { localStorage.setItem("vokabelkasten.welt.ladezeit", ((performance.now() - T0) / 1000).toFixed(1)); } catch (e) {}
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
-  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  return { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
 }
