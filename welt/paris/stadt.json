@@ -1,6 +1,38 @@
 {
   "stadt": "Paris",
   "sprache": "fr-FR",
+ "feier": {
+  "Sacré-Cœur": [["La basilique est finie !", "Die Basilika ist fertig!"], ["De là-haut, on voit tout Paris.", "Von dort oben sieht man ganz Paris."]],
+  "Moulin de la Galette": [["Le moulin est fini !", "Die Mühle ist fertig!"], ["Regardez les grandes ailes !", "Schaut euch die großen Flügel an!"]],
+  "Moulin Rouge": [["Le Moulin Rouge est ouvert !", "Das Moulin Rouge ist offen!"], ["Le soir, tout est rouge et brillant.", "Am Abend ist alles rot und hell."]],
+  "Notre-Dame de Paris": [["Notre-Dame est là !", "Notre-Dame steht!"], ["Elle a deux grandes tours.", "Sie hat zwei große Türme."]],
+  "Sainte-Chapelle": [["La chapelle est finie !", "Die Kapelle ist fertig!"], ["Les fenêtres sont bleues et rouges.", "Die Fenster sind blau und rot."]],
+  "La Conciergerie": [["Le vieux palais est fini !", "Der alte Palast ist fertig!"], ["Les tours sont rondes.", "Die Türme sind rund."]],
+  "La Tour Eiffel": [["La tour Eiffel est finie !", "Der Eiffelturm ist fertig!"], ["Elle est très haute !", "Er ist sehr hoch!"]],
+  "Le Trocadéro": [["Le Trocadéro est ouvert !", "Der Trocadéro ist offen!"], ["D'ici, on voit la tour Eiffel.", "Von hier sieht man den Eiffelturm."]],
+  "Le Pont de Bir-Hakeim": [["Le pont est ouvert !", "Die Brücke ist offen!"], ["Le métro passe en haut.", "Oben fährt die Métro."]],
+  "L'Arc de Triomphe": [["L'Arc de Triomphe est fini !", "Der Triumphbogen ist fertig!"], ["Douze avenues partent d'ici.", "Von hier gehen zwölf Straßen ab."]],
+  "Le Panthéon": [["Le Panthéon est ouvert !", "Das Panthéon ist offen!"], ["Quelle belle coupole !", "Was für eine schöne Kuppel!"]],
+  "La Pyramide du Louvre": [["La pyramide est finie !", "Die Pyramide ist fertig!"], ["On entre au musée par ici.", "Hier geht man ins Museum hinein."]],
+  "L'Arc de Triomphe du Carrousel": [["Le petit arc est fini !", "Der kleine Bogen ist fertig!"], ["Il y a quatre chevaux en haut.", "Oben stehen vier Pferde."]],
+  "Saint-Eustache": [["L'église est finie !", "Die Kirche ist fertig!"], ["Écoutez, voilà l'orgue !", "Hört, da ist die Orgel!"]],
+  "La Place des Vosges": [["La place est ouverte !", "Der Platz ist offen!"], ["Les maisons sont en brique rouge.", "Die Häuser sind aus rotem Ziegel."]],
+  "Le Centre Pompidou": [["Le musée est ouvert !", "Das Museum ist offen!"], ["Les tuyaux sont bleus, verts et rouges.", "Die Rohre sind blau, grün und rot."]]
+ },
+ "fahrt": {
+  "montmartre": {"linie": "Métro 12", "farbe": "#007852", "schrift": "#FFFFFF", "halt": "Abbesses", "satz": "Prochaine station : Abbesses.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Abbesses. Achtung, Stufe beim Aussteigen."},
+  "cite": {"linie": "Métro 4", "farbe": "#A0006E", "schrift": "#FFFFFF", "halt": "Cité", "satz": "Prochaine station : Cité.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Cité. Achtung, Stufe beim Aussteigen."},
+  "eiffel": {"linie": "Métro 6", "farbe": "#6ECA97", "schrift": "#1A1D26", "halt": "Bir-Hakeim", "satz": "Prochaine station : Bir-Hakeim.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Bir-Hakeim. Achtung, Stufe beim Aussteigen."},
+  "arc": {"linie": "Métro 1", "farbe": "#FFCD00", "schrift": "#1A1D26", "halt": "Charles de Gaulle – Étoile", "satz": "Prochaine station : Charles de Gaulle – Étoile.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Charles de Gaulle – Étoile. Achtung, Stufe beim Aussteigen."},
+  "latin": {"linie": "Métro 10", "farbe": "#C9910D", "schrift": "#1A1D26", "halt": "Cardinal Lemoine", "satz": "Prochaine station : Cardinal Lemoine.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Cardinal Lemoine. Achtung, Stufe beim Aussteigen."},
+  "louvre": {"linie": "Métro 1", "farbe": "#FFCD00", "schrift": "#1A1D26", "halt": "Palais Royal – Musée du Louvre", "satz": "Prochaine station : Palais Royal – Musée du Louvre.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Palais Royal – Musée du Louvre. Achtung, Stufe beim Aussteigen."},
+  "marais": {"linie": "Métro 1", "farbe": "#FFCD00", "schrift": "#1A1D26", "halt": "Saint-Paul", "satz": "Prochaine station : Saint-Paul.", "dazu": "Attention à la marche en descendant du train.", "de": "Nächste Haltestelle: Saint-Paul. Achtung, Stufe beim Aussteigen."}
+ },
+ "karte": {
+  "gruss": [["Bons baisers de Paris !", "Herzliche Grüße aus Paris!"], ["Paris, c'est super !", "Paris ist super!"]],
+  "ort": {"montmartre": ["Je suis à Montmartre !", "Ich bin in Montmartre!"], "cite": ["Je suis sur l'île de la Cité !", "Ich bin auf der Île de la Cité!"], "eiffel": ["Voilà la tour Eiffel !", "Da ist der Eiffelturm!"], "arc": ["Voilà l'Arc de Triomphe !", "Da ist der Triumphbogen!"], "latin": ["Je suis au Quartier latin !", "Ich bin im Quartier Latin!"], "louvre": ["Je suis au Louvre !", "Ich bin am Louvre!"], "marais": ["Je suis dans le Marais !", "Ich bin im Marais!"]},
+  "haeuser": [["J'ai construit {n} maisons avec mes mots.", "Ich habe mit meinen Wörtern {n} Häuser gebaut."], ["J'ai construit ma première maison.", "Ich habe mein erstes Haus gebaut."]]
+ },
   "farbe": "#1C3F94",
   "busfarbe": "#2E8B57",
   "boden": "#D9CCB4",

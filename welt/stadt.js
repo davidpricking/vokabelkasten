@@ -176,10 +176,10 @@ const CSS = `
 .stw .s-goal b.n{display:block;font-size:19px;line-height:1.15;margin:2px 0 8px}
 .stw .s-bar{height:10px;border-radius:6px;background:#E6E2D8;overflow:hidden}
 .stw .s-bar i{display:block;height:100%;background:linear-gradient(90deg,#F2B705,#FF8A3D);border-radius:6px;transition:width .6s}
-.stw .s-time{display:flex;align-items:center;gap:10px;background:rgba(20,22,28,.55);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:14px;padding:4px 12px;font-size:14px}
-.stw .s-time input{flex:1;accent-color:#F2B705;height:32px;min-width:0;width:0}.stw .s-time span:first-child{min-width:0}
+.stw.fest .s-bottom{display:none}.stw .s-time{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 7px;background:rgba(20,22,28,.55);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:14px;padding:4px 12px;font-size:14px}
+.stw .s-time input{flex:1;accent-color:#F2B705;height:32px;min-width:60px;width:0}.stw .s-time span:first-child{min-width:0}
 .stw .s-time span{font-variant-numeric:tabular-nums;min-width:3em}
-.stw .s-time button{min-height:30px;padding:0 10px}
+.stw .s-time button{min-height:30px;padding:0 8px}
 .stw .s-osm{position:absolute;right:max(10px,env(safe-area-inset-right,0px));top:calc(62px + env(safe-area-inset-top,0px));font-size:11px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:auto}
 .stw .s-osm a{color:#fff}
 .stw .s-sheet{position:absolute;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translate(-50%,130%);width:min(440px,calc(100% - 24px));max-height:70%;overflow:auto;background:rgba(255,253,248,.97);border-radius:22px;padding:16px 18px 18px;box-shadow:0 12px 40px rgba(0,0,0,.3);transition:transform .35s cubic-bezier(.2,.9,.3,1.2);z-index:3}
@@ -235,6 +235,8 @@ const CSS = `
 .stw .s-startbild{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}.stw .s-lade.bild{align-content:end;padding-bottom:max(72px,calc(env(safe-area-inset-bottom) + 60px));text-shadow:0 1px 6px rgba(0,0,0,.8)}
 .stw .s-lade.bild::before{content:"";position:absolute;inset:55% 0 0;z-index:-1;background:linear-gradient(transparent,rgba(15,25,50,.55))}
 .stw .s-lade small{display:block;font-size:15px;font-weight:600;opacity:.9;margin-top:4px}
+.stw .s-linie{display:inline-block;border-radius:999px;padding:4px 14px;font-size:16px;text-shadow:none}.stw .s-halt{background:#1C3F94;color:#fff;border:3px solid #fff;border-radius:6px;padding:8px 16px;margin:10px auto 14px;font-size:24px;width:fit-content;max-width:80vw;text-shadow:none}
+.stw .s-karte{display:block;width:min(100%,300px);margin:6px auto;border-radius:6px;box-shadow:0 3px 14px rgba(0,0,0,.35)}
 .stw .s-bar{width:min(70vw,320px);height:10px;border-radius:6px;background:rgba(255,255,255,.35);overflow:hidden;margin:0 auto}
 .stw .s-bar i{display:block;height:100%;width:100%;background:#fff;border-radius:6px;transform-origin:left;transform:scaleX(.04);animation:s-lade var(--d,6s) cubic-bezier(.2,.6,.4,1) forwards}
 @keyframes s-lade{to{transform:scaleX(.92)}}
@@ -290,9 +292,11 @@ const BILDER = "welt-startbild", bildUrl = (cityUrl, teil) => cityUrl.replace(/s
 async function bildLaden(cityUrl, teil, haeuser) {
   try { if (!(await caches.has(BILDER))) return null; const r = await (await caches.open(BILDER)).match(bildUrl(cityUrl, teil)); if (!r || +r.headers.get("x-haeuser") > haeuser) return null;   // mehr Häuser als im Spielstand: Bild gehört zu einem anderen Stand
     return URL.createObjectURL(await r.blob()); } catch (e) { return null; } }
+// Himmel hinter der Stadt: Verlauf wie im Stil der Seite, für Bilder aus der Grafik (die ist dort durchsichtig)
+function himmel(g, el, h) { const st = getComputedStyle(el).backgroundImage.match(/rgb\([^)]*\)/g) || ["#7FB2E5", "#CFE7F7"], v = g.createLinearGradient(0, 0, 0, h); v.addColorStop(0, st[0]); v.addColorStop(.75, st[1] || st[0]); return v; }
 function bildMerken(cityUrl, teil, haeuser, quelle) {
   try { const k = Math.min(1, 900 / Math.max(quelle.width, quelle.height)), c = document.createElement("canvas"); c.width = Math.round(quelle.width * k); c.height = Math.round(quelle.height * k);
-    const g = c.getContext("2d"), st = getComputedStyle(quelle.parentElement).backgroundImage.match(/rgb\([^)]*\)/g) || ["#7FB2E5", "#CFE7F7"], v = g.createLinearGradient(0, 0, 0, c.height); v.addColorStop(0, st[0]); v.addColorStop(.75, st[1] || st[0]); g.fillStyle = v; g.fillRect(0, 0, c.width, c.height);
+    const g = c.getContext("2d"); g.fillStyle = himmel(g, quelle.parentElement, c.height); g.fillRect(0, 0, c.width, c.height);
     g.drawImage(quelle, 0, 0, c.width, c.height);
     c.toBlob(b => { if (b) caches.open(BILDER).then(q => q.put(bildUrl(cityUrl, teil), new Response(b, { headers: { "content-type": "image/jpeg", "x-haeuser": String(haeuser) } }))).catch(() => {}); }, "image/jpeg", .72); } catch (e) {} }
 
@@ -314,6 +318,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     : [["On construit la ville !", "Wir bauen die Stadt!"], ["Bienvenue à Paris !", "Willkommen in Paris!"], ["Tu es prêt ?", "Bist du bereit?"]];
   const [sF, sD] = SAETZE_L[Math.floor(Math.random() * SAETZE_L.length)];
   el.innerHTML = `<div class="s-load s-lade"><div>${esc(sF)}<small>${esc(sD)}</small></div><div class="s-bar"><i></i></div></div>`;
+  if (api._fahrt) { const f = api._fahrt; el.querySelector(".s-lade > div").innerHTML = `<div class="s-linie" style="background:${f.farbe};color:${f.schrift}">🚇 ${esc(f.linie)}</div><div class="s-halt">${esc(f.halt)}</div>${esc(f.satz)}<br>${esc(f.dazu)}<small>${esc(f.de)}</small>`; }
   root.append(el);
   const ladeEl = el.querySelector(".s-lade"), balken = ladeEl.querySelector("i");
   balken.style.setProperty("--d", ladeS + "s");
@@ -418,7 +423,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   (ROOT.tn = ROOT.tn || {})[tKey] = data.name;
   const elseIds = new Set(), elseDist = new Set(); city.teile.forEach((t, i) => { const s2 = i === tIdx ? null : stOf(i); if (s2) { (s2.built || []).forEach(b => elseIds.add(b.id)); (s2.dist || []).forEach(k => elseDist.add(k)); } });
   api = { ...api, teile: () => city.teile.slice(0, frei()).map(t => ({ key: TKEY(t), name: ROOT.tn[TKEY(t)] || (city.teilnamen || {})[TKEY(t)] || TKEY(t) })),
-    switchTeil: k => openCity(cityUrl, root, { ...api0, teil: undefined, _auf: k }, opt) };
+    switchTeil: k => { const f = (city.fahrt || {})[k]; openCity(cityUrl, root, { ...api0, teil: undefined, _auf: k, _fahrt: f }, opt); if (f) sprichAlle([[f.satz], [f.dazu]]); } };   // Fahrt mit Métro oder Tube: die Ansage läuft, während das neue Viertel lädt
   // Neuaufbau (David 04.12.2026): alte Spielstände einmal leeren, damit jeder die Stadt samt Baustellen neu entstehen sieht; der Lernstand bleibt, die Häuser kommen aus den sitzenden Wörtern zurück
   const NEUBAU = 1; if ((W.neubau || 0) < NEUBAU) { if (W.built?.length) { W.built = []; W.seen = 0; W.mk = []; W.tier = {}; } W.neubau = NEUBAU; }
   // Jahreszeit aus dem Datum (api.jahreszeit überschreibt, z. B. für Tests): Winter Schnee auf Dächern, Dezember Lichterketten, Frühling Blüten, Herbst buntes Laub
@@ -3603,7 +3608,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (!on) return;
     if (NIGHT < .3 && near > .5 && (snd.birdT -= dt) < 0) { snd.birdT = 2 + Math.random() * 6; chirp(); }
     const h = new Date().getHours(); if (h !== snd.hour) { snd.hour = h; if (MARKS.some(m => KIRCHE.has(m.type) && markDone(m)) && h >= 8 && h <= 21) peal(Math.min(12, h % 12 || 12)); } }
-  function stepTalk(dt) { if (runde || gsAktiv || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
+  function stepTalk(dt) { if (runde || el.classList.contains("fest") || gsAktiv || (talkT -= dt) > 0) return; talkT = 6 + Math.random() * 6; if (!showPeople || inRoom || cam.dist > 380 || !people.length) return;
     const vis = people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 260); if (!vis.length) return;
     const p = vis[Math.floor(Math.random() * vis.length)]; _v.set(p.px, hAt(p.px, p.pz) + 2.3, p.pz).project(camera); if (Math.abs(_v.x) > .9 || Math.abs(_v.y) > .9 || _v.z > 1) return;
     const ws = W.built.slice(0, built), w = ws.length && Math.random() < .75 ? ws[Math.floor(Math.random() * ws.length)] : null;
@@ -3641,7 +3646,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       rec.onresult = e => { const alts = [...e.results[0]].map(a => normEn(a.transcript)), treffer = o => { const w = normEn(o[0]).split(" ").filter(x => x.length > 2); return alts.some(a => w.filter(x => (" " + a + " ").includes(" " + x + " ")).length >= Math.max(1, Math.ceil(w.length * .6))); };
         const o = opts.find(treffer); if (o) done(o, true); else { r.hidden = false; r.innerHTML = `Ich habe „${esc(alts[0] || "")}“ verstanden. Sag es noch einmal oder tipp die Antwort.`; } };
       rec.onerror = rec.onend = () => { if (!fertig) btn.textContent = "🎤 Laut antworten"; }; try { rec.start(); } catch (e) {} }; }
-  function stepGespraech(dt) {
+  function stepGespraech(dt) { if (el.classList.contains("fest")) return;   // während der Eröffnungsfeier redet nur das Fest
+   
     if (!GS || runde || inRoom || !showPeople) return;
     if (gsAktiv) { const a = gsAktiv;
       if (a.k < 0) { // erst aufeinander zugehen, dann stehen bleiben
@@ -3705,7 +3711,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       <button class="s-btn s-hint" id="s-fix" hidden></button>
       <div class="s-task" id="s-task" hidden></div>
       <div class="s-goal" id="s-goal"></div>
-      <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button><button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
+      <div class="s-time"><span aria-hidden="true">☀️</span><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button>${city.karte ? `<button class="s-btn" id="s-post" aria-label="Postkarte von deiner Stadt machen" title="Postkarte">📮</button>` : ""}<button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
     </div>
     <div class="s-sheet" id="s-sheet" role="dialog" aria-live="polite"></div>
     <div class="s-banner" id="s-banner"></div>
@@ -4115,6 +4121,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const bs = sites.find(q => q.mk === mk && !q.finished && q.g.visible && q.o.visible && markOn(mk)), on = !bs && markOn(mk) && W.mk.includes(mk.name), left = mk.at + 1 - builtIn(mk.d), txt = (city.wahrzeichen || {})[mk.name] || "";
     sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${steineTxt(steineOffen(mk))} 🧩, dann ist es fertig. Bausteine bekommst du im Grammatik-Kasten: Was du richtig kannst und behältst, baut hier weiter.</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
     if ($("#s-more")) $("#s-more").onclick = () => infoSheet(mk);
+    if (on && (city.feier || {})[mk.name] && !tour) { const b = document.createElement("div"); b.className = "s-pills"; b.innerHTML = `<button class="s-btn s-act" id="s-fest">🎉 Eröffnung feiern</button>`; $("#s-sheet").append(b); $("#s-fest").onclick = async () => { hideSheet(); skip = false; const o = marks.find(q => q.userData.mk === mk); await flyTo(mk.x, hAt(mk.x, mk.z) + 15, mk.z, (VIEWD[mk.type] || 90) + 20, 1.05, undefined, .8); feier(o); }; }
     el.querySelectorAll("#s-sheet .s-bw").forEach(x => x.onclick = () => api.say?.(BAU_WORTE[+x.dataset.i][0]));
   }
   function infoSheet(mk) {
@@ -4133,6 +4140,23 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       : left > 0 ? `${weissSteht(i) ? "Dieses Haus bekommt Farbe" : "Hier wird gebaut"}, wenn noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).` : weissSteht(i) ? "Dieses Haus bekommt später Farbe." : "Hier wird später gebaut."}</div>`);
   }
   function sheet(html) { $("#s-sheet").innerHTML = `<button class="s-btn s-x" aria-label="Schließen">✕</button>` + html; $("#s-sheet").classList.add("on"); $("#s-bottom").style.visibility = "hidden"; $("#s-sheet .s-x").onclick = hideSheet; }
+  // Postkarte (David 23.12.): Bild vom eigenen Blick mit einem Gruß in der Fremdsprache. Entsteht auf dem Gerät und bleibt dort: nur Speichern, nichts wird verschickt.
+  let postNr = 0;
+  function postkarte() {
+    const K = city.karte, n = W.built.length, gr = [...K.gruss, ...(K.ort[tKey] ? [K.ort[tKey]] : [])], [gF, gD] = gr[postNr % gr.length], hs = n > 1 ? K.haeuser[0] : n ? K.haeuser[1] : null, hF = hs ? hs[0].replace("{n}", n) : "", hD = hs ? hs[1].replace("{n}", n) : "";
+    const c = document.createElement("canvas"), B = 1080, H = 1350, RH = 990, R = 36; c.width = B; c.height = H; const g = c.getContext("2d"), q = renderer.domElement, font = getComputedStyle(el).fontFamily;
+    renderer.render(scene, camera); g.fillStyle = "#FFFDF6"; g.fillRect(0, 0, B, H);
+    const bw = B - 2 * R, bh = RH - R, k = Math.max(bw / q.width, bh / q.height), sw = bw / k, sh = bh / k; g.fillStyle = himmel(g, el, bh); g.save(); g.translate(R, R); g.fillRect(0, 0, bw, bh); g.drawImage(q, (q.width - sw) / 2, (q.height - sh) * .42, sw, sh, 0, 0, bw, bh); g.restore();
+    const text = (t, x, y, px, max, farbe, fett = "800") => { g.font = `${fett} ${px}px ${font}`; while (px > 20 && g.measureText(t).width > max) g.font = `${fett} ${--px}px ${font}`; g.fillStyle = farbe; g.fillText(t, x, y); };
+    g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 16; g.textAlign = "center"; text(gF, B / 2, 140, 84, bw - 60, "#FFFFFF"); g.shadowBlur = 0; g.shadowColor = "transparent"; g.textAlign = "left";
+    text(gD, 60, 1070, 38, 740, "#5B6472", "600"); if (hF) { text(hF, 60, 1150, 46, 740, "#1A1D26"); text(hD, 60, 1204, 32, 740, "#5B6472", "600"); }
+    g.strokeStyle = city.farbe || "#1C3F94"; g.lineWidth = 5; g.setLineDash([12, 8]); g.strokeRect(850, 1025, 180, 215); g.setLineDash([]); g.textAlign = "center"; g.font = `90px ${font}`; g.fillStyle = "#1A1D26"; g.fillText("⭐", 940, 1140); text(city.stadt, 940, 1205, 36, 160, city.farbe || "#1C3F94");
+    g.textAlign = "left"; text("Karte: © OpenStreetMap-Mitwirkende · Vokabelkasten", 60, 1310, 24, 960, "#7A828E", "600");
+    c.toBlob(b => { if (!b || !alive) return; const u = URL.createObjectURL(b); setTimeout(() => URL.revokeObjectURL(u), 300e3);
+      sheet(`<div class="s-en" style="font-size:22px">📮 Deine Postkarte</div><img class="s-karte" alt="${esc(gF)} ${esc(hF)}" src="${u}"><div class="s-pills">${api.say ? `<button class="s-btn s-act" id="s-psay">🔊 Anhören</button>` : ""}<button class="s-btn" id="s-pneu">Anderer Gruß</button><a class="s-btn" id="s-pab" style="text-decoration:none" download="postkarte-${tKey}.jpg" href="${u}">⬇️ Speichern</a></div>`);
+      if ($("#s-psay")) $("#s-psay").onclick = () => sprichAlle([[gF], ...(hF ? [[hF]] : [])]); $("#s-pneu").onclick = () => { postNr++; postkarte(); }; }, "image/jpeg", .88);
+  }
+  if ($("#s-post")) $("#s-post").onclick = () => { api.sound?.("tap"); postkarte(); };
   function hideSheet() { $("#s-sheet").classList.remove("on"); $("#s-bottom").style.visibility = ""; }
   if ($("#s-src")) $("#s-src").onclick = e => { e.preventDefault(); sheet(`<div class="s-en" style="font-size:22px">Quellen</div><div class="s-how">Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0.<br>${Object.entries(city.modelle || {}).map(([n, md]) => `${esc(n)}: ${esc(md.quelle)}<br>`).join("")}${(city.quellen || []).map(q => esc(q) + "<br>").join("")}Wetter: MET Norway (api.met.no), CC BY 4.0.<br>3D-Grafik: three.js (MIT).</div>`); };
   const pplBtn = () => { $("#s-ppl").style.opacity = showPeople ? "" : ".45"; $("#s-ppl").setAttribute("aria-pressed", showPeople ? "true" : "false"); }; pplBtn();
@@ -4286,6 +4310,23 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (!W.mk.includes(mk.name)) W.mk.push(mk.name); o.userData.grow = mk.bau ? 1 : 0; hud();
     burst(mk.x, hAt(mk.x, mk.z) + 10, mk.z, 160, "conf"); api.sound?.("up"); api.confetti?.();
     if (!skip) await banner(`★ ${mk.name}`, "Neues Wahrzeichen!", 2400);
+    if (!skip) await feier(o);
+  }
+  // Eröffnungsfeier (David 23.12.): Leute kommen vor dem fertigen Wahrzeichen zusammen, Feuerwerk, und zwei Sätze in der Fremdsprache zum Zuhören.
+  // Nutzt nur, was schon da ist (Menschen der Straße, Funken, Gerätestimme). „Überspringen“ oder das Schließen beendet sie.
+  let festNr = 0;
+  async function feier(o) {
+    const mk = o.userData.mk, S2 = (city.feier || {})[mk.name]; if (!S2 || geh.an || inRoom) return; const nr = ++festNr, an = () => alive && !geparkt && nr === festNr && !skip;
+    const dx = camera.position.x - mk.x, dz = camera.position.z - mk.z, w0 = Math.atan2(dx, dz), da = [], bx = new THREE.Box3().setFromObject(o), R = clamp(Math.hypot(bx.max.x - bx.min.x, bx.max.z - bx.min.z) * .32, 8, 70), rc = new THREE.Raycaster(), ab = new THREE.Vector3(0, -1, 0);
+    const frei = (x, z) => { const y = hAt(x, z); rc.set(new THREE.Vector3(x, y + 60, z), ab); rc.far = 59.5; return !hausBei(x, z) && !rc.intersectObject(o, true).some(h => h.object.visible); };   // nicht im Bauwerk und nicht in Häusern
+    const leute = people.filter(p => !p.fest && !p.mit); for (let k = 0; k < 90 && da.length < Math.min(leute.length, 16); k++) { const a = w0 + (hash(k * 3.1) - .5) * 1.5, r = R * (.75 + k / 60) + hash(k * 7.7) * 8, x = mk.x + Math.sin(a) * r, z = mk.z + Math.cos(a) * r; if (!frei(x, z) || da.some(p => Math.hypot(p.fest.x - x, p.fest.z - z) < 1.3)) continue;
+      const p = leute[da.length]; p.fest = { x, z, yaw: Math.atan2(mk.x - x, mk.z - z), ph: k }; da.push(p); }
+    // Blick über die Leute hinweg aufs Bauwerk, das Feuerwerk darüber
+    const mx = da.reduce((q, p) => q + p.fest.x, 0) / (da.length || 1), mz = da.reduce((q, p) => q + p.fest.z, 0) / (da.length || 1), top = o.userData.top || 20; el.classList.add("fest");
+    if (da.length) await flyTo(lerp(mx, mk.x, .25), hAt(mx, mz) + clamp(top * .22, 3, 14), lerp(mz, mk.z, .25), clamp(R * 1.2 + top * .5, 40, 150), 1.3, w0, 1.4);
+    const y0 = hAt(mk.x, mk.z) + (o.userData.top || 20), raketen = setInterval(() => { if (!an()) return clearInterval(raketen); const a = Math.random() * 6.28, r = 10 + Math.random() * 30; burst(mk.x + Math.cos(a) * r, y0 + 2 + Math.random() * 12, mk.z + Math.sin(a) * r, 70, "fire"); }, 650);
+    try { api.sound?.("up"); for (let k = 0; k < S2.length && an(); k++) { if (!k) sprichAlle(S2); await banner(S2[k][0], S2[k][1], 3600); } }
+    finally { clearInterval(raketen); if (nr === festNr) el.classList.remove("fest"); setTimeout(() => da.forEach(p => delete p.fest), an() ? 6000 : 0); }
   }
   const unitName = d => { const k2 = W.dist[d - 1] || ""; if (k2.startsWith("voll:")) return null; const u = units.find(u => u.key === k2); return u ? u.name : null; };
   let tour = false, skip = false, weiter = false;
@@ -4574,6 +4615,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     // Menschen
     figurenStart();
     people.forEach(p => {
+      if (p.fest) { placePerson(p, p.fest.x, p.fest.z, p.fest.yaw, 0, Math.abs(Math.sin(T * 5 + p.fest.ph)) * .22); return; }   // jubelt bei der Eröffnungsfeier
       if (p.stand) { placePerson(p, p.x, p.z, Math.sin(T * .3 + p.k) * .5, 0, 0); return; }
       if (p.halt > 0) { p.halt -= dt; const o = p.mit; placePerson(p, p.px, p.pz, o ? Math.atan2(o.px - p.px, o.pz - p.pz) : 0, 0, 0); return; }   // bleibt fürs Gespräch stehen
       p.d += p.sp * dt * p.dir; if (p.d > p.r.len || p.d < 0) { if (Math.random() < .5) { p.dir *= -1; p.d = clamp(p.d, 0, p.r.len); } else { p.r = pickWay(); p.d = Math.random() * p.r.len; } }
