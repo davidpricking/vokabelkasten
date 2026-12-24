@@ -2533,9 +2533,9 @@ function gmark(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, "<mark>$1</mark>").r
 function gStars(r) { if (!r) return ""; const n = r.best >= 1 ? 3 : r.best >= .75 ? 2 : 1; return "★".repeat(n) + "☆".repeat(3 - n); }
 // Grammatik-Kasten: Geübte Themen bekommen ein Fach und melden sich in wachsenden Abständen in der Tagesrunde.
 // Haken für „Wir sind bei“ (Lernlogik): gesperrte Themen kommen nicht in die Tagesrunde.
-// Grammatik aus Camden Town 5 (band ct-N) und 6 bis 8 (band ct6-N, ct7-N, ct8-N) kommt erst, wenn Theme N im Buch erreicht ist („Wir sind bei“).
+// Grammatik aus Camden Town 5 (band ct-N) und 6 bis 9 (band ct6-N … ct9-N) kommt erst, wenn Theme N im Buch erreicht ist („Wir sind bei“).
 // Mit part ("A"/"B") erst, wenn dieser Part erreicht ist.
-// Buchkarten zu einem band: ct-N / ct6-N … ct8-N (Camden Town 5/6 … 8, Theme N), ap1-N (À plus! 1, Unité N); null = kein Buch-band
+// Buchkarten zu einem band: ct-N / ct6-N … ct9-N (Camden Town 5/6 … 9, Theme N), ap1-N (À plus! 1, Unité N); null = kein Buch-band
 function gBandCards(id) {
   let m = /^ct(\d)?-(\d+)$/.exec(id || "");
   if (m) { const bk = new RegExp(`^Camden Town ${m[1] || 5}`), re = new RegExp(`^Theme ${m[2]}\\b`); return cardsL().filter(c => bk.test(c.book || "") && re.test(c.unit)); }
