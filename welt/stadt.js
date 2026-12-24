@@ -1358,17 +1358,17 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     function step(dt) { if (!tiles.length) return;
       for (const t of tiles) if (t.from) { t.f = Math.min(1, t.f + dt / .7); const a = t.lv[t.from], b = t.lv[t.to]; if (!a || !b) { if (a) a.visible = false; t.from = null; continue; } setFade(b, t.f, 0); setFade(a, t.f, 1); if (t.f >= 1) { a.visible = false; setFade(b, 1, 0); t.from = null; } }
       acc -= dt; if (acc > 0) return; acc = .2;
-      const cp = camera.position, t0 = performance.now();
+      const cp = camera.position, t0 = performance.now(), FERN_R = lite ? FAR : FAR + clamp(cam.dist - 1300, 0, 700) * 1.2;   // weit herausgezoomt reicht die Kulisse bis in den mitgerückten Dunst
       for (const t of tiles) for (const l in t.lv) for (const m of t.lv[l].userData.mats) if (m.emissiveIntensity !== undefined && m.emissiveIntensity !== NI) m.emissiveIntensity = NI;
       for (const t of tiles) t.d = Math.hypot(t.cx - cp.x, t.cz - cp.z, Math.max(0, cp.y - 250) * .9);
-      for (const t of tiles.slice().sort((a, b) => a.d - b.d)) { const want = t.d < NEAR ? "near" : t.d < MID ? "mid" : t.d < FAR ? "far" : null;
+      for (const t of tiles.slice().sort((a, b) => a.d - b.d)) { const want = t.d < NEAR ? "near" : t.d < MID ? "mid" : t.d < FERN_R ? "far" : null;
         if (want && !t.st && loading < 4) { t.st = 1; loading++; fetch(new URL(t.key + ".json", KU)).then(r => r.json()).then(raw => { decodeTile(t, raw); t.st = 2; }).catch(e => { console.warn("Kachel", t.key, e); t.st = 0; }).finally(() => loading--); }
         if (want && t.st === 2 && !t.lv[want] && performance.now() - t0 < BUDGET) { const o = want === "far" ? buildFar(t) : buildHouses(t, want === "near"); o.traverse(m => { m.matrixAutoUpdate = false; m.updateMatrix(); }); fadeMats(o); o.visible = false; scene.add(o); t.lv[want] = o; }
         const target = want && t.lv[want] ? want : want ? t.to : null;
         if (target !== t.to) { if (t.from && t.lv[t.from]) t.lv[t.from].visible = false; t.from = t.to && t.lv[t.to] ? t.to : null; t.to = target; t.f = t.from && t.to ? 0 : 1;
           if (t.to) { t.lv[t.to].visible = true; setFade(t.lv[t.to], t.f, 0); } if (t.from) { if (t.to) setFade(t.lv[t.from], 0, 1); else { t.lv[t.from].visible = false; t.from = null; } } }
-        for (const l of ["near", "mid", "far"]) { const o = t.lv[l]; if (!o || l === t.to || l === t.from) continue; o.visible = false; if (!(t.pre && l === "near") && t.d > (l === "near" ? NEAR * 1.5 : l === "mid" ? MID * 1.3 : FAR * 1.3)) { drop(o); delete t.lv[l]; } }
-        if (!want && t.H && t.d > FAR * 1.6 && !t.pre) { t.H = null; t.st = 0; } }
+        for (const l of ["near", "mid", "far"]) { const o = t.lv[l]; if (!o || l === t.to || l === t.from) continue; o.visible = false; if (!(t.pre && l === "near") && t.d > (l === "near" ? NEAR * 1.5 : l === "mid" ? MID * 1.3 : FERN_R * 1.3)) { drop(o); delete t.lv[l]; } }
+        if (!want && t.H && t.d > FERN_R * 1.6 && !t.pre) { t.H = null; t.st = 0; } }
       preStep(t0); }
     // weg(f): Häuser, für die f(x, z) wahr ist, fallen weg; schon gebaute Kacheln in der Nähe werden neu gelesen
     const weg = (f, x, z, r) => { WEG.push(f); for (const t of tiles) if (t.H && Math.hypot(t.cx - x, t.cz - z) < r + 400) { for (const l in t.lv) drop(t.lv[l]); t.lv = {}; t.to = t.from = null; t.f = 1; t.H = null; t.st = 0; } };
@@ -3750,7 +3750,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       <button class="s-btn s-hint" id="s-fix" hidden></button>
       <div class="s-task" id="s-task" hidden></div>
       <div class="s-goal" id="s-goal"></div>
-      <div class="s-time"><button class="s-btn" id="s-sonne" aria-label="Sonnenaufgang, Sonnenuntergang und Mond ansehen" title="Sonne und Mond">🌅</button><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button>${city.karte ? `<button class="s-btn" id="s-post" aria-label="Postkarte von deiner Stadt machen" title="Postkarte">📮</button>` : ""}<button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
+      <div class="s-time"><button class="s-btn" id="s-sonne" aria-label="Sonnenaufgang, Sonnenuntergang, Mond und Panorama ansehen" title="Himmel ansehen">🌅</button><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button>${city.karte ? `<button class="s-btn" id="s-post" aria-label="Postkarte von deiner Stadt machen" title="Postkarte">📮</button>` : ""}<button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
     </div>
     <div class="s-sheet" id="s-sheet" role="dialog" aria-live="polite"></div>
     <div class="s-banner" id="s-banner"></div>
@@ -3851,17 +3851,25 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     n.full = true; let o; try { o = nbBuild(n.mk, true); } catch (e) { return; } nbPlace(o, n.mk); n.old = n.o; n.oldT = 2.5; n.o = o; }
 
   // ---------- Kamera: ein Finger dreht, zwei Finger zoomen und verschieben, Rad zoomt ----------
-  const cam = { tx: 0, ty: 20, tz: 30, dist: 520, az: .35, pol: .95 };
+  const cam = { tx: 0, ty: 20, tz: 30, dist: 520, az: .35, pol: .95, hoch: 0 };   // hoch: Blick über den Blickpunkt hinaus nach oben, in den Himmel
   let fly = null, runde = null, preP = null;
   // Kamera nie unter die Straße (David 22.12.): mindestens 1 m über dem Boden an ihrem Ort (Brücken zählen als Boden)
+  // Weiter Blick (David 24.12.): weit weg oder flach über der Stadt wird das Bild breiter, sonst sieht man hochkant nur einen schmalen Streifen
+  const DMAX = lite ? 1300 : 2000, FLACH = d => Math.max(1.32, Math.min(1.5, Math.acos(Math.min(1, 45 / d))));   // Sparmodus lädt ferne Häuser nur bis 1800 m; flach nur, solange die Kamera 45 m über der Stadt bleibt
+  const weitBlick = () => { if (runde || STIL.nb) return 42; const w = Math.max(THREE.MathUtils.smoothstep(cam.dist, 900, 1900), THREE.MathUtils.smoothstep(cam.pol, 1.2, 1.45), Math.min(1, cam.hoch * 5)); return 42 + w * (camera.aspect < 1 ? 16 : 6); };
+  // Himmelsverlauf am echten Horizont ausrichten statt am Bildschirm: unten Dunstfarbe, 35° darüber die volle Himmelsfarbe
+  const HIMMEL = { top: "", hor: "", o: null, u: null }, _blick = new THREE.Vector3();
+  function himmelsVerlauf(neu) { const n = Math.asin(clamp(camera.getWorldDirection(_blick).y, -1, 1)), t = 2 * Math.tan(camera.fov * Math.PI / 360), wo = g => clamp(Math.round((.5 + Math.tan(clamp(n - g, -1.4, 1.4)) / t - (runde?.unten || 0)) * 100), -400, 400), u = wo(0), o = Math.min(wo(.61), u - 5);
+    if (!neu && u === HIMMEL.u && o === HIMMEL.o) return; HIMMEL.u = u; HIMMEL.o = o; el.style.background = `linear-gradient(#${HIMMEL.top} ${o}%,#${HIMMEL.hor} ${u}%)`; }
   function placeCam() { const s = Math.sin(cam.pol), px = cam.tx + cam.dist * s * Math.sin(cam.az), pz = cam.tz + cam.dist * s * Math.cos(cam.az);
-    camera.position.set(px, Math.max(cam.ty + cam.dist * Math.cos(cam.pol), hAt(clamp(px, -EXTW, EXTW), clamp(pz, -EXTW, EXTW)) + 1), pz); camera.lookAt(cam.tx, cam.ty, cam.tz); }
-  function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop) { if (geh.an) gehenSofortAus(); const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
-    return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1 }, k: 0, dur: reduce ? .01 : dur, hop: hop ?? Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
+    camera.position.set(px, Math.max(cam.ty + cam.dist * Math.cos(cam.pol), hAt(clamp(px, -EXTW, EXTW), clamp(pz, -EXTW, EXTW)) + 1), pz); camera.lookAt(cam.tx, cam.ty, cam.tz); if (cam.hoch) camera.rotateX(cam.hoch);
+    const w = weitBlick(); if (Math.abs(w - camera.fov) > .05) { camera.fov = w; camera.updateProjectionMatrix(); } }
+  function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop, hoch) { if (geh.an) gehenSofortAus(); const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
+    return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1, hoch: hoch || 0 }, k: 0, dur: reduce ? .01 : dur, hop: hop ?? Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
   const ptrs = new Map(); let pinch0 = 0, mid0 = null, downAt = null;
   const cv = renderer.domElement;
   cv.addEventListener("pointerdown", () => audioStart(), { once: true });
-  cv.addEventListener("pointerdown", () => { if (!fly) schauAus(); });
+  cv.addEventListener("pointerdown", () => { if (!fly && !pano) schauAus(); });
   cv.addEventListener("pointerdown", e => { try { cv.setPointerCapture(e.pointerId); } catch (x) { } ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); mid0 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; } });
   cv.addEventListener("pointermove", e => {
@@ -3869,15 +3877,17 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (inRoom) { if (ptrs.size === 1) { rYaw = clamp(rYaw + dx * .004, -.9, .9); rPitch = clamp(rPitch + dy * .003, -.45, .3); } return; }
     if (fly || tour) return;
     if (geh.an) { if (ptrs.size === 1) { geh.yaw += dx * .005; geh.pitch = clamp(geh.pitch - dy * .004, -.7, .6); geh.zieh = 1.5; geh.seit = 99; } return; }
-    if (ptrs.size === 1) { cam.az -= dx * .006; cam.pol = clamp(cam.pol - dy * .004, .3, Math.max(1.32, Math.min(cam.pol, 1.54))); }
+    if (ptrs.size === 1) { cam.az -= dx * .006;   // erst flacher, dann weiter hinauf in den Himmel; zurück umgekehrt
+      const d = -dy * .004, v = d > 0 ? Math.min(d, Math.max(0, FLACH(cam.dist) - cam.pol)) : Math.min(0, d + cam.hoch); cam.hoch = clamp(cam.hoch + d - v, 0, .45); cam.pol = Math.max(.3, cam.pol + v); }
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      if (pinch0) cam.dist = clamp(cam.dist * pinch0 / d, 40, 1300); pinch0 = d;
+      if (pinch0) zoom(pinch0 / d); pinch0 = d;
       if (mid0) { const k = cam.dist / 700, mx = mid[0] - mid0[0], my = mid[1] - mid0[1], c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(mx * c + my * s) * k, -(-mx * s + my * c) * k); } mid0 = mid; }
   });
   // Verschieben: der Blickpunkt folgt dem Gelände, sonst steckt er am Hang im Boden oder schwebt im Tal (David 22.12.)
+  function zoom(k) { cam.dist = clamp(cam.dist * k, 40, Math.max(DMAX, Math.min(cam.dist, 2000))); cam.pol = Math.max(cam.pol - .03, Math.min(cam.pol, FLACH(cam.dist))); }   // beim Heranholen wieder steiler, sonst steckt die Kamera in Häusern
   function schieb(dx, dz) { const h0 = hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW)); cam.tx += dx; cam.tz += dz; cam.ty += hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW)) - h0; }
   const up = e => { const was = ptrs.size; ptrs.delete(e.pointerId); if (ptrs.size < 2) { pinch0 = 0; mid0 = null; }
-    if (was === 1 && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8 && performance.now() - downAt.t < 450) tippen(e); downAt = null; };
+    if (was === 1 && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8 && performance.now() - downAt.t < 450) { if (pano) schauAus(); else tippen(e); } downAt = null; };
   // Einmal tippen öffnet Haus oder Wahrzeichen, zweimal an dieselbe Stelle bringt einen dorthin zum Spazieren (David 22.12.); das einzelne Tippen wartet darum kurz
   let tipp = null;   // Zeit aus dem Ereignis selbst: zählt auch dann richtig, wenn das Handy gerade rechnet
   function tippen(e) { if (inRoom) return tap(e); const alt = tipp; clearTimeout(alt?.uhr); tipp = null;
@@ -3885,7 +3895,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (alt && !alt.fertig) tap(alt.e);
     const neu = tipp = { e, uhr: setTimeout(() => { neu.fertig = true; if (alive) tap(e); }, 300) }; }
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", e => { ptrs.delete(e.pointerId); pinch0 = 0; mid0 = null; });
-  cv.addEventListener("wheel", e => { e.preventDefault(); if (!inRoom && !geh.an) cam.dist = clamp(cam.dist * (1 + Math.sign(e.deltaY) * .1), 40, 1300); }, { passive: false });
+  cv.addEventListener("wheel", e => { e.preventDefault(); if (!inRoom && !geh.an) zoom(1 + Math.sign(e.deltaY) * .1); }, { passive: false });
   // Ziehen mit der Maus und gedrückter Umschalttaste verschiebt
   cv.addEventListener("pointermove", e => { if (e.shiftKey && ptrs.size === 1 && !inRoom) { const k = cam.dist / 700, c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(e.movementX * c + e.movementY * s) * k, -(-e.movementX * s + e.movementY * c) * k); cam.az += e.movementX * .006; cam.pol += e.movementY * .004; } });
 
@@ -3957,7 +3967,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       Object.assign(geh, { a, b, s: t, f: null, ox: x - a.x - dx * t / L, oz: z - a.z - dz * t / L }); return; } }
   // Los geht es auf dem Straßenstück a → b, s Meter hinter a
   function gehenBei(a, b, s) { Object.assign(geh, { an: true, f: null, fuss: null, ox: 0, oz: 0, a, b, s, v: 0, ziel: 0, zieh: 0, pitch: -.05, yaw: richtung(a, b) }); seitlich(1); const p = gehPos(); geh.y = hAt(p.x, p.z) + 1.6; el.classList.add("gehen");
-    camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); }
+    camera.fov = 42; camera.near = .3; camera.far = 3000; camera.updateProjectionMatrix(); gehStep(0); }
   // Doppelt getippt: nächste Straße zur getippten Stelle suchen und dort weitergehen, Blick möglichst wie bisher
   function hierhin(e) { if (tour || fly || inRoom || runde || geh.sprung) return; const N = gehNetz(); if (!N.length) return;
     const r = cv.getBoundingClientRect(); ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ptr, camera);
@@ -3979,9 +3989,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     setTimeout(() => { gehenBei(a, b, 0); $("#s-fade").classList.remove("on"); }, 380); }
   function gehenAus() { if (!geh.an || geh.sprung) return; $("#s-fade").classList.add("on"); geh.ziel = 0;
     setTimeout(() => { const p = gehPos(); geh.an = false; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix();
-      cam.tx = p.x; cam.tz = p.z; cam.ty = hAt(p.x, p.z); cam.dist = 160; cam.pol = .95; cam.az = geh.yaw + Math.PI; cam.frei = true; placeCam(); $("#s-fade").classList.remove("on"); }, 380); }
+      cam.tx = p.x; cam.tz = p.z; cam.ty = hAt(p.x, p.z); cam.dist = 160; cam.pol = .95; cam.hoch = 0; cam.az = geh.yaw + Math.PI; cam.frei = true; placeCam(); $("#s-fade").classList.remove("on"); }, 380); }
   // Flug (⌂, Aufträge, Wahrzeichen) beendet das Spazieren sofort; die Kamera startet dann über dem Spaziergänger
-  function gehenSofortAus() { geh.an = false; geh.ziel = 0; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); cam.ty = hAt(cam.tx, cam.tz); cam.dist = Math.max(cam.dist, 120); }
+  function gehenSofortAus() { geh.an = false; geh.ziel = 0; el.classList.remove("gehen"); camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); cam.ty = hAt(cam.tx, cam.tz); cam.dist = Math.max(cam.dist, 120); cam.hoch = 0; }
   const gehMitte = () => { const L = Math.hypot(geh.b.x - geh.a.x, geh.b.z - geh.a.z) || 1, f = clamp(geh.s / L, 0, 1), dx = (geh.b.x - geh.a.x) / L, dz = (geh.b.z - geh.a.z) / L; return { x: geh.a.x + dx * L * f, z: geh.a.z + dz * L * f, dx, dz, L }; };
   const gehPos = () => { if (geh.f) return { x: geh.f.x, z: geh.f.z, L: 0 }; const m = gehMitte(), x = m.x + geh.ox, z = m.z + geh.oz, q = umGehen(x, z, m.dx, m.dz); return { x: x + m.dz * q, z: z - m.dx * q, L: m.L }; };
   // Auf dem Gehweg rechts neben der Fahrbahn gehen, an Ecken weich hinüber (David 23.12.); wo dort ein Haus, Zaun oder eine Mauer steht, näher an die Mitte.
@@ -4234,7 +4244,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     fragmentShader: `uniform vec3 uDir, uScheibe, uSchein, uHor; uniform float uKlar, uGlut; varying vec3 vR;
       void main() { vec3 v = normalize(vR); float w = acos(clamp(dot(v, uDir), -1., 1.)) * 57.2958, h = asin(v.y) * 57.2958;
         float quer = length(normalize(v.xz) - normalize(uDir.xz)) * 57.2958;
-        float scheibe = (1. - smoothstep(.95, 1.1, w)) * smoothstep(-.12, .08, h) * min(1., uKlar * 1.25);
+        /* von oben gesehen liegt die Ferne tiefer als 0°: weich im Dunst versinken statt gerade abgeschnitten */ float scheibe = (1. - smoothstep(.95, 1.1, w)) * smoothstep(-1.7, .5, h) * min(1., uKlar * 1.25);
         float schein = (.75 * exp(-w * w / 5.) + .34 * exp(-w / 7.)) * uKlar;
         float glut = uGlut * exp(-max(h, 0.) / 6.5) * exp(-quer * quer / 1300.) * .85;
         float rand = 1. - smoothstep(30., 42., w), a = clamp(1. - (1. - schein) * (1. - glut), 0., 1.) * rand;
@@ -4252,7 +4262,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       void main() { vec2 p = vP / 1.05; float w = length(p), h = asin(normalize(vR).y) * 57.2958, tief = sqrt(max(0., 1. - w * w));
         vec3 n = vQ * p.x + vO * p.y - uDir * tief; float licht = smoothstep(-.06, .12, dot(n, uSonne));
         float meer = max(max(max(fleck(p, vec2(-.3, .42), .36), .8 * fleck(p, vec2(-.6, .05), .42)), max(fleck(p, vec2(.2, .4), .26), fleck(p, vec2(.36, .14), .3))), max(max(fleck(p, vec2(.66, .26), .17), .8 * fleck(p, vec2(.62, -.06), .24)), .7 * fleck(p, vec2(-.22, -.34), .3)));   // die dunklen Meere, ungefähr wie am echten Vollmond
-        float scheibe = (1. - smoothstep(.93, 1.03, w)) * licht, hof = uHof * (.34 * exp(-w * w / 6.) + .16 * exp(-w / 2.6)) * (1. - smoothstep(5., 8., w)), ueber = smoothstep(-.12, .08, h);
+        float scheibe = (1. - smoothstep(.93, 1.03, w)) * licht, hof = uHof * (.34 * exp(-w * w / 6.) + .16 * exp(-w / 2.6)) * (1. - smoothstep(5., 8., w)), ueber = smoothstep(-1.7, .5, h);
         float a = max(scheibe, hof) * uKlar * ueber; gl_FragColor = vec4(uFarbe * (1. - .13 * meer * scheibe), a); }` }));
   mond.frustumCulled = false; mond.renderOrder = -4; scene.add(mond);
   const himmelsRichtung = (v, q) => { const r = Math.PI / 180; return v.set(Math.sin(q.az * r) * Math.cos(q.alt * r), Math.sin(q.alt * r), -Math.cos(q.az * r) * Math.cos(q.alt * r)); };
@@ -4278,8 +4288,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const uhrzeit = h => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
   // Sonnenaufgang oder -untergang ansehen: Das höchste fertige Wahrzeichen steht vor der Sonne, die Kamera wandert mit ihr mit, die Uhr läuft etwa eine Stunde in 16 Sekunden.
   // Knöpfe und Schilder sind so lange weg (Klasse schau), Tippen beendet es
-  let sonnenlauf = null, schauUhr = 0;
-  const schauAus = () => { clearTimeout(schauUhr); if (sonnenlauf) { try { speechSynthesis.cancel(); } catch (e) {} } sonnenlauf = null; el.classList.remove("schau"); };
+  let sonnenlauf = null, schauUhr = 0, pano = false;
+  const schauAus = () => { clearTimeout(schauUhr); if (sonnenlauf) { try { speechSynthesis.cancel(); } catch (e) {} } sonnenlauf = null; pano = false; el.classList.remove("schau"); };
   const sonnenAz = h => { const d = new Date(); d.setHours(0, 0, 0, 0); return sunPos(d.getTime() + h * 36e5, LAT, LON).az; };
   function aussicht() { const o = marks.filter(m => !m.userData.leer && markDone(m.userData.mk) && m.userData.mk.type !== "label" && (m.userData.top || 0) >= 9).sort((a, b) => b.userData.top - a.userData.top)[0];
     if (!o) { const u = overviewTarget(); return { x: u.x, y: hAt(u.x, u.z) + 45, z: u.z, dist: 420, pol: 1.42 }; }
@@ -4301,6 +4311,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   function sonnenlaufStep(dt) { const l = sonnenlauf; if (!l || fly || (l.warte -= dt) > 0) return; l.h = Math.min(l.h + dt * l.tempo, l.bis); l.takt += dt;
     cam.az = -l.wo(l.h) * Math.PI / 180 + l.dreh; placeCam(); if (!l.zwei && l.h > lerp(l.von, l.bis, .8)) { l.zwei = true; l.sag(1); }
     if (l.takt < .06 && l.h < l.bis) return; l.takt = 0; hourOverride = l.h; applyTime(); if (l.h >= l.bis) { sonnenlauf = null; schauUhr = setTimeout(schauAus, 6000); } }
+  // Panorama (David 24.12.): Horizont im unteren Drittel, darüber viel Himmel. Blick zur Sonne, nachts zum Mond, sonst wie bisher; bleibt bis zum Tippen und lässt sich drehen und zoomen
+  function panorama() { if (tour) return; const d = new Date(), h = hourOverride ?? d.getHours() + d.getMinutes() / 60; d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
+    const a = aussicht(), s = sunPos(d.getTime(), LAT, LON), m = mondPos(d.getTime(), LAT, LON), ziel = s.alt > -5 && s.alt < 34 ? s : s.alt <= -5 && m.alt > 0 && m.alt < 34 && m.hell > .04 ? m : null, hell = (SONNKLAR[WETTER.art] || 0) > 0;
+    const dist = clamp(a.dist * 1.7, 520, 900), pol = 1.45, neig = Math.PI / 2 - pol; schauAus(); pano = true; cam.frei = true; el.classList.add("schau");
+    flyTo(a.x, a.y, a.z, dist, pol, ziel && hell ? -ziel.az * Math.PI / 180 + .12 : undefined, 1.8, undefined, neig + .15); banner("Panorama", "Wische zum Umsehen, tippe zum Beenden", 3200); }
   function applyTime() {
     const d = new Date(), h = hourOverride ?? d.getHours() + d.getMinutes() / 60;
     d.setHours(Math.floor(h), Math.round((h % 1) * 60), 0, 0);
@@ -4308,7 +4323,6 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const alt = s.alt > -4 ? Math.max(4.5, s.alt) : vomMond ? Math.max(14, mo.alt) : 35, az = s.alt > -4 ? s.az : vomMond ? mo.az : s.az + 180;
     sun.userData.dir = new THREE.Vector3(Math.sin(az * r) * Math.cos(alt * r), Math.sin(alt * r), -Math.cos(az * r) * Math.cos(alt * r));
     sun.color.copy(sky.sun); sun.intensity = sky.sunI; hemi.color.copy(sky.hemi); hemi.groundColor.copy(sky.ground); hemi.intensity = sky.hemiI;
-    scene.fog.color.copy(sky.hor); el.style.background = `linear-gradient(#${sky.top.getHexString()},#${sky.hor.getHexString()} 75%)`;
     NIGHT = sky.night; GLANZ.value = 1 - NIGHT; ABEND.value = NIGHT; wallMat.emissiveIntensity = wallMatF.emissiveIntensity = ab(0, .25) * 1.1; groundMat.emissiveIntensity = ab(0, .3) * 1.3; lamps.material.opacity = ab(.32, .42); stars.material.opacity = NIGHT * .9; headGlow.material.opacity = NIGHT * .9;
     car.lf.material.emissiveIntensity = NIGHT * 1.5; car.lr.material.emissiveIntensity = .3 + NIGHT; glowing.forEach(([m, k, spaet]) => m.emissiveIntensity = (m === lampHead ? ab(.32, .42) : spaet ? ab(.62, .72) : ab(.45, .62)) * k); photoMats.forEach(m => { m.emissiveIntensity = .7 - NIGHT * .35; m.emissive.set(NIGHT > .5 ? "#FFE2B0" : "#FFFFFF"); });
     if (eiffel) eiffel.iron.emissiveIntensity = ab(.62, .72) * .9; kach?.night(ab(0, .25)); if (xmas) xmas.material.opacity = ab(.28, .4);
@@ -4317,9 +4331,10 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     $("#s-hour").value = h; $("#s-clock").textContent = `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; $("#s-now").hidden = hourOverride === null;
   }
   $("#s-sonne").onclick = () => { if (tour) return; const z = sonnenZeiten(), mz = mondZeit(), mn = mz && MONDN(mz.m), klar = (SONNKLAR[WETTER.art] || 0) > .6;
-    sheet(`<div class="s-en" style="font-size:22px">Sonne und Mond</div><div class="s-pills">${z.auf === null ? "" : `<button class="s-btn" data-so="auf" style="min-height:38px">🌅 Aufgang ${uhrzeit(z.auf)}</button>`}${z.unter === null ? "" : `<button class="s-btn" data-so="unter" style="min-height:38px">🌇 Untergang ${uhrzeit(z.unter)}</button>`}${mz ? `<button class="s-btn" data-so="mond" style="min-height:38px">${mn[0]} ${mn[1]} ${uhrzeit(mz.von)}</button>` : ""}${klar ? "" : `<button class="s-btn" id="s-klar" style="min-height:38px">☀️ Wetter auf Sonne</button>`}</div>
+    sheet(`<div class="s-en" style="font-size:22px">Himmel über der Stadt</div><div class="s-pills"><button class="s-btn" id="s-pano" style="min-height:38px">🏙️ Panorama</button>${z.auf === null ? "" : `<button class="s-btn" data-so="auf" style="min-height:38px">🌅 Aufgang ${uhrzeit(z.auf)}</button>`}${z.unter === null ? "" : `<button class="s-btn" data-so="unter" style="min-height:38px">🌇 Untergang ${uhrzeit(z.unter)}</button>`}${mz ? `<button class="s-btn" data-so="mond" style="min-height:38px">${mn[0]} ${mn[1]} ${uhrzeit(mz.von)}</button>` : ""}${klar ? "" : `<button class="s-btn" id="s-klar" style="min-height:38px">☀️ Wetter auf Sonne</button>`}</div>
       <div class="s-how">${klar ? "Tippe an, dann läuft die Zeit schneller. Sonne und Mond stehen dort, wo sie heute wirklich stehen." : "Bei diesem Wetter sieht man Sonne und Mond nicht gut. Stell das Wetter auf Sonne, dann siehst du sie."}</div>`);
     el.querySelectorAll("[data-so]").forEach(b => b.onclick = () => { hideSheet(); himmelAnsehen(b.dataset.so); });
+    $("#s-pano").onclick = () => { hideSheet(); panorama(); };
     const k = $("#s-klar"); if (k) k.onclick = () => { wWahl = "klar"; try { localStorage.setItem("vokabelkasten.welt.wetter", wWahl); } catch (e) {} applyTime(); $("#s-sonne").onclick(); }; };
   $("#s-hour").oninput = e => { schauAus(); hourOverride = +e.target.value; applyTime(); };
   $("#s-now").onclick = () => { schauAus(); hourOverride = null; applyTime(); };
@@ -4362,14 +4377,16 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       for (let k = 0; k < n; k++) { const d = fl[k]; d[1] -= 1.3 * dt; if (d[1] < 0) d[1] += Hh; const sw = Math.sin(t * .9 + d[3]) * .8;
         p[k * 3] = c.x + ((d[0] + sw - c.x) % (2 * R) + 3 * R) % (2 * R) - R; p[k * 3 + 1] = c.y - Hh / 2 + d[1]; p[k * 3 + 2] = c.z + ((d[2] + sw * .6 - c.z) % (2 * R) + 3 * R) % (2 * R) - R; }
       geo.attributes.position.needsUpdate = true; } }; })();
+  // Beim Herauszoomen rückt der Dunst mit, sonst verschwindet die Stadt darin
+  const DUNST = [900, 3200]; function dunstWeite() { const k = geh.an ? 1 : Math.max(1, cam.dist / 1300); scene.fog.near = DUNST[0] * k; scene.fog.far = DUNST[1] * k; }
   function wetterSetzen(d, h, sky) {
     let art = WFEST && WARTEN[WFEST] ? WFEST : wWahl !== "echt" ? wWahl : echtArt(d.getTime());
     if (!art) { const doy = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5), blk = Math.floor((doy * 24 + Math.floor(h)) / 3); let r = hash(blk * 7.31 + d.getFullYear()), acc = 0; art = WMIX[WMIX.length - 1][0]; for (const [a, p] of WMIX) { acc += p; if (r < acc) { art = a; break; } } }
     const W = WARTEN[art], b = W.b; WETTER.art = art; WETTER.b = b; WETTER.schatten.value = W.sch * (1 - NIGHT); WETTER.lampN.value = ab(.32, .42) * (art === "niesel" || art === "regen" ? 1.25 : 1);
     sun.intensity *= 1 - .6 * b; hemi.intensity *= 1 + .15 * b; const grau = C(W.tag).lerp(C(W.nacht), NIGHT), g = W.grau && lerp(W.grau, 1, NIGHT * .7);   // nachts wird es auch bei Wolken grau statt blau
-    const top = sky.top.clone().lerp(grau, g), hor = sky.hor.clone().lerp(grau, g); scene.fog.color.copy(hor); el.style.background = `linear-gradient(#${top.getHexString()},#${hor.getHexString()} 75%)`;
+    const top = sky.top.clone().lerp(grau, g), hor = sky.hor.clone().lerp(grau, g); scene.fog.color.copy(hor); HIMMEL.top = top.getHexString(); HIMMEL.hor = hor.getHexString(); himmelsVerlauf(true);
     const morgen = art === "dunstig" && h >= 5 && h < 10.5, F = { nebel: [10, 260], dunstig: [100, 950], niesel: [300, 1800], regen: [220, 1500], schnee: [150, 1300] }[art] || [900, 3200];
-    scene.fog.near = morgen ? 15 : F[0]; scene.fog.far = morgen ? 330 : F[1];
+    DUNST[0] = morgen ? 15 : F[0]; DUNST[1] = morgen ? 330 : F[1]; dunstWeite();
     // Wolken: bei lockerer Bewölkung weiß, morgens und abends von der Sonne gefärbt; geschlossene Decke in den Farben des Wetters. Sterne nur, wo der Himmel offen ist
     const zu = W.dicht > 1; HI.uDicht.value = W.dicht; HI.uHor.value.copy(hor); HI.uHell.value.copy(zu ? grau : C("#FFFFFF").lerp(sky.sun, .5).lerp(C(W.nacht), NIGHT)).multiplyScalar(zu ? 1.12 : 1); HI.uDunkel.value.copy(grau).multiplyScalar(zu ? .72 : .78);
     wolken.visible = W.dicht > 0; stars.material.opacity = NIGHT * .9 * (1 - g); const licht = C(W.tag).lerp(C("#80858F"), NIGHT); hemi.color.lerp(licht, g * (.4 + .35 * NIGHT)); sun.color.lerp(licht, g * .7 * NIGHT);   // graues Licht statt blauem
@@ -4457,12 +4474,12 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   }
   const unitName = d => { const k2 = W.dist[d - 1] || ""; if (k2.startsWith("voll:")) return null; const u = units.find(u => u.key === k2); return u ? u.name : null; };
   let tour = false, skip = false, weiter = false;
-  const startAnsicht = () => { const ov = overviewTarget(); Object.assign(cam, { tx: ov.x, ty: 15, tz: ov.z, dist: overviewDist(), pol: .95, az: .45 }); };
+  const startAnsicht = () => { const ov = overviewTarget(); Object.assign(cam, { tx: ov.x, ty: 15, tz: ov.z, dist: overviewDist(), pol: .95, az: .45, hoch: 0 }); };
   async function intro() {
     const ov = overviewTarget();
     if (weiter) weiter = false;                                  // offen gehaltene Stadt: vom letzten Blick aus losfliegen
     else if (startbild) { startAnsicht(); placeCam(); }          // gleicher Blick wie auf dem Startbild: Es geht ohne Anflug weiter
-    else { cam.tx = home.x; cam.tz = home.z; cam.dist = 1400; cam.pol = .35; placeCam(); }
+    else { cam.tx = home.x; cam.tz = home.z; cam.dist = 1400; cam.pol = .35; cam.hoch = 0; placeCam(); }
     verteile(); const anyNews = fresh || newDist.length || ups.length || BONUS > (W.bonus || 0) || marks.some(o => markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name));
     if (!anyNews) { if (!startbild) await flyTo(ov.x, 15, ov.z, overviewDist(), .95, .45, 2.6); finishIntro(); return; }
     tour = true;
@@ -4720,10 +4737,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       placeRoomLabels(w, h);
       return;
     }
-    if (fly) { fly.k = Math.min(1, fly.k + dt / fly.dur); const e = ease(fly.k); for (const k of ["tx", "ty", "tz", "pol", "az"]) cam[k] = lerp(fly.f[k], fly.t[k], e); cam.dist = lerp(fly.f.dist, fly.t.dist, e) + Math.sin(Math.PI * fly.k) * fly.hop; if (fly.k >= 1) { const r = fly.res; fly = null; r(); } }
+    if (fly) { fly.k = Math.min(1, fly.k + dt / fly.dur); const e = ease(fly.k); for (const k of ["tx", "ty", "tz", "pol", "az", "hoch"]) cam[k] = lerp(fly.f[k], fly.t[k], e); cam.dist = lerp(fly.f.dist, fly.t.dist, e) + Math.sin(Math.PI * fly.k) * fly.hop; if (fly.k >= 1) { const r = fly.res; fly = null; r(); } }
     else if (!tour && !ptrs.size && !reduce && !STIL.nb) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
     const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
     if (geh.an) gehStep(dt); else placeCam();
+    himmelsVerlauf(); dunstWeite();
     bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     if (!geh.an) { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
@@ -5002,7 +5020,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (o.nebel != null) NB.uNebel.value = o.nebel; if (o.fall != null) NB.uFall.value = o.fall; if (o.farbe) NB.uFarbe.value.set(o.farbe);
       NB.uBase.value = hAt(home.x, home.z);
       rebuild(); hud(); nebelAlle(); nebelMaske(); },
-    nebelAlle, cam: (x, y, z, dist, pol, az) => { if (fly) { const r = fly.res; fly = null; r?.(); } cam.tx = x; cam.ty = y; cam.tz = z; cam.dist = dist; cam.pol = pol; cam.az = az; cam.frei = true; placeCam(); },
+    nebelAlle, cam: (x, y, z, dist, pol, az) => { if (fly) { const r = fly.res; fly = null; r?.(); } cam.tx = x; cam.ty = y; cam.tz = z; cam.dist = dist; cam.pol = pol; cam.az = az; cam.hoch = 0; cam.frei = true; placeCam(); },
     marks: () => marks.map(o => ({ name: o.userData.mk.name, x: o.userData.mk.x, z: o.userData.mk.z })), home: () => ({ ...home }), NB, _S: STIL
   };
   const rundeApi = {
