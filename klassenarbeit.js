@@ -37,7 +37,7 @@ window.KA_VORLAGEN = {
 window.KA_MAKE = A => {
 const { L, exam, examCards, cardsAll, gData, gStore, shuffle, clozeOf, tileTarget, canHear, say, check, gnorm, esc, $, h, toast, renderHome, startRound, MOCK, save, getApp } = A;
 // ---------- Grammatik passend zur Unit ----------
-// Unit „Theme N …“ aus Camden Town 5 bis 8 gehört zum Grammatik-Band ct-N bzw. ct6-N, ct7-N, ct8-N (Band 5 und 6 haben sechs Themes, 7 und 8 fünf). „Letzte Unit“ = das Theme davor.
+// Unit „Theme N …“ aus Camden Town 5 bis 9 gehört zum Grammatik-Band ct-N bzw. ct6-N … ct9-N (Band 5, 6 und 9 haben sechs Themes, 7 und 8 fünf). „Letzte Unit“ = das Theme davor.
 function kaBandOf(unit) {
   const c = cardsAll().find(x => x.unit === unit), m = /^Theme (\d+)/.exec(unit || ""), b = c && /Camden Town (\d)/.exec(c.book || "");
   if (!m || !b) return null;
