@@ -192,6 +192,10 @@ const CSS = `
 .stw .s-time input{flex:1;accent-color:#F2B705;height:32px;min-width:60px;width:0}.stw .s-time span:first-child{min-width:0}
 .stw .s-time span{font-variant-numeric:tabular-nums;min-width:3em}
 .stw .s-time button{min-height:30px;padding:0 8px}
+.stw .s-ziel{position:relative}.stw .s-ziel .s-goal{padding-right:58px}
+.stw .s-ziel .s-zu{position:absolute;right:8px;top:8px;background:rgba(26,29,38,.08);box-shadow:none}
+.stw .s-klapp{display:flex;flex-wrap:wrap;gap:8px}
+.stw .s-klapp button{appearance:none;border:1px solid rgba(255,255,255,.35);border-radius:14px;background:rgba(20,22,28,.5);color:#fff;font:700 14px/1.1 inherit;font-family:inherit;min-height:44px;padding:0 12px;text-shadow:0 1px 2px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);cursor:pointer}
 .stw .s-osm{position:absolute;right:max(10px,env(safe-area-inset-right,0px));top:calc(62px + env(safe-area-inset-top,0px));font-size:11px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:auto}
 .stw .s-osm a{color:#fff}
 .stw .s-sheet{position:absolute;left:50%;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translate(-50%,130%);width:min(440px,calc(100% - 24px));max-height:70%;overflow:auto;background:rgba(255,253,248,.97);border-radius:22px;padding:16px 18px 18px;box-shadow:0 12px 40px rgba(0,0,0,.3);transition:transform .35s cubic-bezier(.2,.9,.3,1.2);z-index:3}
@@ -3749,8 +3753,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       <button class="s-btn s-hint" id="s-hint" hidden></button>
       <button class="s-btn s-hint" id="s-fix" hidden></button>
       <div class="s-task" id="s-task" hidden></div>
-      <div class="s-goal" id="s-goal"></div>
-      <div class="s-time"><button class="s-btn" id="s-sonne" aria-label="Sonnenaufgang, Sonnenuntergang, Mond und Panorama ansehen" title="Himmel ansehen">🌅</button><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button>${city.karte ? `<button class="s-btn" id="s-post" aria-label="Postkarte von deiner Stadt machen" title="Postkarte">📮</button>` : ""}<button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button></div>
+      <div class="s-ziel" id="s-ziel"><div class="s-goal" id="s-goal"></div><button class="s-btn s-zu" data-klapp="ziel" aria-label="Nächstes Ziel einklappen" title="Einklappen">▾</button></div>
+      <div class="s-klapp" id="s-klapp"><button data-klapp="ziel" aria-expanded="false">🎯 Nächstes Ziel ▴</button><button data-klapp="zeit" aria-expanded="false">☀️ Zeit, Wetter, Spazieren ▴</button></div>
+      <div class="s-time" id="s-zeit"><button class="s-btn" id="s-sonne" aria-label="Sonnenaufgang, Sonnenuntergang, Mond und Panorama ansehen" title="Himmel ansehen">🌅</button><input type="range" id="s-hour" min="0" max="24" step=".05" aria-label="Tageszeit"><span id="s-clock"></span><button class="s-btn" id="s-now" hidden>Jetzt</button><button class="s-btn" id="s-look" aria-label="Aussehen: Modell und Licht ein- oder ausschalten" title="Modell + Licht">🎨</button><button class="s-btn" id="s-wetter" aria-label="Wetter wählen" title="Wetter">🌦️</button>${city.karte ? `<button class="s-btn" id="s-post" aria-label="Postkarte von deiner Stadt machen" title="Postkarte">📮</button>` : ""}<button class="s-btn" id="s-gehen" aria-label="Spazieren: auf der Straße gehen">🚶</button><button class="s-btn" data-klapp="zeit" aria-label="Zeit, Wetter und Spazieren einklappen" title="Einklappen">▾</button></div>
     </div>
     <div class="s-sheet" id="s-sheet" role="dialog" aria-live="polite"></div>
     <div class="s-banner" id="s-banner"></div>
@@ -3758,6 +3763,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     <div class="s-fade" id="s-fade"></div>
     <div class="s-geh" id="s-geh"><button class="s-btn" id="s-gdreh" aria-label="Umdrehen">↺</button><button class="s-btn" id="s-gvor" aria-label="Gehen (gedrückt halten)">▲ Gehen</button><button class="s-btn" id="s-gaus" aria-label="Spazieren beenden">✕</button></div>`);
   const $ = s => el.querySelector(s);
+  // Die beiden unteren Kacheln lassen sich einklappen (David 24.12.); dann steht dort ein halb durchsichtiger Knopf, der sagt, was dahinter steckt. Das Gerät merkt es sich.
+  const KLAPP = "vokabelkasten.welt.klapp", zu = new Set(); try { (localStorage.getItem(KLAPP) || "").split(",").forEach(k => k && zu.add(k)); } catch (e) {}
+  const klappZeigen = () => { for (const k of ["ziel", "zeit"]) { $("#s-" + k).hidden = zu.has(k); $(`#s-klapp [data-klapp=${k}]`).hidden = !zu.has(k); } $("#s-klapp").hidden = !zu.size; };
+  el.querySelectorAll("[data-klapp]").forEach(b => b.onclick = () => { const k = b.dataset.klapp; if (!zu.delete(k)) zu.add(k); try { localStorage.setItem(KLAPP, [...zu].join(",")); } catch (e) {} klappZeigen(); });
+  klappZeigen();
 
   function upcoming(max = 4000) { const atA = [...slotAt], n = [...cnt], out = [], saved = owner.slice(); while (out.length < max) { const b = nextSlot(atA, n); if (b < 0) break; out.push(b); owner[b] = 1e9; n[meta[b].d]++; } owner.set(saved); return out; }
   function hud() {
