@@ -1724,12 +1724,12 @@ function renderPos(openU) {
 }
 
 // ---------- Schnell-Sortieren: Was schon sitzt, wird nicht neu gelernt ----------
-// Englisches Wort, vier deutsche Antworten. Richtig: je schneller, desto höher das Fach (Davids Wunsch: bis 6 s Fach 5, bis 12 s Fach 4, sonst Fach 3). Falsch = neu lernen.
+// Englisches Wort, vier deutsche Antworten. Richtig: das Kind schätzt danach selbst ein, wie sicher es war (Davids Wahl statt Zeitmessung):
+// „Sofort gewusst“ = Fach 5, „Kurz überlegt“ = Fach 4, „Unsicher oder geraten“ = Fach 3. Falsch = neu lernen.
 // Erst eine Stichprobe von 20 Wörtern: Sitzt fast alles, gilt die ganze Unit als gekonnt.
 let P = null;
-// Zeitgrenzen in ms für Fach 5 und Fach 4; langsamer, aber richtig = Fach 3. Beim Sprechen 2 s mehr.
-const PLACE_TIERS = [[6000, 5], [12000, 4]], PLACE_SAMPLE = 20;
-function placeHow(ms) { const t = PLACE_TIERS.find(([lim]) => ms <= lim); return t ? "f" + t[1] : "f3"; }
+const PLACE_SAMPLE = 20;
+const PLACE_SELF = [["f5", "Sofort gewusst"], ["f4", "Kurz überlegt"], ["f3", "Unsicher oder geraten"]];
 function placeable(u) { return cardsL().filter(c => c.unit === u && c.level === 0 && !c.pl && !isPaused(c)); }
 function canPlace(u) { return placeable(u).length >= 5; }
 // Kachel „Sortieren“ (Davids Wunsch): die wichtigsten alten Wörter, die noch nicht im Kasten sind,
@@ -1795,7 +1795,6 @@ function renderPlace() {
       <div class="row" style="justify-content:center">${SR && !vf ? `<button class="speak" id="bigmic">${ICON.mic || "🎤"}Sagen</button>` : ""}<button class="choice no" id="no">Weiß ich nicht</button></div>
     </div>
     <button class="link" id="stop" style="align-self:center">Rest später sortieren</button>`));
-  const t0 = Date.now();
   $("#quit").onclick = $("#stop").onclick = () => { stopListening(); tick(); save(); P = null; renderHome(); };
   if ($("#hear")) $("#hear").onclick = () => say(card.en);
   liftCard(0, vf ? vf[0] : card.en);
@@ -1803,6 +1802,19 @@ function renderPlace() {
     stopListening(); $$("#icard button").forEach(b => b.disabled = true); tick();
     $$("[data-o]").forEach(b => { if (b.dataset.o === right) b.classList.add("right"); });
     if (btn && how === "unknown") btn.classList.add("wrong");
+    if (how === "ok") {
+      // Richtig: Das Kind sagt selbst, wie sicher es war. Erst das entscheidet das Fach.
+      $("#icard > .row")?.remove();
+      $("#icard").append(h(`<div class="selfrate"><p class="small muted" style="text-align:center;margin:10px 0 6px">Richtig! Wie sicher warst du?</p>
+        <div class="choices">${PLACE_SELF.map(([k, t]) => `<button class="choice" data-self="${k}">${t}</button>`).join("")}</div></div>`));
+      $$("[data-self]").forEach(b => b.onclick = () => done(b.dataset.self));
+      $(".selfrate").scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+      return;
+    }
+    done(how);
+  };
+  const done = how => {
+    $$("#icard button").forEach(b => b.disabled = true);
     if (how !== "unknown") P.sk++;
     placeCard(card, how);
     P.queue.shift(); S.xp++; save();
@@ -1810,11 +1822,11 @@ function renderPlace() {
     sound(how === "unknown" ? "tap" : "good");
     setTimeout(renderPlace, reduced() ? 150 : FLY + 200);
   };
-  $$("[data-o]").forEach(b => b.onclick = () => go(b.dataset.o === right ? placeHow(Date.now() - t0) : "unknown", b));
+  $$("[data-o]").forEach(b => b.onclick = () => go(b.dataset.o === right ? "ok" : "unknown", b));
   $("#no").onclick = () => go("unknown");
   // Sprechen: Deutsch versteht die Erkennung gut. Nicht verstanden heißt nicht falsch, dann einfach antippen.
   if ($("#bigmic")) $("#bigmic").onclick = () => listenDe(card.de, (hit, heard) => {
-    if (hit) go(placeHow(Date.now() - t0 - 2000));
+    if (hit) go("ok");
     else toast(heard ? `Verstanden: „${heard}“. Tipp die Antwort lieber an.` : "Nichts gehört. Tipp die Antwort an.");
   }, () => {});
 }
@@ -1825,7 +1837,7 @@ function renderPlaceDone() {
     <p class="eyebrow">${P.old ? "Alte Wörter sortiert" : `„${esc(P.unit)}“ sortiert`}</p>
     <div class="score">${P.known + P.mid + P.unsure}</div>
     <p>${P.known + P.mid + P.unsure === 1 ? "Wort kennst" : "Wörter kennst"} du schon.${P.bulk === "known" ? " Die Stichprobe saß fast komplett, darum gilt die ganze Unit als gekonnt." : P.bulk ? " Die Stichprobe war noch wackelig, darum lernst du den Rest der Unit nach und nach neu." : ""}</p>
-    <p class="muted small">Fach 5 (ganz schnell): ${P.known}, Fach 4: ${P.mid}, Fach 3 (langsamer): ${P.unsure}. Sie kommen verteilt über die nächsten Tage und Wochen zur Kontrolle.</p>
+    <p class="muted small">Sofort gewusst (Fach 5): ${P.known}, kurz überlegt (Fach 4): ${P.mid}, unsicher (Fach 3): ${P.unsure}. Sie kommen verteilt über die nächsten Tage und Wochen zur Kontrolle.</p>
     ${P.unknown ? `<p class="muted">${P.unknown} ${P.unknown === 1 ? "Wort lernst" : "Wörter lernst"} du neu, nach und nach, wenn Platz ist.</p>` : ""}
     ${kastenHtml(levelCounts())}
     ${P.newBadges.length ? `<div class="newbadges">${P.newBadges.map(b => `<div class="badge got"><span>${b.icon}</span><b>${esc(b.name)}</b></div>`).join("")}</div>` : ""}
