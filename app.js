@@ -1752,7 +1752,7 @@ function placeInfo() {
 function startPlace(u) {
   const old = u === null, ids = old ? shuffle(oldPlaceable().slice(0, OLD_N).map(c => c.id)) : shuffle(placeable(u).map(c => c.id));
   if (!ids.length) return toast("Gerade gibt es keine alten Wörter zum Sortieren.");
-  P = { old, unit: old ? "Alte Wörter" : u, queue: ids, total: ids.length, known: 0, mid: 0, unsure: 0, unknown: 0, sample: !old && ids.length > PLACE_SAMPLE + 10 ? PLACE_SAMPLE : 0,
+  P = { old, unit: old ? "Alte Wörter" : u, queue: ids, total: ids.length, known: 0, mid: 0, unsure: 0, f1: 0, unknown: 0, done: 0, again: [], sample: !old && ids.length > PLACE_SAMPLE + 10 ? PLACE_SAMPLE : 0,
         sk: 0, bulk: "", last: Date.now(), newBadges: [] };
   renderPlace();
 }
@@ -1768,19 +1768,21 @@ function placeCard(card, how) {
   if (how === "f5") { card.level = 5; card.st = 30; card.df = 5; card.seen = Date.now(); card.ivl = 30; card.due = spreadDue(7, 56); card.chk = 1; P.known++; }
   else if (how === "f4") { card.level = 4; card.st = 14; card.df = 5.5; card.seen = Date.now(); card.ivl = 14; card.due = spreadDue(4, 21); card.chk = 1; P.mid++; }
   else if (how === "f3") { card.level = 3; card.st = 7; card.df = 6; card.seen = Date.now(); card.ivl = 7; card.due = spreadDue(2, 10); P.unsure++; }
+  else if (how === "f1") { card.level = 1; card.st = 1; card.df = 7; card.seen = Date.now(); card.ivl = 1; card.due = today() + DAY; P.f1++; }
   else { card.pl = 1; P.unknown++; }
 }
 function renderPlace() {
   tick();
-  if (P.sample && P.total - P.queue.length === P.sample) {
+  if (P.sample && P.done === P.sample) {
     const rate = P.sk / P.sample; P.sample = 0;
     const bulk = rate >= 0.9 ? "known" : rate < 0.6 ? "unknown" : "";
-    if (bulk) { P.bulk = bulk; P.queue.splice(0).forEach(id => { const c = S.cards.find(x => x.id === id); if (c) placeCard(c, bulk); }); save(); }
+    const pend = []; // Wörter, die gerade nach „Weiß ich nicht“ wiederkommen, bleiben in der Schlange.
+    if (bulk) { P.bulk = bulk; P.queue = P.queue.filter(id => P.again.includes(id) || (pend.push(id), false)); pend.forEach(id => { const c = S.cards.find(x => x.id === id); if (c) placeCard(c, bulk); }); save(); }
   }
   if (!P.queue.length) return renderPlaceDone();
   const card = S.cards.find(c => c.id === P.queue[0]);
   if (!card) { P.queue.shift(); return renderPlace(); }
-  const k = P.total - P.queue.length, n = P.sample || P.total;
+  const k = P.done, n = P.sample || P.total, retry = P.again.includes(card.id);
   const vf = verbOf(card), right = vf ? verbSol(vf) : card.de;
   const opts = vf ? verbOpts(vf) : choiceOpts(card, card.de, "en-de", cardsL().filter(c => c.id !== card.id));
   app.replaceChildren(h(`
@@ -1788,7 +1790,7 @@ function renderPlace() {
       <div class="bar"><i style="width:${Math.round(k / n * 100)}%"></i></div><span class="small muted" style="font-variant-numeric:tabular-nums">${k}/${n}</span></div>
     ${kastenHtml(levelCounts(), true)}
     <div class="icard" id="icard">
-      <div class="spread"><span class="eyebrow">${P.sample ? "Stichprobe" : "Sortieren"}</span>${canHear() && !vf ? `<button class="speak" id="hear">${ICON.speaker}Anhören</button>` : ""}</div>
+      <div class="spread"><span class="eyebrow">${retry ? "Noch einmal" : P.sample ? "Stichprobe" : "Sortieren"}</span>${canHear() && !vf ? `<button class="speak" id="hear">${ICON.speaker}Anhören</button>` : ""}</div>
       <div class="q">${esc(vf ? vf[0] : card.en)}</div>
       <p class="muted small">${vf ? `${esc(vf[3])} · ${S.verbPP ? "Wie heißen die beiden anderen Formen?" : "Wie heißt die Vergangenheit?"}` : `Was heißt das? Tipp an${SR ? " oder sag es auf Deutsch" : ""}.`}</p>
       <div class="choices">${opts.map(o => `<button class="choice" data-o="${esc(o)}">${esc(o)}</button>`).join("")}</div>
@@ -1802,6 +1804,18 @@ function renderPlace() {
     stopListening(); $$("#icard button").forEach(b => b.disabled = true); tick();
     $$("[data-o]").forEach(b => { if (b.dataset.o === right) b.classList.add("right"); });
     if (btn && how === "unknown") btn.classList.add("wrong");
+    if (how === "ok" && retry) return done("f1");
+    if (how === "unknown") {
+      // Davids Wunsch: Auch bei „Weiß ich nicht“ die Lösung zeigen. Beim ersten Mal kommt das Wort ein paar Karten später wieder.
+      $("#icard > .row")?.remove();
+      $("#icard").append(h(`<div class="selfrate"><p style="text-align:center;margin:10px 0 6px">Richtig ist: <b>${esc(right)}</b></p>
+        <p class="small muted" style="text-align:center;margin:0 0 8px">${retry ? "Das lernst du nach und nach neu." : "Merk es dir, es kommt gleich noch einmal."}</p>
+        <div class="row" style="justify-content:center"><button class="btn" id="goon">Weiter</button></div></div>`));
+      if (canHear() && !vf) say(card.en);
+      $("#goon").onclick = () => retry ? done("unknown") : later();
+      $(".selfrate").scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+      return;
+    }
     if (how === "ok") {
       // Richtig: Das Kind sagt selbst, wie sicher es war. Erst das entscheidet das Fach.
       $("#icard > .row")?.remove();
@@ -1813,9 +1827,16 @@ function renderPlace() {
     }
     done(how);
   };
+  // Erstes „Weiß ich nicht“: noch nicht einsortieren, sondern 3 Karten später noch einmal fragen.
+  const later = () => {
+    $$("#icard button").forEach(b => b.disabled = true);
+    P.done++; P.again.push(card.id); P.queue.shift(); P.queue.splice(Math.min(3, P.queue.length), 0, card.id);
+    sound("tap"); renderPlace();
+  };
   const done = how => {
     $$("#icard button").forEach(b => b.disabled = true);
-    if (how !== "unknown") P.sk++;
+    if (!retry) P.done++;
+    if (how !== "unknown" && !retry) P.sk++;
     placeCard(card, how);
     P.queue.shift(); S.xp++; save();
     flyCard(0, card.level, how !== "unknown", card.en);
@@ -1837,7 +1858,7 @@ function renderPlaceDone() {
     <p class="eyebrow">${P.old ? "Alte Wörter sortiert" : `„${esc(P.unit)}“ sortiert`}</p>
     <div class="score">${P.known + P.mid + P.unsure}</div>
     <p>${P.known + P.mid + P.unsure === 1 ? "Wort kennst" : "Wörter kennst"} du schon.${P.bulk === "known" ? " Die Stichprobe saß fast komplett, darum gilt die ganze Unit als gekonnt." : P.bulk ? " Die Stichprobe war noch wackelig, darum lernst du den Rest der Unit nach und nach neu." : ""}</p>
-    <p class="muted small">Sofort gewusst (Fach 5): ${P.known}, kurz überlegt (Fach 4): ${P.mid}, unsicher (Fach 3): ${P.unsure}. Sie kommen verteilt über die nächsten Tage und Wochen zur Kontrolle.</p>
+    <p class="muted small">Sofort gewusst (Fach 5): ${P.known}, kurz überlegt (Fach 4): ${P.mid}, unsicher (Fach 3): ${P.unsure}${P.f1 ? `, beim zweiten Mal gewusst (Fach 1): ${P.f1}` : ""}. Sie kommen verteilt über die nächsten Tage und Wochen zur Kontrolle.</p>
     ${P.unknown ? `<p class="muted">${P.unknown} ${P.unknown === 1 ? "Wort lernst" : "Wörter lernst"} du neu, nach und nach, wenn Platz ist.</p>` : ""}
     ${kastenHtml(levelCounts())}
     ${P.newBadges.length ? `<div class="newbadges">${P.newBadges.map(b => `<div class="badge got"><span>${b.icon}</span><b>${esc(b.name)}</b></div>`).join("")}</div>` : ""}
