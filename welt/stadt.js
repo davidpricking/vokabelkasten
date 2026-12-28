@@ -3124,10 +3124,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     // geschnittene Kopien der Bauwerk-Materialien (Schnittebene = aktuelle Bauhöhe); nachts leuchtende Materialien bleiben in der Liste
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6), clones = new Map();
     const clip = c => { const arr = [].concat(c.material).map(m => { if (!clones.has(m)) { const q = m.clone(); q.clippingPlanes = [plane]; q.clipShadows = true; q.userData.side0 = m.side; clones.set(m, q);
-      q.onBeforeCompile = sh => { Object.assign(sh.uniforms, bauU); sh.vertexShader = "uniform mat4 uInv; varying vec3 vLP;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvLP = (uInv * modelMatrix * wq).xyz; }");
+      const eigen = m.userData.eigen && m.onBeforeCompile;                         // eigener Shader-Zusatz des Wahrzeichens (z. B. Nachtstrahler der Sagrada Família) bleibt erhalten
+      q.onBeforeCompile = (sh, r) => { if (eigen) eigen.call(q, sh, r); Object.assign(sh.uniforms, bauU); sh.vertexShader = "uniform mat4 uInv; varying vec3 vLP;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvLP = (uInv * modelMatrix * wq).xyz; }");
         sh.fragmentShader = "uniform float uCutA; uniform float uCutT; uniform sampler2D uZone; uniform vec4 uGrid; varying vec3 vLP;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nfloat bCut = texture2D(uZone, (vLP.xz - uGrid.xy) / uGrid.zw).r > .5 ? uCutT : uCutA; if (vLP.y > bCut) discard;")
           .replace("#include <color_fragment>", "#include <color_fragment>\n{ float f = smoothstep(bCut - 1.8, bCut - .3, vLP.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.0, .9, .72) + vec3(.03, .02, 0.0), f * .85); }"); };   // Bauphasen-Schnitt je Zone + frische Steine sandfarben
-      q.customProgramCacheKey = () => "bau-frisch";
+      q.customProgramCacheKey = () => "bau-frisch" + (m.userData.eigen || "");
       const gl = glowing.find(x => x[0] === m); if (gl) glowing.push([q, gl[1]]); } return clones.get(m); }); c.material = Array.isArray(c.material) ? arr : arr[0]; };
     o.traverse(c => { if (c.isMesh && !c.userData.siteOwn) clip(c); });
     const s = { o, mk, g, plane, bauU, cutAt, hasT, Hn, phase: -1, flood, occ, ix0, ix1, iz0, iz1, clones: [...clones.values()], spots, poles, planks, rails, workers, crew, cranes, lo, hi, BH, CS, cx, cz, p: -1, force: null, finished: false, fall: 0, sparkT: 0 };
