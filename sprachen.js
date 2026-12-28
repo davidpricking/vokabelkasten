@@ -134,6 +134,27 @@ window.SPRACHEN = {
     welt: "paris", weltName: "Paris-Welt", weltOrt: "in Montmartre", weltViertel: 6, weltSay: "fr-FR",   // Paris-Welt: zuerst Montmartre (welt/paris.js)
     meilen: { ...MEILEN, 300: "300 Wörter! Damit kommst du in Paris durch einen ganzen Tag.", 400: "400 Wörter! Französische Lieder ergeben langsam Sinn." }
   },
+  es: { id: "es", farbe: "#B5121B", tasten: ["á", "é", "í", "ó", "ú", "ñ", "ü", "¿", "¡"],
+    album: [
+    { name: "Madrid", key: "madrid", say: "es-ES", bg: "#C60B1E,#7A0610", st: [
+      ["e_tapas", "las tapas", "kleine Häppchen", "🍢", 0], ["e_churros", "los churros", "Spritzgebäck", "🥨", 0], ["e_metro", "el metro", "die U-Bahn", "🚇", 0],
+      ["e_plaza", "la plaza", "der Platz", "⛲", 0], ["e_parque", "el parque", "der Park", "🌳", 0], ["e_museo", "el museo", "das Museum", "🖼️", 0],
+      ["e_palacio", "el palacio", "der Palast", "🏰", 1], ["e_futbol", "el fútbol", "der Fußball", "⚽", 1], ["e_oso", "el oso y el madroño", "der Bär mit dem Erdbeerbaum (Wahrzeichen Madrids)", "🐻", 1],
+      ["e_flamenco", "el flamenco", "der Flamenco", "💃", 2]] },
+    { name: "La comida", say: "es-ES", bg: "#F4A300,#A35A00", st: [
+      ["e_manzana", "la manzana", "der Apfel", "🍎", 0], ["e_naranja", "la naranja", "die Orange", "🍊", 0], ["e_pan", "el pan", "das Brot", "🍞", 0],
+      ["e_leche", "la leche", "die Milch", "🥛", 0], ["e_queso", "el queso", "der Käse", "🧀", 0], ["e_helado", "el helado", "das Eis", "🍨", 0],
+      ["e_tortilla", "la tortilla", "das Kartoffelomelett", "🍳", 1], ["e_aceitunas", "las aceitunas", "die Oliven", "🫒", 1], ["e_sandia", "la sandía", "die Wassermelone", "🍉", 1],
+      ["e_paella", "la paella", "die Paella (Reispfanne)", "🥘", 2]] },
+    { name: "Los animales", say: "es-ES", bg: "#2A9D8F,#135C54", st: [
+      ["e_gato", "el gato", "die Katze", "🐈", 0], ["e_perro", "el perro", "der Hund", "🐕", 0], ["e_pajaro", "el pájaro", "der Vogel", "🐦", 0],
+      ["e_pez", "el pez", "der Fisch", "🐟", 0], ["e_caballo", "el caballo", "das Pferd", "🐴", 0], ["e_burro", "el burro", "der Esel", "🫏", 0],
+      ["e_toro", "el toro", "der Stier", "🐂", 1], ["e_tortuga", "la tortuga", "die Schildkröte", "🐢", 1], ["e_delfin", "el delfín", "der Delfin", "🐬", 1],
+      ["e_lince", "el lince ibérico", "der Pardelluchs (nur in Spanien)", "🐆", 2]] }
+    ],
+    welt: null,   // noch keine Spanisch-Welt
+    meilen: { ...MEILEN, 300: "300 Wörter! Damit kommst du in Madrid durch einen ganzen Tag.", 400: "400 Wörter! Spanische Lieder ergeben langsam Sinn." }
+  },
   // Andere Sprachen: neutrale Texte, Album wie bisher
   andere: { id: "andere", farbe: "#1F4E5F", album: ALBUM_EN, welt: null, meilen: { ...MEILEN, 300: "300 Wörter! Damit kommst du im Urlaub durch einen ganzen Tag.", 400: "400 Wörter! Lieder ergeben langsam Sinn." } }
 };
