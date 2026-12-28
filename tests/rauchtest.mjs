@@ -124,7 +124,8 @@ await test("Sicherung einspielen: prüfen, nachfragen, vorher sichern", async ({
   await page.waitForSelector(".status", { timeout: 3000 });
   ok(/keine Sicherung/.test(await page.textContent(".status")), "kaputte Datei wird abgelehnt");
   const backup = { schema: 2, name: "Testkind", onboarded: true, cards: [...Array(30)].map((_, i) => ({ id: "k" + i, en: "word" + i, de: "Wort " + i, unit: "Unit 1", level: 2, due: 0 })), log: { "2026-09-01": { sec: 300, ans: 20 } }, xp: 77 };
-  await page.setInputFiles("#importFile", { name: "sicherung.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  ok(!await page.getAttribute("#importFile", "accept"), "Dateiauswahl sperrt keine Dateitypen (Android)");
+  await page.setInputFiles("#importFile", { name: "sicherung.json.bin", mimeType: "application/octet-stream", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.waitForSelector("#rsYes", { timeout: 3000 });
   ok(/30 Wörter/.test(await page.textContent("#app")), "Rückfrage zeigt, was in der Datei steckt");
   const dl = page.waitForEvent("download", { timeout: 3000 }).catch(() => null);
@@ -203,7 +204,7 @@ await test("Spanisch: Grammatik passt sich dem Schulbuch an, Lernstand bleibt", 
       const q = document.querySelector(".gq").textContent.replace(/\s+/g, " ").trim(), T = window.GRAMMAR.Spanisch.topics.find(t => t.id === "es_art_def").tasks;
       const click = s => document.querySelector(s).click(), a = T.find(a => a[0] !== "order" && a[1].replace("___", "").replace(/\s+/g, " ").trim() === q) || T.find(a => a[0] === "order");
       if (a[0] === "pick") { [...document.querySelectorAll(".choice")].find(b => b.textContent === a[2][0]).click(); click("#chk"); }
-      else if (a[0] === "gap") { document.querySelector("#ans").value = a[2]; click("#f button"); }
+      else if (a[0] === "gap") { document.querySelector("#ans").value = a[2]; click("#f button[type=submit]"); }
       else { a[1].split("|")[0].replace(/[.?]$/, "").split(" ").forEach(w => [...document.querySelectorAll("[data-take]")].find(b => b.textContent.toLowerCase() === w.toLowerCase()).click()); click("#chk"); }
     });
     await page.click("#next");
@@ -217,6 +218,26 @@ await test("Spanisch: Grammatik passt sich dem Schulbuch an, Lernstand bleibt", 
   await page.selectOption("#gbuch", "ohne");
   ok(await page.isVisible('[data-topic="es_pres_ar"]') && !await page.locator(".gband").count(), "ohne Buch nach Themen geordnet");
   const s = await langState(page); ok(s.cards.find(c => c.id === "es0").level === 2, "Wörter unverändert");
+});
+
+await test("Spanisch: Kasten für unregelmäßige Verben", async ({ page }) => {
+  await onboard(page, 2);
+  await page.click("#verbMenu");
+  await page.click('[data-vplus="tener"]');
+  ok(await page.isVisible("#verbGo") && !await page.locator('[data-vplus="tener"]').count(), "Verb ohne eigene Vokabeln ausgewählt");
+  await page.click("#verbGo"); await page.click("#frgo");
+  for (const f of ["tengo", "tienes", "tiene", "tenemos", "tenéis", "tienen"]) await page.locator(".frchip", { hasText: new RegExp(`^${f}$`) }).click();
+  await page.waitForSelector("#next");
+  ok((await page.textContent(".frtab")).includes("nosotros/-as"), "Reihe mit spanischen Personen gebaut");
+  // Eigene Vokabeln freigeschaltet: Das Verb kommt von selbst dazu, die Vergangenheit erst mit ihrem Grammatikthema
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find(k => k.startsWith("vokabelkasten.sprache.")), s = JSON.parse(localStorage[k]), l = s.langs.find(x => x.kind !== "verbs"); s.cur = l.id;
+    [["hacer (irr.) (algo)", "machen", "Unidad 4"], ["la playa", "der Strand", "Unidad 7"]].forEach(([en, de, unit], i) => s.cards.push({ id: "ev" + i, en, de, unit, book: "¡Vamos! ¡Adelante! 1", part: "B", lang: l.id, level: 1, due: 0 }));
+    l.paused = ["Unidad 7"]; localStorage[k] = JSON.stringify(s);
+  });
+  await page.reload(); if (await page.isVisible(".starttile")) await page.click(".starttile"); await page.waitForSelector("#verbMenu");
+  const fv = (await langState(page)).cards.filter(c => c.fv).map(c => c.fv);
+  ok(fv.includes("tener") && fv.includes("hacer") && !fv.includes("hacer (indefinido)"), "Verb aus den Vokabeln kommt dazu, Vergangenheit wartet");
 });
 
 await browser.close();
