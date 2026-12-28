@@ -3383,6 +3383,8 @@ function drawTask(task, area, done) {
       $$(".choice", area).forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", x === b); });
       if (gap) { gap.textContent = opts[+b.dataset.k]; gap.classList.add("filled"); }
       $("#chk", area).disabled = false;
+      // Wer schon gewählt hat, soll nicht aus Versehen „Weiß ich nicht“ treffen (lag direkt unter „Prüfen“).
+      $("#ggive", area).hidden = true;
     });
     $("#chk", area).onclick = () => {
       if (!sel) return;
@@ -3396,7 +3398,9 @@ function drawTask(task, area, done) {
     $("#ggive", area).onclick = () => {
       $$(".choice, #chk", area).forEach(x => { x.disabled = true; if (opts[+x.dataset.k] === right) x.classList.add("right"); });
       $("#chk", area).hidden = true; $("#ggive", area).hidden = true;
-      if (gap) { gap.textContent = right; gap.classList.add("filled", "bad"); }
+      if (sel) sel.classList.remove("sel");
+      // Lösung zeigen, aber nicht durchstreichen: Durchgestrichen sah aus, als sei die richtige Antwort falsch.
+      if (gap) { gap.textContent = right; gap.classList.add("filled"); }
       done(false, q.includes("___") ? q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", right) : right, task[3]);
     };
   } else if (type === "gap") {
