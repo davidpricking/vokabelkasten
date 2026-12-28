@@ -2552,7 +2552,26 @@ async function renderShare(unit) {
 // ---------- Grammatik: erst erklären, dann üben ----------
 const GRAM = window.GRAMMAR || {};
 let G = null;
-function gData() { return GRAM[L().name]; }
+function gData() { const d = GRAM[L().name]; if (d && d.books) gBuch(d); return d; }
+// Grammatik für mehrere Schulbücher (grammatik-es.js): Die Themen bleiben gleich, das Buch bestimmt nur Reihenfolge und Freischaltung.
+// Gewähltes Buch: gbuch an der Sprache ("ohne" = nach Themen). Ohne Wahl zählt das Buch, aus dem Wörter im Kasten liegen.
+function gBuchKey(d) {
+  const g = L().gbuch; if (g === "ohne" || d.books.some(b => b.key === g)) return g;
+  const b = d.books.find(b => cardsL().some(c => String(c.book || "").startsWith(b.name))); return b ? b.key : "ohne";
+}
+function gBuch(d) {
+  const key = gBuchKey(d); if (d.buch === key) return; d.buch = key;
+  const b = d.books.find(x => x.key === key), rest = new Set(d.topics), order = [];
+  if (!b) { d.bands = d.groups.map(([id, label]) => ({ id, label })); d.topics.forEach(t => { t.band = t.grp; delete t.part; }); return; }
+  d.bands = b.units.map(([n, label]) => ({ id: `${key}-${n}`, group: b.name, label }));
+  b.units.forEach(([n, , u]) => Object.entries(typeof u === "string" ? { "": u } : u).forEach(([part, ids]) => ids.split(" ").forEach(id => {
+    const t = d.topics.find(x => x.id === id); if (!t) return;
+    t.band = `${key}-${n}`; if (part) t.part = part; else delete t.part; rest.delete(t); order.push(t);
+  })));
+  d.bands.push({ id: "mehr", group: b.name, label: "Mehr üben" });   // Themen, die dieses Buch nicht nennt
+  rest.forEach(t => { t.band = "mehr"; delete t.part; order.push(t); });
+  d.topics = order;
+}
 // Themen mit gen (grammatik-fr.js): Aufgaben entstehen aus den freigeschalteten Wörtern. Neu berechnet nur,
 // wenn sich die freigeschalteten Wörter ändern, damit die Fragennummern einer laufenden Runde stabil bleiben.
 let gGenKey = "";
@@ -2586,8 +2605,12 @@ function gBandCards(id) {
   if (m) { const bk = new RegExp(`^Camden Town ${m[1] || 5}`), re = new RegExp(`^Theme ${m[2]}\\b`); return cardsL().filter(c => bk.test(c.book || "") && re.test(c.unit)); }
   m = /^ap(\d)-(\d+)$/.exec(id || "");
   if (m) return cardsL().filter(c => c.book === `À plus! ${m[1]}` && c.unit === `Unité ${m[2]}`);
+  const d = GRAM[L().name], b = d && d.books && d.books.find(x => String(id || "").startsWith(x.key + "-"));
+  if (b) { const u = b.units.find(x => `${b.key}-${x[0]}` === id); return cardsL().filter(c => String(c.book || "").startsWith(b.name) && c.unit === u[1]); }
   return null;
 }
+// Name eines Abschnitts: Volet (À plus!), Part (Camden Town), Teil (Spanischbücher)
+function gPart(p) { return /^V\d$/.test(p) ? `Volet ${p.slice(1)}` : (gData() || {}).books ? (p === "PP" ? "Einstieg" : `Teil ${p}`) : `Part ${p}`; }
 function gUnlocked(t) {
   const cs = gBandCards(t.band); if (!cs) return true;
   if (!cs.length) return true;
@@ -3140,13 +3163,15 @@ function renderGrammar() {
   const d = gData(), st = gStore();
   const state = {}; d.bands.forEach(b => state[b.id] = gTheme(b));
   const current = {}; d.bands.forEach(b => { if (b.group && state[b.id] === "reached" && d.topics.some(t => t.band === b.id)) current[b.group] = b.id; });
+  // Buch gewählt, aber keine Wörter daraus im Kasten: die erste Unidad ist offen
+  if (d.books && d.bands[0].group && d.bands.every(b => state[b.id] === "none" || !state[b.id])) current[d.bands[0].group] = d.bands[0].id;
   let group = null;
   const star = t => `<span class="gstars" aria-label="${st[t.id] ? `beste Runde ${Math.round(st[t.id].best * 100)} Prozent` : "noch nicht geübt"}">${st[t.id] ? gStars(st[t.id]) : "neu"}</span>`;
   const item = (t, sub) => {
-    const lock = !gUnlocked(t) || !!t.need, pname = p => /^V\d$/.test(p) ? `Volet ${p.slice(1)}` : `Part ${p}`;
-    return `<button class="gtopic${lock ? " glocked" : ""}" data-topic="${t.id}"><span><b>${esc(t.t)}</b><span class="muted small">${sub || esc(t.de)}${t.rez ? " · erkennen" : ""}${!gUnlocked(t) ? ` · ${t.part ? `ab ${pname(t.part)}` : "noch nicht dran"}` : t.need ? ` · ${esc(t.need)}` : ""}</span></span>${star(t)}</button>`;
+    const lock = !gUnlocked(t) || !!t.need;
+    return `<button class="gtopic${lock ? " glocked" : ""}" data-topic="${t.id}"><span><b>${esc(t.t)}</b><span class="muted small">${sub || esc(t.de)}${t.rez ? " · erkennen" : ""}${!gUnlocked(t) ? ` · ${t.part ? `ab ${gPart(t.part)}` : "noch nicht dran"}` : t.need ? ` · ${esc(t.need)}` : ""}</span></span>${star(t)}</button>`;
   };
-  const withParts = ts => { let last; return ts.map(t => { const p = t.part || ""; const head = p !== last ? `<p class="gpart">${/^V\d$/.test(p) ? `Volet ${p.slice(1)}` : p ? `Part ${p}` : "Intro"}</p>` : ""; last = p; return head + item(t); }).join(""); };
+  const withParts = ts => { let last; return ts.map(t => { const p = t.part || ""; const head = p !== last && (p || !d.books) ? `<p class="gpart">${p ? gPart(p) : "Intro"}</p>` : ""; last = p; return head + item(t); }).join(""); };
   const bands = d.bands.map(b => {
     const ts = d.topics.filter(t => t.band === b.id);
     const rev = (b.review || []).map(id => d.topics.find(t => t.id === id)).filter(t => t && gReady(t));
@@ -3154,17 +3179,19 @@ function renderGrammar() {
     const head = b.group && b.group !== group ? `<h2 class="ggroup">${esc(b.group)}</h2>` : "";
     group = b.group || null;
     const ready = ts.filter(t => gReady(t) || (t.gen && t.explain));
+    const li = t => `<li>${esc(t.t)} <span class="muted">· ${esc(t.de)}${t.rez ? " · erkennen" : ""}${t.g8 ? " · nur G8" : ""}</span></li>`;
     if (b.group) {
       const list = ts.length ? ready : rev, done = list.filter(t => st[t.id]).length;
       const info = !list.length ? "Übungen folgen" : state[b.id] === "later" ? "noch nicht dran" : ts.length ? `${done} von ${list.length} geübt` : "Wiederholung";
       const open = gOpen.has(b.id) || current[b.group] === b.id;
       const revHtml = rev.map(t => item(t, `Wiederholung · ${esc(t.de)}`)).join("");
-      const body = ts.length ? withParts(ready) + (rev.length ? `<p class="gpart">Wiederholung</p>${revHtml}` : "") : revHtml;
+      const folgt = d.books ? ts.filter(t => !ready.includes(t)) : [];
+      const soon = folgt.length ? `<p class="gpart">Übungen folgen</p><ul>${folgt.map(li).join("")}</ul>` : "";
+      const body = ts.length ? withParts(ready) + (rev.length ? `<p class="gpart">Wiederholung</p>${revHtml}` : "") + soon : revHtml;
       return `${head}<details class="gband${state[b.id] === "later" ? " glater" : ""}" data-band="${b.id}"${open ? " open" : ""}><summary><b>${esc(b.label)}</b><span class="muted small">${info}</span></summary>
         ${b.note ? `<p class="muted small">${esc(b.note)}.</p>` : ""}<div class="gtopics">${body}</div></details>`;
     }
     const H = "h2";
-    const li = t => `<li>${esc(t.t)} <span class="muted">· ${esc(t.de)}${t.rez ? " · erkennen" : ""}${t.g8 ? " · nur G8" : ""}</span></li>`;
     return ready.length
       ? `${head}<section><div class="spread"><${H}>${esc(b.label)}</${H}><span class="muted small">${ready.filter(t => st[t.id]).length}/${ready.length}</span></div>
           ${b.note ? `<p class="muted small">${esc(b.note)}.</p>` : ""}
@@ -3174,9 +3201,11 @@ function renderGrammar() {
   }).join("");
   app.replaceChildren(h(`
     <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Grammatik ${esc(L().name)}</h2></div>
+    ${d.books ? `<label class="small" for="gbuch">Mein Schulbuch</label><select id="gbuch">${[...d.books.map(b => [b.key, b.name]), ["ohne", "Kein Buch (nach Themen)"]].map(([k, n]) => `<option value="${k}"${k === d.buch ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""}
     ${bands}
     <p class="muted small">Grundlage: ${esc(d.source)}.</p>`));
   $("#back").onclick = renderHome;
+  if ($("#gbuch")) $("#gbuch").onchange = e => { L().gbuch = e.target.value; save(); renderGrammar(); };
   $$("[data-topic]").forEach(b => b.onclick = () => renderTopic(b.dataset.topic));
   $$("details.gband").forEach(x => x.ontoggle = () => { x.open ? gOpen.add(x.dataset.band) : gOpen.delete(x.dataset.band); });
   window.scrollTo(0, 0);
