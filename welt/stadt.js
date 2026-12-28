@@ -242,10 +242,10 @@ const CSS = `
 .stw .s-rl.found small{color:#DDE4F5}
 .stw .s-fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:8}
 .stw .s-fade.on{opacity:1}
-.stw .s-geh{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:none;justify-content:center;gap:14px;z-index:9;pointer-events:none}
+.stw .s-geh{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:none;justify-content:center;gap:10px;z-index:9;pointer-events:none}
 .stw.gehen .s-geh{display:flex}.stw.gehen .s-bottom,.stw.gehen #s-dist,.stw.gehen #s-find{display:none}.stw.gehen .s-sheet.on~.s-geh{display:none}
 .stw .s-geh .s-btn{pointer-events:auto;min-width:62px;height:62px;font-size:26px;border-radius:31px;touch-action:none}
-.stw .s-geh #s-gvor{min-width:120px;font-size:20px}.stw .s-geh #s-gvor.an{background:#1C3F94;color:#fff}
+.stw .s-geh #s-gvor{min-width:120px;font-size:20px}.stw .s-geh #s-gtempo{font-size:24px}.stw .s-geh #s-gvor.an{background:#1C3F94;color:#fff}
 .stw .s-load{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
 .stw .s-lade{z-index:30;background:#7FB2E5;align-content:center;gap:14px;text-align:center;padding:24px;transition:opacity .5s}.stw .s-lade.weg{opacity:0;pointer-events:none}
 .stw .s-startbild{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}.stw .s-lade.bild{align-content:end;padding-bottom:max(72px,calc(env(safe-area-inset-bottom) + 60px));text-shadow:0 1px 6px rgba(0,0,0,.8)}
@@ -3761,7 +3761,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     <div class="s-banner" id="s-banner"></div>
     <div class="s-room" id="s-room" hidden><div class="s-labels" id="s-rlabels"></div><div class="s-top"><button class="s-btn" id="s-out" style="pointer-events:auto">← Raus</button><div class="s-sign"><span id="s-rtitle"></span><small id="s-rcount"></small></div></div></div>
     <div class="s-fade" id="s-fade"></div>
-    <div class="s-geh" id="s-geh"><button class="s-btn" id="s-gdreh" aria-label="Umdrehen">↺</button><button class="s-btn" id="s-gvor" aria-label="Gehen (gedrückt halten)">▲ Gehen</button><button class="s-btn" id="s-gaus" aria-label="Spazieren beenden">✕</button></div>`);
+    <div class="s-geh" id="s-geh"><button class="s-btn" id="s-gdreh" aria-label="Umdrehen">↺</button><button class="s-btn" id="s-gvor" aria-label="Gehen (gedrückt halten)">▲ Gehen</button><button class="s-btn" id="s-gtempo" aria-label="Tempo wechseln">🚶</button><button class="s-btn" id="s-gaus" aria-label="Spazieren beenden">✕</button></div>`);
   const $ = s => el.querySelector(s);
   // Die beiden unteren Kacheln lassen sich einklappen (David 24.12.); dann steht dort ein halb durchsichtiger Knopf, der sagt, was dahinter steckt. Das Gerät merkt es sich.
   const KLAPP = "vokabelkasten.welt.klapp", zu = new Set(); try { (localStorage.getItem(KLAPP) || "").split(",").forEach(k => k && zu.add(k)); } catch (e) {}
@@ -3911,6 +3911,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
 
   // ---------- Spazieren (David 22.12.2026): auf Augenhöhe die Straßen entlang gehen ----------
   // Straßen (OSM) als Netz: Knoten auf 0,5-m-Raster zusammengelegt. Gehen folgt der Straße; an Kreuzungen geht es in die Straße, in die man schaut.
+  // Tempo beim Spazieren (David 28.12.2026: „sehr sehr langsam“): Gehen, Rennen, Fahrrad; der Knopf wechselt, die Wahl bleibt gespeichert
+  const GEHTEMPO = [["🚶", "Gehen", 5], ["🏃", "Rennen", 10], ["🚲", "Fahrrad", 20]], GEHTEMPO_K = "vokabelkasten.welt.gehtempo";
+  let gehTempo = 0; try { gehTempo = clamp(+localStorage.getItem(GEHTEMPO_K) || 0, 0, GEHTEMPO.length - 1); } catch (e) {}
   const geh = { an: false, yaw: 0, pitch: -.05, zieh: 0, v: 0, ziel: 0, a: null, b: null, s: 0, y: 0, netz: null, f: null, soll: 0, seit: 99, fuss: null, px: 0, pz: 0, ox: 0, oz: 0 };   // f: {x, z, weg}, solange man frei neben den Straßen geht
   function gehNetz() { if (geh.netz) return geh.netz; const K = new Map(), kn = (x, z) => { const k = Math.round(x * 2) * 100003 + Math.round(z * 2); let n = K.get(k); if (!n) K.set(k, n = { x, z, nb: [] }); return n; };
     data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) { const a = kn(p[k - 1][0], p[k - 1][1]), b = kn(p[k][0], p[k][1]); if (a !== b && !a.nb.includes(b)) { a.nb.push(b); b.nb.push(a); const w = r[1] >= 1 && r[1] <= 3 ? r[0] / 10 : 0; (a.w ||= new Map()).set(b, w); (b.w ||= new Map()).set(a, w); } } });
@@ -4012,7 +4015,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (let n = 0; n < 12 && !hausBei(m.x, m.z) && !ok(m.x, m.z, geh.ox, geh.oz); n++) { geh.ox *= .75; geh.oz *= .75; } }
   function gehStep(dt) {
     const jetzt = performance.now(); if (dt > 0) dt = Math.min(.25, (jetzt - (geh.t0 || jetzt)) / 1000) || dt; geh.t0 = jetzt;   // echte Zeit: auch bei wenig Bildern pro Sekunde gleich schnell
-    geh.v += (geh.ziel * 5 - geh.v) * Math.min(1, dt * 4);    // 5 m/s, weich anfahren und bremsen
+    const vmax = GEHTEMPO[gehTempo][2]; geh.v += (geh.ziel * vmax - geh.v) * Math.min(1, dt * (vmax > 5 ? 2.5 : 4));    // 5, 10 oder 20 m/s, weich anfahren und bremsen
     let weg = geh.v * dt, n = 0; geh.seit += weg;
     if (geh.f) { if (weg > .001) freiSchritt(weg); weg = 0; }
     if (weg > .001 && !geh.f) { const p = gehMitte(); if (!wegFrei(p.x, p.z, richtung(geh.a, geh.b), weg + .5, true)) { weg = 0; geh.v = 0; } }   // Wand oder Zaun quer über dem Weg
@@ -4026,13 +4029,16 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (!geh.f && geh.v > .3 && geh.zieh <= 0) geh.yaw += winkel(geh.yaw, richtung(geh.a, geh.b)) * Math.min(1, dt * 2.5);   // Blick folgt der Straße, solange man nicht selbst dreht
     if (!geh.f) seitlich(dt > 0 ? Math.min(1, dt * 2.5) : 0);
     const p = gehPos(), gx = clamp(p.x, -EXTW, EXTW), gz = clamp(p.z, -EXTW, EXTW); geh.fuss = fussBei(gx, gz, geh.fuss ?? hAt(gx, gz)); geh.px = p.x; geh.pz = p.z; const gy = geh.fuss + 1.6; geh.y += (gy - geh.y) * Math.min(1, dt * 8 || 1);
-    const bob = Math.sin(T * 9) * Math.min(1, geh.v / 5) * .04;
+    const bob = Math.sin(T * 9) * Math.min(1, geh.v / 5) * .04 * (gehTempo === 2 ? .25 : 1);   // auf dem Fahrrad wippt es kaum
+    const fov = 42 + clamp((geh.v - 5) / 15, 0, 1) * 8; if (Math.abs(camera.fov - fov) > .05) { camera.fov = fov; camera.updateProjectionMatrix(); }   // schneller: Blick etwas weiter
     camera.position.set(p.x, geh.y + bob, p.z); const cp = Math.cos(geh.pitch);
     camera.lookAt(p.x + Math.sin(geh.yaw) * cp, geh.y + bob + Math.sin(geh.pitch), p.z + Math.cos(geh.yaw) * cp);
     cam.tx = p.x; cam.tz = p.z; }
   { const vor = $("#s-gvor"), los = e => { e.preventDefault(); gehLos(); vor.classList.add("an"); try { vor.setPointerCapture(e.pointerId); } catch (x) {} }, halt = () => { geh.ziel = 0; vor.classList.remove("an"); };
     vor.addEventListener("pointerdown", los); vor.addEventListener("pointerup", halt); vor.addEventListener("pointercancel", halt); vor.addEventListener("lostpointercapture", halt);
     $("#s-gdreh").onclick = () => { if (geh.f) { geh.yaw += Math.PI; return; } const a = geh.a; geh.a = geh.b; geh.b = a; geh.s = Math.max(0, gehPos().L - geh.s); geh.yaw += Math.PI; geh.zieh = .6; geh.seit = 99; };
+    const tb = $("#s-gtempo"), tz = () => { const [ic, na] = GEHTEMPO[gehTempo]; tb.textContent = ic; tb.title = tb.ariaLabel = `Tempo: ${na} (tippen zum Wechseln)`; };
+    tb.onclick = () => { gehTempo = (gehTempo + 1) % GEHTEMPO.length; try { localStorage.setItem(GEHTEMPO_K, gehTempo); } catch (e) {} tz(); api.sound?.("tap"); }; tz();
     $("#s-gaus").onclick = gehenAus; $("#s-gehen").onclick = gehenAn; }
 
   // ---------- Antippen ----------
