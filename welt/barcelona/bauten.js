@@ -24,7 +24,7 @@ export function bauten({ THREE, C, glowing, netz }) {
       const g = new THREE.Group(), geo = netz("sagrada"); g.userData.top = 172; if (!geo) return g;
       const o = new THREE.Mesh(geo, stein()); o.castShadow = o.receiveShadow = true; o.userData.netz = true; g.add(o);
       // aus der Nähe: Fassadenteile mit Farb- und Formbild statt der groben Dreiecke
-      g.userData.fein = { teile: ["portal", "seiten"], r: 230, netz: o, rumpf: netz.rumpf("sagrada"), stoff };
+      g.userData.fein = { teile: ["portal", "seiten", "gruppen"], r: 230, netz: o, rumpf: netz.rumpf("sagrada"), stoff };
       return g;
     }
   };

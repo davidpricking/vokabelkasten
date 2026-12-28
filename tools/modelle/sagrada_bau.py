@@ -306,41 +306,19 @@ g.wand((XG - 2.2, -19.5), (XG - 2.2, 19.5), [(0, 0), (39, 0), (39, 22), (30, 33)
 RL = np.load(os.path.join(TEILE, 'seiten.npz'))                                                         # Seitenportale und Giebel aus sagrada_relief.py: hier grob, in der Nähe fein
 g.fern = True
 for k in range(3): g.netz((RL[f'V{k}'] - [.06, 0, 0], RL[f'F{k}'], RL[f'C{k}']))
+GP = np.load(os.path.join(TEILE, 'gruppen.npz'))                                                        # Figurengruppen aus sagrada_gruppen.py
+for k in range(len(GP.files) // 3): g.netz((GP[f'V{k}'], GP[f'F{k}'], GP[f'C{k}']))
 g.fern = False
 def vorn(k, y, z):                                                                                      # vorderster Punkt des Reliefs an einer Stelle
     h, o = RL[f'h{k}'], RL[f'o{k}']; i, j = int((y - o[0]) / .1), int((z - o[1]) / .1); return 37.4 + float(h[min(max(j, 0), len(h) - 1), min(max(i, 0), h.shape[1] - 1)])
-FS = H('#F0DCB2'); GRUENSPAN = H('#4F8E78')
-def kind(x, y, z, h): falten(x, y, z, h, FS * 1.03, 0, .2, y)
-def esel(x, y, z, r, farbe):                                                                            # Blick entlang y in Richtung r
-    g.stab((x, y - .75 * r, z + 1.12), (x, y + .6 * r, z + 1.16), .36, .33, 9, farbe, ((.3, .42), (.7, .4)))
-    for a in (-.65, .5):
-        for b in (-.17, .17): g.stab((x + b, y + a * r, z + 1.0), (x + b * 1.1, y + (a + .06) * r, z), .14, .07, 6, farbe, ((.5, .08),))
-    g.stab((x, y + .55 * r, z + 1.25), (x + .06, y + 1.02 * r, z + 1.75), .25, .17, 7, farbe); g.stab((x + .06, y + .95 * r, z + 1.82), (x + .1, y + 1.45 * r, z + 1.5), .19, .1, 7, farbe * 1.04)
-    for b in (-.1, .12): g.stab((x + b, y + .95 * r, z + 1.9), (x + b * 1.8, y + .84 * r, z + 2.3), .07, .02, 5, farbe)
-    g.stab((x, y - .74 * r, z + 1.3), (x, y - .95 * r, z + .6), .05, .04, 4, farbe)
+FS = H('#F2D6A2'); GRUENSPAN = H('#4F8E78')
 def posaune(x, y, z, r):                                                                                # Engel mit langer Bronzeposaune
     falten(x, y, z, 2.7, FS, .5 * r, .9, y); fluegel(x - .1, y, z + 1.9, pi, 1.3, FS * .97); g.stab((x + .25, y + .1 * r, z + 2.42), (x + 1.6, y + 3.0 * r, z + 2.9), .045, .06, 6, GRUENSPAN); g.stab((x + 1.6, y + 3.0 * r, z + 2.9), (x + 1.78, y + 3.35 * r, z + 2.95), .07, .22, 8, GRUENSPAN)
 def sockel(k, y, z, b=.55): x = vorn(k, y, z) ; g.dreh(x + .1, y, [(.06, z - .75), (.2, z - .6), (.24, z - .42), (b * .8, z - .2), (b, z - .12), (b, z)], 12, ALT * .96); return x + .15
 for ym in (-13.4, 13.4): g.wand((XG + 1.5, ym - 2.3), (XG + 1.5, ym + 2.3), lanzette(2.3, 0, 4.6, 6.0), [rechteck(.75, 2.2, .1, 3.5), rechteck(2.4, 3.85, .1, 3.5)] + rosette(2.3, 4.4, .6, 8), ALT * .85, H('#4F7052'), .06)      # Türen, grün wie das bronzene Efeulaub
-# Portal der Hoffnung (links): Flucht nach Ägypten, Josef mit dem Kind, der Soldat des Herodes, oben Josef im Boot der Kirche
-ym = -13.4; zb = 5.28; xb = 39.15
-esel(xb + .35, ym - 3.0, zb, -1, ALT * 1.06); falten(xb + .3, ym - 2.95, zb + 1.0, 1.75, FS, .1, .3, 1, 3); kind(xb + .55, ym - 2.95, zb + 1.75, .7); falten(xb + .55, ym - 1.75, zb + .1, 2.45, FS, .3, .5, 2, 2); falten(xb + .3, ym - 4.55, zb, 2.5, FS, .5, .5, 5)
-falten(xb + .3, ym + 3.75, zb, 2.75, FS, -.4, .9, 3); g.stab((xb + .85, ym + 3.6, zb + 2.0), (xb + 1.0, ym + 2.85, zb + 1.1), .035, .02, 4, H('#5C5A55')); falten(xb + .5, ym + 2.45, zb - .75, 2.3, FS, .7, .8, 4, 3); kind(xb + .6, ym + 3.1, zb - .1, .8)
-falten(38.6, ym - .3, 6.85, 2.7, FS, .3, .35, 6, 2); kind(38.75, ym + .42, 6.95, 1.75)
-for q, z in ((-2.75, 9.9), (2.75, 9.9)): falten(sockel(0, ym + q, z), ym + q, z, 2.3, FS, -.3 * np.sign(q), .4, q, 2 if q < 0 else 1)
-def boot(x, y, z):
-    n = 12; V, F = [], []
-    for i in range(n + 1): t = 2 * i / n - 1; b = .75 * (1 - abs(t) ** 2.4); hh = .95 + .55 * abs(t) ** 3; V += [(x - b, y + 1.75 * t, z + hh), (x, y + 1.55 * t, z), (x + b, y + 1.75 * t, z + hh)]
-    for i in range(n): a = 3 * i; F += [[a, a + 1, a + 4], [a, a + 4, a + 3], [a + 1, a + 2, a + 5], [a + 1, a + 5, a + 4], [a, a + 3, a + 5], [a, a + 5, a + 2]]
-    g.dazu(V, F, ALT * 1.05)
-boot(39.0, ym, 15.35); falten(38.9, ym - .5, 16.0, 2.4, FS, .3, .5, 9, 2); g.stab((39.1, ym + .7, 16.0), (39.1, ym + .7, 19.2), .06, .04, 5, ALT)
-# Portal des Glaubens (rechts): Heimsuchung, Jesus in der Werkstatt, Jesus im Tempel, oben die Darstellung im Tempel
-ym = 13.4
-falten(xb + .3, ym - 3.7, zb, 2.45, FS, .5, .6, 1, 3); falten(xb + .3, ym - 2.75, zb, 2.4, FS, -.5, .55, 2, 3); falten(xb + .2, ym - 4.6, zb, 2.4, FS, .3, .2, 3, 2)
-falten(xb + .3, ym + 3.5, zb, 2.5, FS, .3, .9, 4); g.kasten(xb + .6, ym + 2.6, zb, .5, .9, .8, ALT * 1.05); g.stab((xb + .5, ym + 3.2, zb + 1.7), (xb + .5, ym + 2.8, zb + 1.35), .04, .03, 4, ALT2); falten(xb + .2, ym + 4.6, zb, 2.3, FS, -.3, .2, 5)
-kind(38.75, ym, 7.6, 2.0); g.dreh(38.75, ym, [(.62, 6.8), (.5, 7.0), (.5, 7.5), (.6, 7.6)], 9, ALT); falten(38.55, ym - .85, 6.9, 2.4, FS, .5, .3, 7, 2); falten(38.55, ym + .85, 6.9, 2.4, FS, -.5, .3, 8, 2)
-for q, z in ((-2.75, 9.9), (2.75, 9.9)): falten(sockel(1, ym + q, z), ym + q, z, 2.3, FS, -.3 * np.sign(q), .5, q + 1, 1)
-falten(38.8, ym + .1, 15.4, 3.0, FS, .1, .55, 2, 2); kind(39.25, ym + .1, 17.0, .85); falten(38.7, ym - .8, 15.4, 2.6, FS, .4, .2, 4, 3); falten(38.75, ym - 1.45, 15.4, 2.5, FS, .7, .5, 5, 2); falten(39.0, ym + 1.35, 14.75, 2.4, FS, -1.0, .8, 6, 3)
+# zwei stehende Heilige je Seitenportal; die Gruppen selbst sind Reliefs nach Fotos
+for k, ym in ((0, -13.4), (1, 13.4)):
+    for q, z in ((-2.75, 9.9), (2.75, 9.9)): falten(sockel(k, ym + q, z), ym + q, z, 2.3, FS, -.3 * np.sign(q), .45, q + k, 2 if q < 0 else 3)
 # Giebel: Krönung Marias, davor Engelchor; an den Seiten Engel mit Posaunen
 falten(38.9, -.75, 27.2, 2.7, FS, .7, .8, 1, 2); falten(38.9, .75, 26.7, 2.5, FS, -.7, .5, 2, 3); falten(38.6, 1.75, 27.2, 2.4, FS, -.5, .3, 3, 2)
 for sg in (1, -1):

@@ -84,9 +84,10 @@ class Feld:
 
 def umriss(f, hb, trauf, spitz, aus=.8): v = np.clip((f.z - trauf) / (spitz - trauf), 0, 1); return hb * (1 - v) ** aus - abs(f.u + 0) + .12 * f.r1
 def seitenportal(glaube):
-    f = Feld(-5.4, 5.4 if glaube else 6.7, 0, 29.5, 13.4 if glaube else -13.4, 3 if glaube else 5); rand = umriss(f, 5.25, 14, 29.3); f.maske = rand > 0
+    f = Feld(-5.4, 5.4 if glaube else 6.7, 0, 29.5, 13.4 if glaube else -13.4, 3 if glaube else 5); rand = umriss(f, 5.25, 14, 29.3); f.maske = rand > 0; f.rand = rand
     blatt = np.clip(st(1.8, 4, f.z) * st(17, 13.5, f.z) + st(20.5, 23, f.z) * .55 * st(29, 25, f.z), 0, 1); f.grund(.75 + .35 * st(4, 0, f.z) + .3 * st(12, 15, f.z) + .75 * st(16, 21, f.z), blatt)
     sock = (f.z < 3.1) & (abs(f.u) > 2.2); fu = np.minimum(abs((f.z / .62) % 1 - .0), 1 - (f.z / .62) % 1) * .62; ver = ((f.u + .55 * (np.floor(f.z / .62) % 2)) / 1.1) % 1; ver = np.minimum(ver, 1 - ver) * 1.1; f.setze(sock, .95 - .05 * ((fu < .018) | (ver < .018)) + .015 * f.r2, f.stein(.98) * np.where((fu < .018) | (ver < .018), .7, 1)[..., None], False)
+    oben = np.where(f.u > 0, 7.4 if glaube else 8.6, 7.5); w = st(1.55, 1.75, abs(f.u)) * st(4.7, 5.0, f.z) * (1 - st(oben - .15, oben + .1, f.z)); f.h = f.h * (1 - w) + .6 * w      # Platz für die Figurengruppen
     # Türbogen mit drei Wülsten, darüber die Nische der Mittelgruppe mit Rillen und Perlenschnüren
     for k, b in enumerate((2.75, 2.42, 2.1)): f.bogen(0, -.01, b, 6.1 + k * -.35, 3.2, .34, 1.25 - .3 * k)
     f.grotte(0, 6.6, 1.55, 6.1, -.25, 2.2); f.bogen(0, 6.6, 1.55, 6.1, 2.2, .5, 1.15, 3)
@@ -100,29 +101,33 @@ def seitenportal(glaube):
     e = np.clip(1 - (f.u / 2.6) ** 2, 0, 1); m = (f.z > 14) & (f.z < 15.5) & (e > 0); f.setze(m, 1.2 + .8 * np.sqrt(e) * np.clip(1 - ((f.z - 14.9) / .95) ** 2, 0, 1) + f.lh * .5, f.lc)
     bog = [(2.75 * math.cos(t) * (1 if t < 9 else 1), 15.4 + 6.7 * math.sin(t)) for t in np.linspace(.04, math.pi - .04, 15)]; bog = [(2.65 * (1 - ((z - 15.4) / 6.9) ** 1.4) * (1 if u > 0 else -1) if z < 22 else 0, z) for u, z in bog]
     f.rolle(bog, .62, 2.35, 1.15, 1.2, 1.04); f.rolle([(p[0] * 1.42, p[1] + .7) for p in bog], .5, 2.0, 0, 1.4)
-    for sg in (1, -1): f.rolle([(sg * 4.75, 3.2), (sg * 4.7, 8), (sg * 4.75, 14), (sg * 3.9, 18), (sg * 2.7, 22.3), (sg * 1.35, 26), (sg * .3, 28.8)], .5, 1.95, .7 if glaube else .5, 1.05, .98)
+    for sg in (1, -1): f.rolle([(sg * 4.8, 9.3 if sg > 0 and not glaube else 8.1), (sg * 4.75, 10.5), (sg * 4.75, 14), (sg * 3.9, 18), (sg * 2.7, 22.3), (sg * 1.35, 26), (sg * .3, 28.8)], .5, 1.95, .7 if glaube else .5, 1.05, .98)
     for k in range(3): f.rolle([(-.9 + k * .9, 22.6), (-.45 + .45 * k, 25.5), (0, 28.3)], .42, 2.1, .6, 1.1)
     for u, z, l, w in ((-4.2, 12.0, 2.6, 2.5), (-4.0, 12.2, 2.4, 1.75), (4.2, 12.0, 2.6, .65), (4.0, 12.2, 2.4, 1.4), (-3.9, 12.0, 2.2, 3.5), (3.9, 12.0, 2.2, -.35)): f.palmwedel(u, z, l, w, 1.65)
     tuer = (abs(f.u) < 2.0 * (1 - np.clip(f.z / 5.35, 0, 1) ** 3.2)) & (f.z < 5.35); f.maske &= ~tuer
     if not glaube:                                                                                      # Palmsäule zwischen den Portalen: gespiegelt aus dem Scan
         p, c = D[0:690, 770:858][:, ::-1], FA[0:690, 770:858][:, ::-1]; i = f.W - 88; o = p > 39.6; f.h[:690, i:][o] = (p - 37.4)[o]; f.c[:690, i:][o] = c[o]; f.maske[:, int(10.7 / S):] = False; f.maske[:690, i:] |= o
-    f.h -= 1.7 * (1 - st(0, .4, np.where(f.u > 5.2, 9, rand))); f.fertig(); return f
+    f.h -= 1.1 * (1 - st(0, .55, np.where(f.u > 5.2, 9, rand))); f.fertig(); return f
 def giebelfeld():
-    f = Feld(-7.9, 7.9, 22.4, 42.6, 0, 11); rand = umriss(f, 7.7, 27, 42.4, .9); f.maske = rand > 0; blatt = np.clip(st(40, 33, f.z) * .95, 0, 1); f.grund(1.5 + .55 * st(22, 27, f.z), blatt)
+    f = Feld(-7.9, 7.9, 22.4, 42.6, 0, 11); rand = umriss(f, 7.7, 27, 42.4, .9); f.maske = rand > 0; f.rand = rand; blatt = np.clip(st(40, 33, f.z) * .95, 0, 1); f.grund(1.5 + .55 * st(22, 27, f.z), blatt)
     f.grotte(0, 27.2, 2.5, 6.6, .3, 1.6, .5); f.c[(f.h < .55) & (f.z > 27)] *= .5
     e = np.clip(1 - (f.u / 2.9) ** 2, 0, 1); f.setze((e > 0) & (abs(f.z - 26.8) < .75), 1.9 + .95 * np.sqrt(e) * np.clip(1 - ((f.z - 27) / .95) ** 2, 0, 1) + f.lh * .5, f.lc)
     bog = [(sg * 3.0 * (1 - t ** 1.6), 27.6 + 6.7 * t) for sg, T in ((1, np.linspace(0, 1, 9)), (-1, np.linspace(1, 0, 9))) for t in T]; f.rolle(bog, .66, 3.1, 1.25, 1.15, 1.05)
     for sg in (1, -1): f.rolle([(sg * 7.0, 23), (sg * 6.8, 27.5), (sg * 4.9, 32), (sg * 2.9, 36.4), (sg * .8, 41.6)], .58, 2.7, .9, 1.1, 1); f.rolle([(sg * 1.5, 35), (sg * .8, 38), (sg * .2, 41)], .42, 2.75, .6, 1)
     for sg in (1, -1):
         for u, z, w in ((5.4, 27.6, 1.9), (5.2, 27.4, 1.2), (5.4, 27.2, 2.6)): f.palmwedel(sg * u, z, 2.4, w if sg > 0 else math.pi - w, 2.5)
-    f.h -= 1.9 * (1 - st(0, .45, rand)) + 1.2 * (1 - st(22.4, 23, f.z)) * (abs(f.u) > 5); f.fertig(); return f
+    f.h -= 1.3 * (1 - st(0, .6, rand)) + 1.2 * (1 - st(22.4, 23, f.z)) * (abs(f.u) > 5); f.fertig(); return f
 
 FELDER = [seitenportal(False), seitenportal(True), giebelfeld()]; X0 = 37.4; N = 2048
 farbe = np.zeros((N, N, 3), np.float32) + STEIN; form = np.zeros((N, N, 3), np.float32) + [255, 128, 128]; V, T, F, NN, grob = [], [], [], [], []; n = 0; x = 4; aus = {}
 for k, f in enumerate(FELDER):
     y = 4; farbe[y:y + f.H, x:x + f.W] = f.c; hy, hu = np.gradient(weich(f.h, .7), S); nn = np.stack([np.ones_like(hy), -hy, hu], 2); nn /= np.linalg.norm(nn, axis=2, keepdims=True); form[y:y + f.H, x:x + f.W] = 127.5 + 127.5 * nn
     for schritt, ziel in ((6, 'fein'), (16, 'grob')):
-        hg = weich(f.h, schritt / 3); J, I = np.meshgrid(np.arange(0, f.H, schritt), np.arange(0, f.W, schritt), indexing='ij'); ok = f.maske[J, I]; nj, ni = J.shape; P = np.stack([X0 + hg[J, I], f.mitte + f.u[J, I], f.z[J, I]], 2).reshape(-1, 3); a = (np.arange(nj - 1)[:, None] * ni + np.arange(ni - 1)).ravel(); q = np.stack([a, a + 1, a + ni + 1, a + ni], 1); o = ok.ravel()[q].all(1); q = q[o]; hq = P[q][:, :, 0]; dg = (abs(hq[:, 0] - hq[:, 2]) > abs(hq[:, 1] - hq[:, 3]))[:, None]; fa = np.concatenate([np.where(dg, q[:, [0, 1, 3]], q[:, [0, 1, 2]]), np.where(dg, q[:, [1, 2, 3]], q[:, [0, 2, 3]])]); u, inv = np.unique(fa, return_inverse=True); fa = inv.reshape(-1, 3)
+        hg = weich(f.h, schritt / 3); J, I = np.meshgrid(np.arange(0, f.H, schritt), np.arange(0, f.W, schritt), indexing='ij'); ok = f.maske[J, I]; nj, ni = J.shape; uu = f.u[J, I].copy(); ra = f.rand[J, I]
+        for j in range(nj):                                                                             # Randpunkte genau auf den Umriss schieben, sonst wird er treppig
+            for i in (np.flatnonzero(ok[j])[[0, -1]] if ok[j].any() else []):
+                if ra[j, i] < 3 * schritt * S and abs(uu[j, i]) < 8: uu[j, i] += np.sign(uu[j, i]) * max(0, ra[j, i] - .01)
+        P = np.stack([X0 + hg[J, I], f.mitte + uu, f.z[J, I]], 2).reshape(-1, 3); a = (np.arange(nj - 1)[:, None] * ni + np.arange(ni - 1)).ravel(); q = np.stack([a, a + 1, a + ni + 1, a + ni], 1); o = ok.ravel()[q].all(1); q = q[o]; hq = P[q][:, :, 0]; dg = (abs(hq[:, 0] - hq[:, 2]) > abs(hq[:, 1] - hq[:, 3]))[:, None]; fa = np.concatenate([np.where(dg, q[:, [0, 1, 3]], q[:, [0, 1, 2]]), np.where(dg, q[:, [1, 2, 3]], q[:, [0, 2, 3]])]); u, inv = np.unique(fa, return_inverse=True); fa = inv.reshape(-1, 3)
         if ziel == 'fein': V.append(P[u]); T.append(np.stack([(x + I.ravel()[u] + .5) / N, 1 - (y + J.ravel()[u] + .5) / N], 1)); F.append(fa + n); n += len(u); ng = nn[J, I].reshape(-1, 3)[u]; NN.append(ng)
         else: fc = weich(f.c, (5, 5, 0))[J, I].reshape(-1, 3)[u]; aus.update({f'V{k}': P[u], f'F{k}': fa, f'C{k}': fc})
     aus.update({f'h{k}': weich(f.h, 3)[::5, ::5], f'o{k}': np.array([f.mitte + f.u0, f.z0])}); x += f.W + 8

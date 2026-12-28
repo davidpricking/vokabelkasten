@@ -4054,7 +4054,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   function feinStep(dt) { if (lite || (feinT -= dt) > 0) return; feinT = .4;
     for (const o of marks) { const f = o.userData.fein; if (!f) continue; const d = Math.hypot(camera.position.x - o.position.x, camera.position.z - o.position.z, (camera.position.y - o.position.y) * .6);
       const nah = o.visible && o.userData.grow >= 1 && (!o.userData.site || o.userData.site.finished) && d < f.r * (f.an ? 1.15 : 1);
-      if (nah && !f.laedt && !navigator.connection?.saveData) { f.laedt = 1; (async () => { try { const L = []; for (const t of f.teile) { const x = await feinLaden(cityUrl, t); if (!alive) return; const m = new THREE.Mesh(x.g, f.stoff(x)); m.castShadow = m.receiveShadow = true; m.visible = false; m.raycast = () => {}; m.userData.siteOwn = 1; o.add(m); L.push(m); } f.netze = L; feinT = 0; } catch (e) { console.warn("Feine Fassade nicht geladen", e); f.netze = null; } })(); }
+      if (nah && !f.laedt && !navigator.connection?.saveData && (navigator.deviceMemory || 8) >= 4) { f.laedt = 1; (async () => { try { const L = []; for (const t of f.teile) { const x = await feinLaden(cityUrl, t); if (!alive) return; const m = new THREE.Mesh(x.g, f.stoff(x)); m.castShadow = m.receiveShadow = true; m.visible = false; m.raycast = () => {}; m.userData.siteOwn = 1; o.add(m); L.push(m); } f.netze = L; feinT = 0; } catch (e) { console.warn("Feine Fassade nicht geladen", e); f.netze = null; } })(); }
       if (f.netze && nah !== !!f.an) { f.an = nah; f.netze.forEach(m => { m.visible = nah; }); f.netz.geometry.setDrawRange(0, nah ? f.rumpf : Infinity); } } }
   function gehenAn() { if (geh.an || geh.sprung || tour || fly || inRoom) return; const N = gehNetz(); if (!N.length) return;
     // Start: nächste Kreuzung (mind. 2 Straßen) beim Blickpunkt, Blick in die längste Straße von dort
@@ -4954,7 +4954,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     alive = false; geschlossen = true; cancelAnimationFrame(raf); clearInterval(timeTimer); try { snd.ac?.close(); } catch (e) {}
     removeEventListener("resize", resize); document.removeEventListener("visibilitychange", onVis);
     if (tour) { W.seen = W.built.length; W.dSeen = openD(); W.built.forEach(w => W.tier[w.id] = tierNow(w)); marks.forEach(o => { if (markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name)) W.mk.push(o.userData.mk.name); }); api.save(); }
-    const free = s => s.traverse(o => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
+    const free = s => s.traverse(o => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach(m => { m.map?.dispose?.(); m.normalMap?.dispose(); m.dispose(); }); });
     free(scene); Object.values(rooms).forEach(r => { free(r.sc); r.anim.tex.forEach(t => t.dispose()); });
     dispose.forEach(t => t.dispose()); renderer.dispose(); renderer.forceContextLoss?.();
     el.remove(); if (keep !== true) api.onClose();
