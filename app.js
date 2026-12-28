@@ -378,8 +378,8 @@ function fmtMin(sec) {
 
 // ---------- Vorlesen und Spracheingabe ----------
 const canSpeak = "speechSynthesis" in window;
-// Grammatik-Kürzel in Klammern nicht vorlesen: „l'hôtel (m.)“, „acheter (qc)“, „rose (m./f. adj.)“
-const GRAM_ABBR = /\s*\((?:\s*(?:m\.\/f\.|m\.|f\.|pl\.|adj\.|adv\.|inv\.|fam\.|qn\/qc|qc\/qn|qn|qc|sth|sb|\+ inf\.|\+ Name)\s*)+\)/g;
+// Grammatik-Kürzel in Klammern nicht vorlesen: „l'hôtel (m.)“, „acheter (qc)“, „rose (m./f. adj.)“, „poder (-ue-)“, „ver (irr.) (algo/a alguien)“
+const GRAM_ABBR = /\s*\((?:\s*(?:m\.\/f\.|m\.|f\.|pl\.|adj\.|adv\.|inv\.|fam\.|qn\/qc|qc\/qn|qn|qc|sth|sb|\+ inf\.|\+ Name|irr\.|-[a-zñ]+-?|col\.|pron\.|\+ sust\.|\+ Zeitraum|\+ Nomen|vor [^)]*|Uhrzeit|(?:(?:a|de|en|con) )?(?:algo|alguien)\b[^)]*)\s*)+\)/g;
 function spoken(text) { return String(text).replace(GRAM_ABBR, "").trim(); }
 function say(text, lang = L().code) {
   if (!canSpeak || !lang) return;
