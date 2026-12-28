@@ -1,0 +1,86 @@
+{
+ "name": "Barri Gòtic",
+ "stadt": "Barcelona",
+ "out": "welt/barcelona/gotic.json",
+ "origin": [
+  41.3825,
+  2.1755
+ ],
+ "radius": 640,
+ "fineStep": 2,
+ "mainRoads": [
+  "La Rambla",
+  "Via Laietana",
+  "Carrer de Ferran",
+  "Carrer de Pelai",
+  "Ronda de Sant Antoni",
+  "Avinguda del Portal de l'Àngel"
+ ],
+ "busRoads": [
+  "Via Laietana",
+  "Carrer de Pelai"
+ ],
+ "districts": [
+  [
+   "Catedral",
+   41.3839,
+   2.1762,
+   90
+  ],
+  [
+   "La Rambla",
+   41.3815,
+   2.173,
+   0
+  ],
+  [
+   "Plaça de Sant Jaume",
+   41.3827,
+   2.177,
+   0
+  ],
+  [
+   "Plaça Reial",
+   41.3801,
+   2.1754,
+   0
+  ],
+  [
+   "Plaça de Catalunya",
+   41.387,
+   2.1701,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "La Catedral",
+   "type": "catedral",
+   "lat": 41.383973,
+   "lon": 2.176452,
+   "d": 0,
+   "at": 0,
+   "clear": 30,
+   "rot": 0,
+   "bau": 65
+  },
+  {
+   "name": "La Boqueria",
+   "type": "label",
+   "lat": 41.381717,
+   "lon": 2.171584,
+   "d": 1,
+   "at": 4,
+   "clear": 0
+  },
+  {
+   "name": "La Plaza Real",
+   "type": "label",
+   "lat": 41.38011,
+   "lon": 2.17536,
+   "d": 3,
+   "at": 5,
+   "clear": 0
+  }
+ ]
+}

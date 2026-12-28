@@ -6,7 +6,7 @@
 # Nur die Wetterart (keine Temperaturen), damit sich die Datei selten ändert und selten ein Commit nötig ist.
 import json, sys, urllib.request
 
-ORTE = {"paris": (48.857, 2.352), "london": (51.507, -0.128)}
+ORTE = {"paris": (48.857, 2.352), "london": (51.507, -0.128), "barcelona": (41.387, 2.170)}
 UA = "vokabelkasten-wetter/1.0 https://github.com/davidpricking/vokabelkasten"
 
 
