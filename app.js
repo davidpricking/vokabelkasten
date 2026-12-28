@@ -3379,7 +3379,15 @@ function drawTask(task, area, done) {
     const gap = area.closest(".icard") && area.closest(".icard").querySelector(".gapline");
     let sel = null;
     $$(".choice", area).forEach(b => b.onclick = () => {
-      sel = b; sound("tap");
+      sound("tap");
+      if (sel === b) {
+        // Davids Wunsch: Die gewählte Antwort noch einmal antippen nimmt die Wahl zurück, dann gibt es wieder „Weiß ich nicht“.
+        sel = null; b.classList.remove("sel"); b.setAttribute("aria-pressed", false);
+        if (gap) { gap.innerHTML = "&nbsp;"; gap.classList.remove("filled"); }
+        $("#chk", area).disabled = true; $("#ggive", area).hidden = false;
+        return;
+      }
+      sel = b;
       $$(".choice", area).forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", x === b); });
       if (gap) { gap.textContent = opts[+b.dataset.k]; gap.classList.add("filled"); }
       $("#chk", area).disabled = false;
