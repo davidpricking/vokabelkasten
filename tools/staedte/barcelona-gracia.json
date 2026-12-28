@@ -1,0 +1,83 @@
+{
+ "name": "Passeig de Gràcia",
+ "stadt": "Barcelona",
+ "out": "welt/barcelona/gracia.json",
+ "origin": [
+  41.393,
+  2.164
+ ],
+ "radius": 780,
+ "fineStep": 2,
+ "mainRoads": [
+  "Passeig de Gràcia",
+  "Carrer d'Aragó",
+  "Carrer de València",
+  "Carrer de Mallorca",
+  "Carrer de Provença",
+  "Avinguda Diagonal",
+  "Rambla de Catalunya",
+  "Gran Via de les Corts Catalanes",
+  "Carrer de Balmes"
+ ],
+ "busRoads": [
+  "Passeig de Gràcia",
+  "Carrer d'Aragó",
+  "Gran Via de les Corts Catalanes"
+ ],
+ "districts": [
+  [
+   "Casa Batlló",
+   41.3917,
+   2.1649,
+   90
+  ],
+  [
+   "Casa Milà",
+   41.3953,
+   2.1619,
+   0
+  ],
+  [
+   "Rambla de Catalunya",
+   41.3925,
+   2.1625,
+   0
+  ],
+  [
+   "Diagonal",
+   41.3967,
+   2.1583,
+   0
+  ],
+  [
+   "Gran Via",
+   41.3888,
+   2.1675,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "La Casa Batlló",
+   "type": "batllo",
+   "lat": 41.391586,
+   "lon": 2.164823,
+   "d": 0,
+   "at": 0,
+   "clear": 8,
+   "rot": 0,
+   "bau": 50
+  },
+  {
+   "name": "La Casa Milà",
+   "type": "mila",
+   "lat": 41.395376,
+   "lon": 2.161881,
+   "d": 1,
+   "at": 0,
+   "clear": 16,
+   "rot": 0,
+   "bau": 55
+  }
+ ]
+}

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Barcelona-Welt: Vorschau</title>
+<style>
+html,body{margin:0;height:100%;background:#0B1E26;font-family:system-ui,sans-serif;color:#fff}
+#root{position:fixed;inset:0}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:linear-gradient(#1F4E5F,#0B1E26);z-index:10}
+#start h1{margin:0;font-size:26px}
+#start p{margin:0;max-width:440px;line-height:1.45;font-size:16px;opacity:.92}
+#start button{font-size:18px;padding:12px 22px;border-radius:14px;border:0;background:#F2B233;color:#222;font-weight:600;min-width:220px}
+#start .klein{font-size:13px;opacity:.7}
+#bau{position:fixed;right:10px;top:96px;z-index:5;background:rgba(20,40,48,.92);border-radius:14px;padding:10px 12px;width:min(330px,calc(100vw - 20px));box-sizing:border-box;display:none;font-size:14px}
+#bau.on{display:block}#bau .zeile{display:flex;gap:6px;align-items:center;margin:6px 0;flex-wrap:wrap}
+#bau button,#bau select{font-size:14px;padding:7px 10px;border-radius:10px;border:0;background:#F2B233;color:#222}
+#bau select{background:#fff;max-width:190px}#bau input[type=range]{flex:1;accent-color:#F2B233}
+#bauKnopf{position:fixed;right:10px;top:96px;z-index:5;font-size:16px;padding:10px 14px;border-radius:14px;border:0;background:#F2B233;color:#222;font-weight:600;display:none}
+#bau .aus{position:absolute;right:8px;top:6px;background:none;color:#fff;font-size:18px;padding:2px 6px}
+</style></head>
+<body>
+<div id="root"></div>
+<button id="bauKnopf">🏗 Bauen zeigen</button>
+<div id="bau"><button class="aus" id="bauZu" aria-label="Schließen">✕</button><b>Bauabschnitte zeigen</b>
+  <div class="zeile"><button id="bHaus">🏠 Haus bauen</button><select id="bMark"></select></div>
+  <div class="zeile"><input type="range" id="bRegler" min="0" max="100" value="0"><span id="bWert">0 %</span></div>
+  <div class="zeile"><button id="bPlay">▶ Abspielen</button><span id="bText" style="opacity:.85"></span></div>
+</div>
+<div id="start">
+  <h1>Barcelona-Welt</h1>
+  <p>So kann Barcelona aussehen, wenn jemand in der Vokabel-App schon sehr weit ist: jedes gelernte Wort hat ein Haus gebaut, die Sagrada Família ist fertig. Du kannst dich frei bewegen: wischen zum Drehen, zwei Finger zum Zoomen, Wahrzeichen und Häuser antippen.</p>
+  <button data-teil="sagrada">Rund um die Sagrada Família</button>
+  <p class="klein">Nur eine Vorschau: Hier wird nichts gespeichert. Die Wörter sind Beispiel-Wörter, nicht aus einem Schulbuch.</p>
+</div>
+<script type="module">
+// Vorschau der Barcelona-Welt mit vollem Ausbau, wie london-vorschau.html.
+// Ein erfundener Spielstand mit allgemeinen Alltagswörtern; nichts wird gespeichert, nichts verlässt das Gerät.
+const WOERTER = `casa Haus|calle Straße|árbol Baum|parque Park|río Fluss|puente Brücke|barco Schiff|autobús Bus|coche Auto|taxi Taxi|tren Zug|estación Bahnhof|tienda Laden|mercado Markt|pan Brot|queso Käse|manzana Apfel|plátano Banane|naranja Orange|leche Milch|té Tee|agua Wasser|zumo Saft|pastel Kuchen|helado Eis|chocolate Schokolade|huevo Ei|pescado Fisch|pollo Hähnchen|patata Kartoffel|tomate Tomate|zanahoria Karotte|sopa Suppe|desayuno Frühstück|cena Abendessen|escuela Schule|libro Buch|bolígrafo Kugelschreiber|lápiz Bleistift|mochila Rucksack|silla Stuhl|mesa Tisch|puerta Tür|ventana Fenster|perro Hund|gato Katze|pájaro Vogel|caballo Pferd|sol Sonne|luna Mond|estrella Stern|lluvia Regen|viento Wind|nieve Schnee|mar Meer|playa Strand|montaña Berg|ciudad Stadt|pueblo Dorf|iglesia Kirche|torre Turm|plaza Platz|amigo Freund|amiga Freundin|madre Mutter|padre Vater|hermano Bruder|hermana Schwester|música Musik|juego Spiel|pelota Ball|bicicleta Fahrrad|reloj Uhr|llave Schlüssel|flor Blume|rojo rot|azul blau|verde grün|blanco weiß|negro schwarz|grande groß|pequeño klein|nuevo neu|viejo alt|feliz glücklich|cantar singen|bailar tanzen|leer lesen|escribir schreiben|comer essen|beber trinken|correr rennen|nadar schwimmen|jugar spielen|dormir schlafen`.split("|").map(s => { const i = s.lastIndexOf(" "); return [s.slice(0, i), s.slice(i + 1)]; });
+const N = 1400, FACH = [3, 4, 5, 5, 6, 6, 7, 7];   // gemischte Fächer: manche Häuser bunt, viele fertig
+const cards = Array.from({ length: N }, (_, i) => { const [en, de] = WOERTER[i % WOERTER.length]; return { id: "v" + i, en, de, level: FACH[i % FACH.length] }; });
+const units = Array.from({ length: 12 }, (_, i) => ({ key: "u" + i, done: true }));
+const MK = ["La Sagrada Família"];
+const canSpeak = "speechSynthesis" in window;
+const say = canSpeak ? t => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "es-ES"; u.rate = .9; speechSynthesis.speak(u); } catch (e) {} } : null;
+async function oeffne(teil) {
+  document.getElementById("start").remove();
+  const api = { cards: () => cards, units: () => units, state: { mk: MK, frei: 1 }, save: () => {}, treasure: { claim: () => {} }, say, sound: () => {}, confetti: () => {},
+    onClose: () => location.reload(), teil, streak: () => 30 };
+  const m = await import("./welt/barcelona.js"); window.__w = await m.open(document.getElementById("root"), api);
+  baustelle(window.__w.bauVorschau);
+}
+function baustelle(bv) {
+  if (!bv) return; const $ = id => document.getElementById(id), knopf = $("bauKnopf"), feld = $("bau"), regler = $("bRegler"), sel = $("bMark");
+  knopf.style.display = "block"; knopf.onclick = () => { feld.classList.add("on"); knopf.style.display = "none"; };
+  $("bauZu").onclick = () => { stopp(); if (ziel?.art === "haus") bv.hausWeg(); else if (ziel) bv.stufe(ziel.name, 1); ziel = null; feld.classList.remove("on"); knopf.style.display = "block"; };
+  const wz = bv.wahrzeichen(); if (!wz.length) sel.style.display = "none";
+  sel.innerHTML = `<option value="">🏛 Wahrzeichen bauen …</option>` + wz.map(n => `<option>${n.replace(/</g, "&lt;")}</option>`).join("");
+  let ziel = null, lauf = null;
+  const ABSCHNITT = p => ziel?.art === "haus" ? (p < .08 ? "Baugrube, das Gerüst kommt" : p < .85 ? "Mauern, Stockwerk für Stockwerk" : p < .93 ? "Das Dach kommt drauf" : p < 1 ? "Gerüst und Kran kommen weg" : "Fertig!") : (p < .05 ? "Bauplatz mit Kränen" : p < .95 ? "Schicht für Schicht mit Gerüst" : p < 1 ? "Gleich fertig" : "Fertig!");
+  const setze = v => { const p = v / 100; regler.value = v; $("bWert").textContent = Math.round(v) + " %"; $("bText").textContent = ziel ? ABSCHNITT(p) : "Erst Haus oder Wahrzeichen wählen";
+    if (!ziel) return; if (ziel.art === "haus") bv.hausStufe(p); else bv.stufe(ziel.name, p); };
+  const stopp = () => { if (lauf) { clearInterval(lauf); lauf = null; $("bPlay").textContent = "▶ Abspielen"; } };
+  $("bHaus").onclick = () => { stopp(); if (ziel && ziel.art !== "haus") bv.stufe(ziel.name, 1); bv.hausWeg(); const n = bv.haus(); ziel = n ? { art: "haus" } : null; sel.value = ""; setze(0); };
+  sel.onchange = () => { stopp(); if (!sel.value) return; bv.hausWeg(); if (ziel && ziel.art !== "haus") bv.stufe(ziel.name, 1); ziel = { art: "mark", name: sel.value }; bv.zeige(sel.value); setze(0); };
+  regler.oninput = () => { stopp(); setze(+regler.value); };
+  $("bPlay").onclick = () => { if (lauf) return stopp(); if (!ziel) return; let v = +regler.value >= 100 ? 0 : +regler.value; $("bPlay").textContent = "⏸ Anhalten";
+    lauf = setInterval(() => { v = Math.min(100, v + .35); setze(v); if (v >= 100) stopp(); }, 50); };
+  setze(0);
+}
+document.querySelectorAll("#start button").forEach(b => b.onclick = () => oeffne(b.dataset.teil));
+</script>
+</body></html>

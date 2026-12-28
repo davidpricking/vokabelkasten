@@ -1,21 +1,23 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v157";
-// 3D-Welten (London und Paris): große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
+const VERSION = "v161";
+// 3D-Welten (London, Paris und Barcelona): große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // So lädt niemand three.js, Karten und Fotos vorab, der die Welt nie öffnet.
 // Nur erhöhen, wenn sich Programm-Dateien unter welt/ (*.js, stadt.json) oder vendor/ (three und Zusätze) ändern. Große Daten: DATEN (unten).
-const WELT = "welt-paris-w60";
+const WELT = "welt-paris-w61";
 // Ganz-Paris-Kacheln (welt/paris/kacheln/, Bodenbilder): eigener Speicher, bleibt bei neuer Welt-Fassung erhalten. Nur erhöhen, wenn sich die Kacheln ändern.
 const KACHELN = "paris-kacheln-3", KACH = /\/welt\/paris\/(kacheln\/|boden-)/;
 // Ganz-London-Kacheln (welt/london/kacheln/, Bodenbilder): genauso, eigener Speicher
 const KACHELN_L = "london-kacheln-1", KACH_L = /\/welt\/london\/(kacheln\/|boden-)/;
+// Ganz-Barcelona-Kacheln (welt/barcelona/kacheln/, Bodenbilder): genauso, eigener Speicher
+const KACHELN_B = "barcelona-kacheln-1", KACH_B = /\/welt\/barcelona\/(kacheln\/|boden-)/;
 // Große Welt-Daten (Viertel-Dateien *.json, Bäume, Autos, Figuren, Modelle, Reliefs, Fotos; nicht *.js und nicht stadt.json):
 // eigener Speicher, bleibt bei neuer Welt-Fassung erhalten (David 22.12.: sonst lädt jedes Update die ganze Welt neu). Nur erhöhen, wenn sich solche Daten ändern.
 const DATEN = "welt-daten-4", DAT = /\/welt\/(?!.*\.js$)(?!.*\/stadt\.json$)/;
 const LAZY = /\/(welt\/|vendor\/(three\.module|OrbitControls|MapControls|GLTFLoader|meshopt_decoder|BufferGeometryUtils))/;
-const WELTSPEICHER = [WELT, DATEN, KACHELN, KACHELN_L];
+const WELTSPEICHER = [WELT, DATEN, KACHELN, KACHELN_L, KACHELN_B];
 // Speicher für eine Welt-Datei
-const speicherFuer = pa => KACH.test(pa) ? KACHELN : KACH_L.test(pa) ? KACHELN_L : DAT.test(pa) ? DATEN : WELT;
+const speicherFuer = pa => KACH.test(pa) ? KACHELN : KACH_L.test(pa) ? KACHELN_L : KACH_B.test(pa) ? KACHELN_B : DAT.test(pa) ? DATEN : WELT;
 // Ältere Fassung desselben Speichers (z. B. welt-paris-w21 zu welt-paris-w22): Ohne Internet läuft die Welt nach einem Update damit weiter.
 const art = k => k.replace(/\d+$/, ""), nummer = k => +(k.match(/(\d+)$/) || [0, 0])[1];
 const FILES = [

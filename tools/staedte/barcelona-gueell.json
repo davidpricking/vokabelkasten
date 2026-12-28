@@ -1,0 +1,78 @@
+{
+ "name": "Park Güell",
+ "stadt": "Barcelona",
+ "out": "welt/barcelona/gueell.json",
+ "origin": [
+  41.414,
+  2.1525
+ ],
+ "radius": 700,
+ "fineStep": 2,
+ "mainRoads": [
+  "Travessera de Dalt",
+  "Carrer de Larrard",
+  "Carretera del Carmel",
+  "Avinguda del Santuari de Sant Josep de la Muntanya",
+  "Carrer d'Olot"
+ ],
+ "busRoads": [
+  "Travessera de Dalt",
+  "Carretera del Carmel"
+ ],
+ "districts": [
+  [
+   "Escalera del Dragón",
+   41.4137,
+   2.1531,
+   90
+  ],
+  [
+   "Plaça de la Natura",
+   41.4142,
+   2.1524,
+   0
+  ],
+  [
+   "Turó de les Tres Creus",
+   41.413,
+   2.1498,
+   0
+  ],
+  [
+   "El Carmel",
+   41.4175,
+   2.1555,
+   0
+  ],
+  [
+   "Gràcia",
+   41.409,
+   2.154,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "Las Casas del Park Güell",
+   "type": "gueellcasas",
+   "lat": 41.41352,
+   "lon": 2.15312,
+   "d": 0,
+   "at": 0,
+   "clear": 16,
+   "rot": 0,
+   "bau": 45
+  },
+  {
+   "name": "La Sala Hipóstila",
+   "type": "hipostila",
+   "lat": 41.41402,
+   "lon": 2.15272,
+   "d": 1,
+   "at": 0,
+   "clear": 20,
+   "rot": 0,
+   "bau": 60
+  }
+ ]
+}

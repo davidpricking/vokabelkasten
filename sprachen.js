@@ -152,7 +152,7 @@ window.SPRACHEN = {
       ["e_toro", "el toro", "der Stier", "🐂", 1], ["e_tortuga", "la tortuga", "die Schildkröte", "🐢", 1], ["e_delfin", "el delfín", "der Delfin", "🐬", 1],
       ["e_lince", "el lince ibérico", "der Pardelluchs (nur in Spanien)", "🐆", 2]] }
     ],
-    welt: null,   // noch keine Spanisch-Welt
+    welt: "barcelona", weltName: "Barcelona-Welt", weltOrt: "rund um die Sagrada Família", weltViertel: 5, weltSay: "es-ES",   // Barcelona-Welt: zuerst Sagrada Família (welt/barcelona.js)
     meilen: { ...MEILEN, 300: "300 Wörter! Damit kommst du in Madrid durch einen ganzen Tag.", 400: "400 Wörter! Spanische Lieder ergeben langsam Sinn." }
   },
   // Andere Sprachen: neutrale Texte, Album wie bisher

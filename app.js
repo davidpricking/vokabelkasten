@@ -2120,9 +2120,9 @@ function bindPlay() {
   if ($("#tPlace")) $("#tPlace").onclick = () => { const [, why] = placeInfo(); why ? toast(why) : startPlace(null); };
   if ($("#tDuel")) $("#tDuel").onclick = renderDuelSetup;
 }
-// Paris- und London-Welt im Hintergrund vorladen (einmal je Start, nur WLAN, siehe welt/stadt.js vorladen), damit sie beim Öffnen schneller da ist
+// Paris-, London- und Barcelona-Welt im Hintergrund vorladen (einmal je Start, nur WLAN, siehe welt/stadt.js vorladen), damit sie beim Öffnen schneller da ist
 let weltVor = false;
-function weltVorladen() { if (weltVor || !PROFIL || !["paris", "london"].includes(PROFIL.welt)) return; weltVor = true;
+function weltVorladen() { if (weltVor || !PROFIL || !["paris", "london", "barcelona"].includes(PROFIL.welt)) return; weltVor = true;
   setTimeout(() => import(`./welt/${PROFIL.welt}.js`).then(m => m.vorladen?.(S.welt || {})).catch(() => {}), 4000); }
 function renderWelt() {
   document.body.classList.add("weltopen");
@@ -3389,10 +3389,20 @@ function drawTask(task, area, done) {
     const gap = area.closest(".icard") && area.closest(".icard").querySelector(".gapline");
     let sel = null;
     $$(".choice", area).forEach(b => b.onclick = () => {
-      sel = b; sound("tap");
+      sound("tap");
+      if (sel === b) {
+        // Davids Wunsch: Die gewählte Antwort noch einmal antippen nimmt die Wahl zurück, dann gibt es wieder „Weiß ich nicht“.
+        sel = null; b.classList.remove("sel"); b.setAttribute("aria-pressed", false);
+        if (gap) { gap.innerHTML = "&nbsp;"; gap.classList.remove("filled"); }
+        $("#chk", area).disabled = true; $("#ggive", area).hidden = false;
+        return;
+      }
+      sel = b;
       $$(".choice", area).forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", x === b); });
       if (gap) { gap.textContent = opts[+b.dataset.k]; gap.classList.add("filled"); }
       $("#chk", area).disabled = false;
+      // Wer schon gewählt hat, soll nicht aus Versehen „Weiß ich nicht“ treffen (lag direkt unter „Prüfen“).
+      $("#ggive", area).hidden = true;
     });
     $("#chk", area).onclick = () => {
       if (!sel) return;
@@ -3406,7 +3416,9 @@ function drawTask(task, area, done) {
     $("#ggive", area).onclick = () => {
       $$(".choice, #chk", area).forEach(x => { x.disabled = true; if (opts[+x.dataset.k] === right) x.classList.add("right"); });
       $("#chk", area).hidden = true; $("#ggive", area).hidden = true;
-      if (gap) { gap.textContent = right; gap.classList.add("filled", "bad"); }
+      if (sel) sel.classList.remove("sel");
+      // Lösung zeigen, aber nicht durchstreichen: Durchgestrichen sah aus, als sei die richtige Antwort falsch.
+      if (gap) { gap.textContent = right; gap.classList.add("filled"); }
       done(false, q.includes("___") ? q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", right) : right, task[3]);
     };
   } else if (type === "gap") {
@@ -3690,6 +3702,11 @@ function renderSettings(msg) {
       <p class="muted small">Der Lernstand liegt nur in diesem Browser. Sichere ihn ab und zu als Datei, zum Beispiel bevor du das Handy wechselst.</p>
       <div class="row">${canShareFile() ? `<button class="btn ghost small" id="shareBk">Sicherung verschicken</button>` : ""}<button class="btn ghost small" id="export">Als Datei sichern</button>
         <label class="btn ghost small" for="importFile">Aus Datei laden</label><input type="file" id="importFile" hidden></div>
+      <details id="pasteBk"><summary class="small">Datei lässt sich nicht auswählen?</summary>
+        <p class="muted small">Öffne die Datei, markiere den ganzen Text und kopiere ihn. Tippe dann hier auf „Einfügen“. Das geht auch mit einem kopierten Vokabel-Link.</p>
+        ${navigator.clipboard && navigator.clipboard.readText ? '<button class="btn ghost small" id="bkClip">Einfügen</button>' : ""}
+        <label class="f">Oder hier lange tippen und einsetzen<textarea class="input" id="bkText" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
+      </details>
       ${msg ? `<p class="status">${esc(msg)}</p>` : ""}
     </section>
     <details class="panel"><summary><b>Für Eltern: Fehlerprotokoll</b> <span class="muted small">(${errList().length ? errList().length + " Einträge" : "leer"})</span></summary>
@@ -3734,17 +3751,36 @@ function renderSettings(msg) {
   if ($("#errClear")) $("#errClear").onclick = () => { localStorage.removeItem(ERR_KEY); keepScroll(() => renderSettings()); };
   if ($("#shareBk")) $("#shareBk").onclick = async () => { if (await shareBackup()) keepScroll(() => renderSettings("Gesichert und verschickt.")); };
   $("#export").onclick = () => { exportBackup(); keepScroll(() => renderSettings("Gesichert. Die Datei liegt bei deinen Downloads.")); };
-  $("#importFile").onchange = async e => {
-    // Kein accept am Feld: Android kann heruntergeladene .json-Dateien sonst in der Auswahl sperren, je nach gemeldetem Dateityp. Geprüft wird der Inhalt.
-    const f = e.target.files[0]; if (!f) return;
-    let text = ""; try { text = await f.text(); } catch (err) { renderSettings("Das Handy konnte die Datei nicht öffnen. Lade sie noch einmal herunter und wähle sie dann aus dem Ordner „Downloads“."); return; }
-    e.target.value = "";
-    let data = null; try { data = JSON.parse(text.replace(/^\uFEFF/, "").trim()); } catch (err) {}
-    // Streng prüfen (speicher.js), dann erst nachfragen: nie ohne Rückfrage über den jetzigen Stand legen
-    const chk = SPEICHER.checkBackup(data);
-    if (!chk.ok) { renderSettings(chk.text); return; }
-    confirmRestore(chk);
+  $("#importFile").onchange = e => {
+    // Kein accept am Feld: Android und iPhone können .json-Dateien sonst in der Auswahl sperren, je nach gemeldetem Dateityp. Geprüft wird der Inhalt.
+    const f = e.target.files[0]; if (f) restoreFile(f);
   };
+  // Zweiter Weg ohne Dateiauswahl: Text der Sicherung (oder ein Vokabel-Link) aus der Zwischenablage
+  if ($("#bkClip")) $("#bkClip").onclick = async () => {
+    let t = ""; try { t = await navigator.clipboard.readText(); } catch (e) { toast("Kein Zugriff auf die Zwischenablage. Tippe lange in das Feld und wähle „Einsetzen“."); return; }
+    if (t.trim()) restoreText(t); else toast("In der Zwischenablage ist kein Text.");
+  };
+  $("#bkText").onpaste = e => {
+    const c = e.clipboardData, f = c && c.files && c.files[0], t = c ? c.getData("text/plain") : "";
+    if (!f && !t.trim()) return;
+    e.preventDefault();   // über 1 MB Text gar nicht erst ins Feld malen, das bremst das Handy
+    if (f) restoreFile(f); else restoreText(t);
+  };
+  $("#bkText").oninput = e => { if (e.target.value.trim().length > 20) restoreText(e.target.value); };
+}
+async function restoreFile(f) {
+  let text = ""; try { text = await f.text(); } catch (err) { renderSettings("Das Handy konnte die Datei nicht öffnen. Lade sie noch einmal herunter und wähle sie dann aus dem Ordner „Downloads“."); return; }
+  restoreText(text);
+}
+function restoreText(text) {
+  // Vokabel-Link: Auf dem iPhone öffnen Links immer Safari, die App auf dem Home-Bildschirm hat aber einen eigenen Speicher. Darum hier einfügen.
+  const link = text.trim().match(/^https?:\/\/\S*(#pack=[zj][A-Za-z0-9_-]+)$/);
+  if (link) { save(); history.replaceState(null, "", location.pathname + link[1]); location.reload(); return; }
+  let data = null; try { data = JSON.parse(text.replace(/^\uFEFF/, "").trim()); } catch (err) {}
+  // Streng prüfen (speicher.js), dann erst nachfragen: nie ohne Rückfrage über den jetzigen Stand legen
+  const chk = SPEICHER.checkBackup(data);
+  if (!chk.ok) { renderSettings(chk.text); return; }
+  confirmRestore(chk);
 }
 // Rückfrage vor dem Einspielen: Was steckt in der Datei, was ist jetzt auf dem Gerät? Vorher wird der jetzige Stand als Datei gesichert.
 function confirmRestore(chk) {

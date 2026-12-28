@@ -122,11 +122,11 @@ const glowTexMake = () => canvasTex(64, 64, g => { const gr = g.createRadialGrad
 // ---------- Geometrie-Sammler: viele Kästen und Flächen in eine Zeichnung ----------
 const BOX36 = (() => { const g = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0).toNonIndexed(); return { p: g.attributes.position.array, n: g.attributes.normal.array }; })();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _n3 = new THREE.Matrix3();
-// Ein Wahrzeichen aus vielen Teilen zu wenigen Zeichnungen verschweißen (je Material eine), bewegte Teile (userData.spin) bleiben einzeln
+// Ein Wahrzeichen aus vielen Teilen zu wenigen Zeichnungen verschweißen (je Material eine), bewegte Teile (userData.spin) und fertige Netze mit Punktfarben (userData.netz) bleiben einzeln
 function mergeStatic(g) {
   g.updateMatrixWorld(true); const keep = new Set(), groups = new Map(), drop = [];
   if (g.userData.spin) g.userData.spin.traverse(o => keep.add(o));
-  g.traverse(o => { if (!o.isMesh || keep.has(o) || Array.isArray(o.material)) return; const lv = o.userData.lv || 0, k = o.material.uuid + "|" + lv; if (!groups.has(k)) groups.set(k, { mat: o.material, lv, list: [] }); groups.get(k).list.push(o); drop.push(o); });
+  g.traverse(o => { if (!o.isMesh || keep.has(o) || o.userData.netz || Array.isArray(o.material)) return; const lv = o.userData.lv || 0, k = o.material.uuid + "|" + lv; if (!groups.has(k)) groups.set(k, { mat: o.material, lv, list: [] }); groups.get(k).list.push(o); drop.push(o); });
   for (const { mat, lv, list } of groups.values()) {
     const pos = [], nor = [], uv = [], useUV = !!mat.map, M4 = new THREE.Matrix4(), N3 = new THREE.Matrix3();
     const add = (geo, m) => { const q = geo.index ? geo.toNonIndexed() : geo, P = q.attributes.position, N = q.attributes.normal, U = q.attributes.uv; N3.getNormalMatrix(m);
@@ -272,12 +272,21 @@ export function makeWorld(cityUrl, opt = {}) {
 // Vorladen (David 19.12.): Wer Französisch lernt, bekommt die Dateien seines Viertels schon im Hintergrund,
 // damit die Welt beim Öffnen nicht so lange lädt. Nur laden, nichts bauen; sw.js legt die Dateien im Offline-Speicher ab.
 // Nicht über mobile Daten und nicht im Datensparmodus.
+// Fertige Netze der Wahrzeichen (city.netze: Bauart -> Datei in modelle/): vor dem Bauen geladen, denn die Baustelle misst die Form.
+// "VKM2": Kopf, Kasten, Punkte als 16 bit, Indizes, Farben je Punkt (tools/modelle/)
+const NETZ = {};
+async function netzeLaden(city, cityUrl, marken) {
+  await Promise.all([...new Set(marken.map(m => m.type))].filter(t => city.netze?.[t] && !NETZ[t]).map(async t => { try {
+    const r = await fetch(new URL("modelle/" + city.netze[t], cityUrl)); if (!r.ok) throw r.status; const b = await r.arrayBuffer(), dv = new DataView(b), nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
+    const lo = [0, 1, 2].map(i => dv.getFloat32(12 + i * 4, true)), hi = [0, 1, 2].map(i => dv.getFloat32(24 + i * 4, true)), q = new Uint16Array(b, 36, nv * 3), pos = new Float32Array(nv * 3); for (let i = 0; i < nv * 3; i++) pos[i] = lo[i % 3] + q[i] / 65535 * (hi[i % 3] - lo[i % 3]);
+    const at = Math.ceil((36 + nv * 6) / 4) * 4; NETZ[t] = { pos, idx: new Uint32Array(b, at, ni), farbe: new Uint8Array(b, at + ni * 4, nv * 3) }; } catch (e) { console.warn("Netz nicht geladen", t, e); } }));
+}
 async function vorladen(cityUrl, state = {}) {
   const net = navigator.connection; if (!navigator.onLine || net?.saveData || net?.type === "cellular") return false;
   const city = await (await fetch(cityUrl)).json(), fr = Math.min(city.teile.length, state.frei || 1), TK = t => t.replace(/\.json$/, "");
   const teil = city.teile.slice(0, fr).find(t => TK(t) === state.auf) || city.teile[fr - 1] || city.teile[0];
   const urls = [new URL(teil, cityUrl), new URL("boden-" + TK(teil) + ".webp", cityUrl), ...(city.daecher ? [new URL(city.daecher + teil, cityUrl)] : []),
-    ...["baeume.json", "autos4.json", "figuren-fern.json", "figuren3.json", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url))];
+    ...["baeume.json", "autos4.json", "figuren-fern.json", "figuren3.json", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url)), ...Object.values(city.netze || {}).map(f => new URL("modelle/" + f, cityUrl))];
   for (const u of urls) { try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch (e) {} }   // nacheinander, damit das Handy nicht stockt
   await stadtVorladen(city, cityUrl);
   return true;
@@ -330,7 +339,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Ladebalken (David 22.12.): Das Bauen blockiert die Seite, darum läuft der Balken als CSS-Übergang (läuft auch, während gerechnet wird).
   // Dauer = zuletzt gemessene Ladezeit auf diesem Gerät. Dazu ein kurzer Satz in der Fremdsprache.
   const T0 = performance.now(); let ladeS = 6; try { ladeS = clamp(+localStorage.getItem("vokabelkasten.welt.ladezeit") || 6, 2, 30); } catch (e) {}
-  const SAETZE_L = /london/.test(cityUrl) ? [["Let's build the city!", "Wir bauen die Stadt!"], ["Welcome to London!", "Willkommen in London!"], ["Are you ready?", "Bist du bereit?"]]
+  const SAETZE_L = /barcelona/.test(cityUrl) ? [["¡Construimos la ciudad!", "Wir bauen die Stadt!"], ["¡Bienvenidos a Barcelona!", "Willkommen in Barcelona!"], ["¿Listos?", "Seid ihr bereit?"]] : /london/.test(cityUrl) ? [["Let's build the city!", "Wir bauen die Stadt!"], ["Welcome to London!", "Willkommen in London!"], ["Are you ready?", "Bist du bereit?"]]
     : [["On construit la ville !", "Wir bauen die Stadt!"], ["Bienvenue à Paris !", "Willkommen in Paris!"], ["Tu es prêt ?", "Bist du bereit?"]];
   const [sF, sD] = SAETZE_L[Math.floor(Math.random() * SAETZE_L.length)];
   el.innerHTML = `<div class="s-load s-lade"><div>${esc(sF)}<small>${esc(sD)}</small></div><div class="s-bar"><i></i></div></div>`;
@@ -350,6 +359,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     // Dachformen aus LiDAR (nur London, tools/dachformen.py) gleichzeitig holen; fehlt die Datei, bleiben die einfachen Dächer
     const dp = city.daecher ? fetch(new URL(city.daecher + teilFile, cityUrl)).then(r => r.ok ? r.json() : null).catch(() => null) : null;
     data = await (await fetch(new URL(teilFile, cityUrl))).json(); const dd = await dp; if (dd?.d?.length === data.b.length) data.dach = dd.d;
+    if (city.netze) await netzeLaden(city, cityUrl, data.landmarks);
   } catch (e) {
     el.querySelector(".s-load").textContent = "Die Welt konnte nicht geladen werden.";
     const b = document.createElement("button"); b.className = "s-btn"; b.style.cssText = "position:absolute;left:14px;top:14px"; b.textContent = "✕"; b.onclick = () => { el.remove(); api.onClose(); }; el.append(b);
@@ -444,7 +454,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const NEUBAU = 1; if ((W.neubau || 0) < NEUBAU) { if (W.built?.length) { W.built = []; W.seen = 0; W.mk = []; W.tier = {}; } W.neubau = NEUBAU; }
   // Jahreszeit aus dem Datum (api.jahreszeit überschreibt, z. B. für Tests): Winter Schnee auf Dächern, Dezember Lichterketten, Frühling Blüten, Herbst buntes Laub
   const JZ = api.jahreszeit || (() => { const d = new Date(), m = d.getMonth() + 1, t = d.getDate(); return m === 12 || m <= 2 ? "winter" : (m === 3 && t >= 20) || m === 4 || (m === 5 && t <= 10) ? "fruehling" : m === 10 || m === 11 ? "herbst" : "sommer"; })();
-  const SNOW = JZ === "winter" ? .55 : 0, XMAS = api.jahreszeit ? JZ === "winter" : new Date().getMonth() === 11, SNOWC = new THREE.Color("#F2F5F8");
+  const SNOW = JZ === "winter" && city.wetter !== "mittelmeer" ? .55 : 0, XMAS = api.jahreszeit ? JZ === "winter" : new Date().getMonth() === 11, SNOWC = new THREE.Color("#F2F5F8");
   W.built = W.built || []; W.seen = W.seen || 0; W.dist = W.dist || []; W.dSeen = W.dSeen ?? W.dist.length; W.tier = W.tier || {}; W.mk = W.mk || [];
   const owner = new Int32Array(N).fill(-1), slotAt = DIST.map(() => 0), cnt = DIST.map(() => 0);
   const openD = () => Math.min(DIST.length - 1, W.dist.length);
@@ -517,7 +527,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     satz0: [["Bonjour !", "Guten Tag!"], ["Il fait beau aujourd'hui.", "Heute ist schönes Wetter."], ["On va au café ?", "Gehen wir ins Café?"], ["Paris est magnifique !", "Paris ist wunderschön!"], ["Bonne journée !", "Einen schönen Tag!"], ["À bientôt !", "Bis bald!"]],
     voila: "Voilà {w} !", trouve: "Trouve {w} !", bravoVoila: "Bravo ! Voilà {w}.", bravoCest: "Bravo ! C'est {w}.", oui: "Oui, {w} !", toutBrille: "Bravo ! Tout brille !", bienJoue: "Bien joué !",
     hoehen: "Höhen © IGN" }, city.saetze || {}), SZ_ = (k, w) => SAETZE[k].replace("{w}", w);
-  const FAC = city.fassade || {}, LONDON = FAC.stil === "london";   // London: Backstein-Reihenhäuser mit Schiebefenstern statt Pariser Fensterläden, Balkone und Mansarden
+  const FAC = city.fassade || {}, LONDON = FAC.stil === "london", BARCELONA = FAC.stil === "barcelona";   // London: Backstein-Reihenhäuser mit Schiebefenstern statt Pariser Fensterläden, Balkone und Mansarden
   // Fassadenbilder: gerechnet in 64 Einheiten je Fensterachse, gemalt mit FQ-facher Schärfe (auf Augenhöhe sieht man sie aus zwei Metern)
   const FQ = lite ? 2 : 4;
   // Glas mit gespiegeltem Himmel, Vorhang oder dunklem Zimmer dahinter
@@ -540,6 +550,20 @@ async function openCity(cityUrl, root, api, opt = {}) {
         g.fillStyle = "#F4F1EA"; g.fillRect(x + 31.4, y + 12.8, 1.2, 39); g.fillRect(x + 22.5, y + 21.6, 19, .8); g.fillRect(x + 22.5, y + 42.2, 19, .8); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(x + 20, y + 33, 24, .5);   // Sprossen
         g.fillStyle = "#EFEBE1"; g.fillRect(x + 18, y + 54, 28, 2.6); g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(x + 18, y + 56.6, 28, .9);   // Fensterbank
         if (flowers) { g.fillStyle = "#3B3A38"; g.fillRect(x + 21, y + 50.5, 22, 3.8); blumen(g, x + 22, y + 48.6, 7, 2.9, cx + cy); } }
+      return; }
+    if (BARCELONA) {   // Eixample: hohe Balkontüren mit Holzläden, Steinrahmen mit Sturz, Zierband zwischen den Stockwerken; das Geländer ist echt gebaut (house())
+      for (let cx = 0; cx < 4; cx++) for (let cy = 0; cy < 4; cy++) { const x = cx * 64, y = cy * 64, lit = ((cx * 7 + cy * 13) % 5) < 2, zu = (cx * 5 + cy * 3) % 4;
+        if (night) { g.fillStyle = lit ? "#FFC97A" : "#000"; g.fillRect(x + 23, y + 13, 18, 46); continue; }
+        g.fillStyle = "rgba(120,85,55,.16)"; g.fillRect(x, y + 1.6, 64, 3); g.fillStyle = "rgba(255,255,255,.5)"; g.fillRect(x, y + .6, 64, 1); g.fillStyle = "rgba(80,55,35,.3)"; g.fillRect(x, y + 4.6, 64, .5);
+        g.strokeStyle = "rgba(120,80,50,.28)"; g.lineWidth = .5; for (let k = 0; k < 8; k++) { g.beginPath(); g.arc(x + 4 + k * 8, y + 3.1, 1.1, 0, 7); g.stroke(); }   // Zierband (Sgraffito)
+        g.fillStyle = "rgba(70,50,30,.35)"; g.fillRect(x + 17.6, y + 7.4, 29, 56.6); g.fillStyle = "#F1E9DA"; g.fillRect(x + 18, y + 8, 28, 56); g.fillRect(x + 15.6, y + 6.4, 32.8, 3); g.fillStyle = "rgba(80,60,40,.4)"; g.fillRect(x + 15.6, y + 9.4, 32.8, .6);   // Steinrahmen, Sturz
+        g.fillStyle = "rgba(90,70,50,.35)"; g.beginPath(); g.moveTo(x + 29.6, y + 6); g.lineTo(x + 34.4, y + 6); g.lineTo(x + 33.2, y + 11.6); g.lineTo(x + 30.8, y + 11.6); g.fill();   // Schlussstein
+        glas(g, x + 22, y + 12, 20, 48, cx + cy * 3); g.fillStyle = "#6B4A33"; for (const [a, b, c, d] of [[22, 12, 20, 1.6], [22, 12, 1.5, 48], [40.5, 12, 1.5, 48], [31, 12, 2, 48], [22, 22, 20, 1.2], [22, 51, 20, 9]]) g.fillRect(x + a, y + b, c, d);
+        g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(x + 23.6, y + 52.4, 7, 6); g.fillRect(x + 33.2, y + 52.4, 7, 6);
+        const latten = (a, w, h) => { g.fillStyle = FAC.laden || "#5E7360"; g.fillRect(x + a, y + 12, w, h); for (let k = 0; k * 1.5 < h - 1; k++) { g.fillStyle = "rgba(0,0,0,.24)"; g.fillRect(x + a, y + 12.6 + k * 1.5, w, .5); g.fillStyle = "rgba(255,255,255,.16)"; g.fillRect(x + a, y + 13.1 + k * 1.5, w, .3); } };
+        if (zu === 1) latten(22, 20, 22); else if (zu === 2) latten(22, 9, 48); else { latten(18.6, 3.2, 48); latten(42.2, 3.2, 48); }   // Rollladen halb unten, ein Flügel zu oder beide offen
+        if (lite) { g.fillStyle = "#1C1E24"; g.fillRect(x + 16, y + 44, 32, .9); for (let k = 0; k <= 16; k++) g.fillRect(x + 16 + k * 2, y + 44, .5, 19); }
+        if (flowers) { g.fillStyle = "#A8603C"; for (const a of [18, 25, 39]) g.fillRect(x + a, y + 57, 6, 6); blumen(g, x + 19, y + 54.6, 8, 3.1, cx + cy); } }
       return; }
     for (let cx = 0; cx < 4; cx++) for (let cy = 0; cy < 4; cy++) {
       const x = cx * 64, y = cy * 64, lit = ((cx * 7 + cy * 13) % 5) < 2;
@@ -610,7 +634,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // ---------- Dach-Baustein (David 22.12.2026: „Dächer schön, nicht nur flach und einfarbig“) ----------
   // Muster im Shader aus Weltlage und Neigung, darum ohne UV und für alle Dächer gleich: schräge Flächen als Schiefer/Ziegel (London)
   // oder Zinkbahnen mit Falzen (Paris), flache Dächer als Kies mit Bahnen; dazu Wetterspuren. Ferne Muster blenden weich aus (kein Flimmern).
-  const DACH = city.dach || (LONDON ? { reihe: .24, breite: .34, falz: 0, moos: .5 } : { reihe: 1.6, breite: .55, falz: 1, moos: .15 });
+  const DACH = city.dach || (BARCELONA ? { reihe: .3, breite: .3, falz: 0, moos: .05 } : LONDON ? { reihe: .24, breite: .34, falz: 0, moos: .5 } : { reihe: 1.6, breite: .55, falz: 1, moos: .15 });
   function dachPatch(mat) { if (mat.userData.dach) return mat; mat.userData.dach = 1; const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey.call(mat);
     mat.onBeforeCompile = (sh, r) => { prev?.call(mat, sh, r);
       sh.vertexShader = "varying vec3 vDW; varying vec3 vDN;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDN = mat3(modelMatrix) * objectNormal;");
@@ -630,11 +654,17 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     mat.customProgramCacheKey = () => pk + "|dach"; mat.needsUpdate = true; return mat; }
   const roofMat = dachPatch(flatMat.clone());
   const WALLS = FAC.waende || ["#F1E4CC", "#EFDCC0", "#F6EEDF", "#E9D6BA", "#F3E2CF", "#E4D8C6"];
-  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), DACHF = (FAC.dachfarben || (LONDON ? ["#5E6670", "#6A707A", "#535B66", "#5E6670", "#9C4A35"] : ["#9AA6B2", "#8E99A5", "#A3ADB8", "#7F8B97"])).map(c => C(c).lerp(SNOWC, SNOW)), GOLD = C("#C9A227"), DACHZ = ["#A4553F", "#9A4C3A", "#B0634A"].map(c => C(c).lerp(SNOWC, SNOW)), DACHS = ["#4F5862", "#58616B", "#474F59"].map(c => C(c).lerp(SNOWC, SNOW)), GREY = C("#B8B2A8"), CHIM = C("#B5523B"), TOPF = C("#C8764F"), FIRST = C("#7C6E68").lerp(SNOWC, SNOW), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
+  const ROOFC = C(FAC.dach || "#9AA6B2").lerp(SNOWC, SNOW), DACHF = (FAC.dachfarben || (BARCELONA ? ["#B96F52", "#AD634A", "#C27F62", "#A8705A", "#B5A08A"] : LONDON ? ["#5E6670", "#6A707A", "#535B66", "#5E6670", "#9C4A35"] : ["#9AA6B2", "#8E99A5", "#A3ADB8", "#7F8B97"])).map(c => C(c).lerp(SNOWC, SNOW)), GOLD = C("#C9A227"), DACHZ = ["#A4553F", "#9A4C3A", "#B0634A"].map(c => C(c).lerp(SNOWC, SNOW)), DACHS = ["#4F5862", "#58616B", "#474F59"].map(c => C(c).lerp(SNOWC, SNOW)), GREY = C("#B8B2A8"), CHIM = C(BARCELONA ? "#C2A07E" : "#B5523B"), TOPF = C("#C8764F"), FIRST = C("#7C6E68").lerp(SNOWC, SNOW), AWN = (FAC.markisen || ["#D7263D", "#1C3F94", "#2E7D4F", "#B5452A", "#1F2A44"]).map(C);
 
   // Ein Haus: Wände mit Fenstern, Mansarddach aus Zink, Schornsteine, Markise beim Laden, Geranien und goldener First je nach Fach
   // Dreieck so ordnen, dass seine Vorderseite nach oben zeigt
   const upTri = (t, P) => { const [a, b, c] = t.map(k => P[k]); return (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) < 0 ? [t[0], t[2], t[1]] : t; };
+  // Steht vor Kante k eines Hauses Luft oder ein Nachbarhaus? (Raster 30 m, Ergebnis je Haus gemerkt)
+  let NACHBAR = null; const inHaus = (x, z, q) => { let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) { const [ax, az] = q[k], [bx, bz] = q[j]; if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) c = !c; } return c; };
+  function wandFrei(m, k, nx, nz) { const M = m.frei || (m.frei = []); if (M[k] != null) return M[k];
+    if (!NACHBAR) { NACHBAR = new Map(); meta.forEach(o => { const X = o.pts.map(p => p[0]), Z = o.pts.map(p => p[1]); for (let a = Math.floor(Math.min(...X) / 30); a <= Math.floor(Math.max(...X) / 30); a++) for (let b = Math.floor(Math.min(...Z) / 30); b <= Math.floor(Math.max(...Z) / 30); b++) { const q = a * 4096 + b; if (!NACHBAR.has(q)) NACHBAR.set(q, []); NACHBAR.get(q).push(o); } }); }
+    const a = m.pts[k], b = m.pts[(k + 1) % m.pts.length]; let zu = 0; for (const t of [.2, .5, .8]) { const x = a[0] + (b[0] - a[0]) * t + nx, z = a[1] + (b[1] - a[1]) * t + nz; if ((NACHBAR.get(Math.floor(x / 30) * 4096 + Math.floor(z / 30)) || []).some(o => o.h > 6 && inHaus(x, z, o.pts))) zu++; }
+    return M[k] = zu < 2; }
   function house(i, walls, other, tier, off = [0, 0, 0], gnd = groundBag, dach = other) {
     const m = meta[i], pts = m.pts, [ox, oy, oz] = off, top = m.top + oy, lo = m.lo + oy, n = pts.length;
     const wc = tier === 0 ? GREY : m.ziegel ? C(["#B45A44", "#A9503C", "#B8624A"][i % 3]) : C(WALLS[i % WALLS.length]), gy0 = m.g + oy, split = m.h > 6 ? gy0 + 3.8 : lo;   // Erdgeschoss mit Läden und Türen
@@ -644,7 +674,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const FD = m.df?.length > 2 ? dachBau(pts, m.df, THREE.ShapeUtils.triangulateShape(pts.map(p => new THREE.Vector2(p[0], p[1])), [])) : null, gT = m.g + oy;
     // Fensterreihen = echte Stockwerke (Paris: BD TOPO), sonst aus der Höhe; immer ganze Reihen, keine halben Fenster unter dem Dach (David 23.12.)
     const upH = top - split, nF = (() => { const g = Math.max(1, Math.round(upH / 3.1)); if (!m.st) return g; for (const k of [m.st - (split > lo ? 1 : 0), m.st - (split > lo ? 2 : 1)]) if (k >= 1 && upH / k >= 2.6 && upH / k <= 4.4) return k; return g; })(), fh = upH / nF;
-    const GV = gnd === walls ? 1 : .5; let u = 0, longest = 0, le = 0;                // Erdgeschoss-Bild: untere Hälfte Läden, obere Balkongitter
+    const GV = gnd === walls ? 1 : .5; let u = 0, longest = 0, le = 0; const u0s = [];                // Erdgeschoss-Bild: untere Hälfte Läden, obere Balkongitter
     // fb < 1: unten dunkler (am Wandfuß kommt weniger Himmelslicht an), Häuser stehen dann fest auf der Straße
     const quad = (bag, x0, z0, x1, z1, y0, y1, nx, nz, u0, u1, v0, v1, c, fb = 1) => { const cb = fb < 1 ? c.clone().multiplyScalar(fb) : c;
       [[x0, y0, z0, u0, v0, cb], [x1, y0, z1, u1, v0, cb], [x1, y1, z1, u1, v1, c], [x0, y0, z0, u0, v0, cb], [x1, y1, z1, u1, v1, c], [x0, y1, z0, u0, v1, c]]
@@ -658,11 +688,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         for (let q = 0; q + 1 < S.length; q++) { const a = S[q], b = S[q + 1], ya = Math.max(split, gT + a[2]), yb = Math.max(split, gT + b[2]), ua = ud(a) / 14.4, ub = ud(b) / 14.4;
           [[a, split, ua], [b, split, ub], [b, yb, ub], [a, split, ua], [b, yb, ub], [a, ya, ua]].forEach(([p, y, uu]) => vert(walls, p[0] + ox, y, p[1] + oz, nx, 0, nz, wc, i, uu, (y - split) / 12.4)); } }
       else quad(walls, x0, z0, x1, z1, split, top, nx, nz, u0, u1, 0, nF / 4, wc, split > lo ? 1 : .8);
-      u += len;
+      u0s[k] = u; u += len;
     }
     // Dach: Mansarde aus Zink (Ring nach innen geschoben), bei verwinkelten Grundrissen ein flaches Dach mit Brüstung
     // Dachart aus dem Dachmaterial (IGN BD TOPO, data.dachstoff): 1 Ziegel = steiles Walmdach, 2 Schiefer / 3 Zink = Mansarde, 4 Beton / 9 Sonstiges = flach
-    const da = m.dach, steil = da === 1 && !LONDON && tier !== 0;
+    const da = BARCELONA && !m.ziegel ? 4 : m.dach, steil = da === 1 && !LONDON && tier !== 0;
     const D = steil ? clamp(m.r * .75, 1.5, 7) : LONDON ? clamp(m.r * .45, 1, 3.2) : clamp(m.r * .35, .8, 2.2), MS = da === 4 || da === 9 || FD || m.df?.[0] === 1 ? null : mansarde(pts, [], D), inner = MS ? MS.ring : [];
     const rh = steil && MS ? Math.min(6.5, MS.d * .85) : m.ziegel ? Math.min(6.5, m.h * .5) : LONDON ? Math.min(3.4, m.h * .35) : Math.min(2.6, m.h * .3);
     const rc = tier === 3 ? GOLD : tier === 0 ? C("#8E9196") : da === 1 ? DACHZ[i % DACHZ.length] : da === 2 ? DACHS[i % DACHS.length] : DACHF[Math.floor(hash(i * 3.17) * DACHF.length)];
@@ -698,7 +728,15 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (let k = 0; k < n; k++) {
       const [x0, z0] = pts[k], [x1, z1] = pts[(k + 1) % n], len = Math.hypot(x1 - x0, z1 - z0); if (len < 4) continue;
       const nx = sg * (z1 - z0) / len, nz = -sg * (x1 - x0) / len, ry = Math.atan2(-(z1 - z0), x1 - x0), mx = (x0 + x1) / 2 + ox, mz = (z0 + z1) / 2 + oz;
-      for (const f of [2, 5]) if (!LONDON && nF >= f && split > lo) { const y = split + (f - 1) * fh; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); 
+      // Barcelona: Balkone vor den Türen aller Stockwerke, im ersten Stock einer über die ganze Breite; nur an Wänden, die nicht am Nachbarhaus stehen
+      if (BARCELONA && !lite && split > lo && tier > 0 && wandFrei(m, k, nx, nz)) { const ex = (x1 - x0) / len, ez = (z1 - z0) / len, uA = u0s[k], W = C("#FFFFFF"), ST = C("#CFC3AC"), stufe = (x, z, y, bw, t) => {
+          const P = (a, b) => [x + ex * a + nx * b, z + ez * a + nz * b], A = P(-bw / 2, t), B = P(bw / 2, t), A0 = P(-bw / 2, 0), B0 = P(bw / 2, 0);
+          quad(other, A[0], A[1], B[0], B[1], y - .14, y, nx, nz, 0, 0, 0, 0, ST); for (const [h, up] of [[y, 1], [y - .14, -1]]) [A0, A, B, A0, B, B0].forEach(p => vert(other, p[0] + ox, h, p[1] + oz, 0, up, 0, ST, i));
+          if (GV === 1) quad(other, A[0], A[1], B[0], B[1], y, y + .9, nx, nz, 0, 0, 0, 0, IRON);
+          else { quad(gnd, A[0], A[1], B[0], B[1], y, y + .95, nx, nz, 0, bw / 14.4, .54, .998, W); for (const [q, q0, r] of [[A, A0, -1], [B, B0, 1]]) quad(gnd, q[0], q[1], q0[0], q0[1], y, y + .95, ex * r, ez * r, 0, t / 14.4, .54, .998, W); } };
+        for (let f = 1; f < nF; f++) { const y = split + (f - 1) * fh; if (f === 1 && len > 8) { stufe((x0 + x1) / 2, (z0 + z1) / 2, y, len - .8, .85); continue; }
+          for (let q = Math.ceil((uA - 1.8) / 3.6); ; q++) { const c = q * 3.6 + 1.8 - uA; if (c > len - 1) break; if (c > 1) stufe(x0 + ex * c, z0 + ez * c, y, 1.75, .5); } } }
+      for (const f of [2, 5]) if (!LONDON && !BARCELONA && nF >= f && split > lo) { const y = split + (f - 1) * fh; box(other, mx + nx * .45, y - .05, mz + nz * .45, ry, len - .4, .12, .9, C("#B9B0A0"), i); 
         if (GV === 1) box(other, mx + nx * .88, y, mz + nz * .88, ry, len - .4, .9, .06, IRON, i);
         else { const ex = (x1 - x0) / len, ez = (z1 - z0) / len, A = [x0 + ex * .2 + nx * .88, z0 + ez * .2 + nz * .88], B = [x1 - ex * .2 + nx * .88, z1 - ez * .2 + nz * .88], W = C("#FFFFFF"); quad(gnd, A[0], A[1], B[0], B[1], y + .07, y + 1, nx, nz, 0, (len - .4) / 14.4, .54, .998, W);   // Gitter mit Stäben, dazu die kurzen Seiten
           for (const Q of [A, B]) quad(gnd, Q[0], Q[1], Q[0] - nx * .86, Q[1] - nz * .86, y + .07, y + 1, ex, ez, 0, .06, .54, .998, W); } }
@@ -1003,7 +1041,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     bench.castShadow = back.castShadow = true; scene.add(bench, back, legs); }
   // Straßenmöbel aus OSM: Métro-Eingänge im Guimard-Stil (grünes Gusseisen, zwei Leuchten, Schild), Litfaßsäulen (Colonnes Morris), Zeitungskioske
   let streetGlow = null;
-  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [], tel = [], post = [], halt = [], tube = [], LON = city.moebel === "london";
+  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [], tel = [], post = [], halt = [], tube = [], BCN = city.moebel === "barcelona", LON = city.moebel === "london" || BCN;   // Barcelona: gelbe Briefkästen, Metro-Raute, rotes Haltestellenschild
     const segs = []; data.roads.forEach(r => { if (r[1] < 1) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
     const along = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < segs.length; k += 2) { const a = segs[k], b = segs[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
       if (d < bd) { bd = d; ry = Math.atan2(dx, dz); } } return ry; };
@@ -1042,13 +1080,15 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       setz(tel, new THREE.InstancedMesh(new THREE.BoxGeometry(.9, 2.25, .9).translate(0, 1.27, 0), new THREE.MeshLambertMaterial({ map: tt }), tel.length),
         new THREE.InstancedMesh(new THREE.BoxGeometry(1.04, .15, 1.04).translate(0, .07, 0), rot, tel.length),
         new THREE.InstancedMesh(new THREE.SphereGeometry(.62, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .45, 1).translate(0, 2.36, 0), rot, tel.length)); }
-    if (post.length) setz(post, new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .25, 1.25, 12).translate(0, .75, 0), new THREE.MeshLambertMaterial({ color: "#C8102E" }), post.length),
-      new THREE.InstancedMesh(new THREE.SphereGeometry(.29, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .55, 1).translate(0, 1.37, 0), new THREE.MeshLambertMaterial({ color: "#B80E28" }), post.length),
+    if (post.length) setz(post, new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .25, 1.25, 12).translate(0, .75, 0), new THREE.MeshLambertMaterial({ color: BCN ? "#F2C200" : "#C8102E" }), post.length),
+      new THREE.InstancedMesh(new THREE.SphereGeometry(.29, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .55, 1).translate(0, 1.37, 0), new THREE.MeshLambertMaterial({ color: BCN ? "#1D3F8B" : "#B80E28" }), post.length),
       new THREE.InstancedMesh(new THREE.CylinderGeometry(.3, .31, .14, 12).translate(0, .07, 0), new THREE.MeshLambertMaterial({ color: "#1A1A1A" }), post.length));
-    if (halt.length || tube.length) { const ro = (blau, txt) => canvasTex(128, 128, c2 => { c2.fillStyle = blau ? "#F4F1E8" : "#FFFFFF"; c2.fillRect(0, 0, 128, 128); c2.strokeStyle = "#DC241F"; c2.lineWidth = 16; c2.beginPath(); c2.arc(64, 64, 40, 0, Math.PI * 2); c2.stroke();
+    if (halt.length || tube.length) { const raute = blau => canvasTex(128, 128, c2 => { c2.fillStyle = "#F4F1E8"; c2.fillRect(0, 0, 128, 128); c2.fillStyle = "#C8102E"; c2.textAlign = "center";
+          if (blau) { c2.beginPath(); c2.moveTo(64, 6); c2.lineTo(122, 64); c2.lineTo(64, 122); c2.lineTo(6, 64); c2.fill(); c2.fillStyle = "#FFFFFF"; c2.font = "bold 56px sans-serif"; c2.fillText("M", 64, 84); } else { c2.fillRect(0, 0, 128, 84); c2.fillStyle = "#FFFFFF"; c2.font = "bold 40px sans-serif"; c2.fillText("BUS", 64, 58); c2.fillStyle = "#3A3D42"; for (let k = 0; k < 3; k++) c2.fillRect(18, 93 + k * 10, 92 - k * 18, 4); } });
+      const ro = (blau, txt) => canvasTex(128, 128, c2 => { c2.fillStyle = blau ? "#F4F1E8" : "#FFFFFF"; c2.fillRect(0, 0, 128, 128); c2.strokeStyle = "#DC241F"; c2.lineWidth = 16; c2.beginPath(); c2.arc(64, 64, 40, 0, Math.PI * 2); c2.stroke();
         c2.fillStyle = blau ? "#0019A8" : "#DC241F"; c2.fillRect(8, 54, 112, 20); c2.fillStyle = "#FFFFFF"; c2.font = "bold 14px sans-serif"; c2.textAlign = "center"; c2.fillText(txt, 64, 69); });
       const pfahl = new THREE.MeshLambertMaterial({ color: "#5C6066" });
-      for (const [list, blau, txt, h] of [[halt, 0, "BUS STOP", 2.6], [tube, 1, "UNDERGROUND", 3.2]]) { if (!list.length) continue; const tx = ro(blau, txt); dispose.push(tx);
+      for (const [list, blau, txt, h] of [[halt, 0, "BUS STOP", 2.6], [tube, 1, "UNDERGROUND", 3.2]]) { if (!list.length) continue; const tx = BCN ? raute(blau) : ro(blau, txt); dispose.push(tx);
         setz(list, new THREE.InstancedMesh(new THREE.CylinderGeometry(.05, .05, h, 6).translate(0, h / 2, 0), pfahl, list.length),
           new THREE.InstancedMesh(new THREE.BoxGeometry(.06, .62, .62).translate(0, h + .2, .36), new THREE.MeshLambertMaterial({ map: tx }), list.length)); } } }
   if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
@@ -1102,10 +1142,10 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (JZ === "winter") c.lerp(C("#7F8B78"), .5).lerp(SNOWC, .35); else if (JZ === "fruehling") { if (h < .35) c.copy(BL[i % 3]); } else c.lerp(HB[i % 4], h < .7 ? .75 : .25); treeI.setColorAt(i, c); }
     treeI.instanceColor.needsUpdate = true; }
   // Detailstufe: echte Kronen nur in der Nähe der Kamera, weiter weg die einfache Kugel (spart Dreiecke auf dem Handy)
-  const BAUM = { R: lite ? 160 : 450, x: 1e9, z: 1e9, M: [], S: [], near: null };
+  const BAUM = { R: lite ? 160 : 450, x: 1e9, z: 1e9, M: [], S: [], C: [], near: null };
   const treeF = new THREE.InstancedMesh(blattKrone(new THREE.IcosahedronGeometry(.78, 0).toNonIndexed(), lite ? 8 : 12, .55), kronMat(), Math.max(1, treePts.length));
   const trunkF = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#6B5544" }), Math.max(1, treePts.length));
-  if (treePts.length) { for (let i = 0; i < treePts.length; i++) { const a = new THREE.Matrix4(), b = new THREE.Matrix4(); treeI.getMatrixAt(i, a); trunkI.getMatrixAt(i, b); BAUM.M.push(a); BAUM.S.push(b); treeI.getColorAt(i, _fcB); treeF.setColorAt(i, _fcB); }
+  if (treePts.length) { for (let i = 0; i < treePts.length; i++) { const a = new THREE.Matrix4(), b = new THREE.Matrix4(); treeI.getMatrixAt(i, a); trunkI.getMatrixAt(i, b); BAUM.M.push(a); BAUM.S.push(b); treeI.getColorAt(i, _fcB); BAUM.C.push(_fcB.clone()); treeF.setColorAt(i, _fcB); }
     treeF.count = trunkF.count = treePts.length; treeF.castShadow = true; scene.add(treeF, trunkF); [treeI, trunkI, treeF, trunkF].forEach(m => m.frustumCulled = false); BAUM.near = new Uint8Array(treePts.length).fill(2); }
   // Echte Baumarten in der Nähe (Blender-Baumgenerator, welt/baeume.json): Äste + Blätterkarten, Blätter im Browser gemalt, Wind im Shader
   const ARTEN = { an: false, liste: [], zeit: { value: 0 }, R: lite ? 90 : 150, RM: lite ? 160 : 450 };   // echte Arten bis 150 m, Zwischenstufe (gleiche Art, einfacher) bis 450 m (Handy-Sparmodus 90 m), dahinter die Büschel-Kronen
@@ -1145,15 +1185,19 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (ARTEN.liste.length) { [].concat(treeI.material).forEach(m => ditherPatch(m, 1)); DZ.uRM.value = ARTEN.RM; }
     ARTEN.an = true; baumLod(true); } catch (e) { console.warn("Baumarten nicht geladen", e); } })();
   const _bq = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bv = new THREE.Vector3(), _bs = new THREE.Vector3();
+  const ZEIG = { treeI: BAUM.M.slice(), trunkI: BAUM.S.slice(), treeF: BAUM.M.slice(), trunkF: BAUM.S.slice() };   // je Baum die Lage oder ZERO4 (ausgeblendet)
   function baumLod(force) { if (!treePts.length) return; const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - BAUM.x, cz - BAUM.z) < 25) return; BAUM.x = cx; BAUM.z = cz;
     let ch = false; for (let i = 0; i < treePts.length; i++) { const nr = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz) < BAUM.R ? 1 : 0; if (nr === BAUM.near[i]) continue; BAUM.near[i] = nr; ch = true;
-      treeI.setMatrixAt(i, nr ? BAUM.M[i] : ZERO4); trunkI.setMatrixAt(i, nr ? BAUM.S[i] : ZERO4); treeF.setMatrixAt(i, nr ? ZERO4 : BAUM.M[i]); trunkF.setMatrixAt(i, nr ? ZERO4 : BAUM.S[i]); }
-    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { treeI.setMatrixAt(i, BAUM.M[i]); trunkI.setMatrixAt(i, BAUM.S[i]); } continue; } treeI.setMatrixAt(i, d > ARTEN.RM - DZ.uBand.value ? BAUM.M[i] : ZERO4); trunkI.setMatrixAt(i, ZERO4);
+      ZEIG.treeI[i] = nr ? BAUM.M[i] : ZERO4; ZEIG.trunkI[i] = nr ? BAUM.S[i] : ZERO4; ZEIG.treeF[i] = nr ? ZERO4 : BAUM.M[i]; ZEIG.trunkF[i] = nr ? ZERO4 : BAUM.S[i]; }
+    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { ZEIG.treeI[i] = BAUM.M[i]; ZEIG.trunkI[i] = BAUM.S[i]; } continue; } ZEIG.treeI[i] = d > ARTEN.RM - DZ.uBand.value ? BAUM.M[i] : ZERO4; ZEIG.trunkI[i] = ZERO4;
         const A = ARTEN.liste[artVon(i) % ARTEN.liste.length], voll = d <= ARTEN.R, n = voll ? A.n++ : A.m++, ma = voll ? A.ast : A.astM, mb = voll ? A.bl : A.blM; BAUM.M[i].decompose(_bv, _bq, _bs); const [x, z] = treePts[i], y = hAt(x, z), sc = _bs.x;
-        _bm.compose(_bv.set(x, y, z), _bq, _bs.set(sc, sc * (.92 + hash(i * 2.1) * .16), sc)); ma.setMatrixAt(n, _bm); mb.setMatrixAt(n, _bm); treeI.getColorAt(i, _fcB); mb.setColorAt(n, _fcB.multiplyScalar(1.3)); }
+        _bm.compose(_bv.set(x, y, z), _bq, _bs.set(sc, sc * (.92 + hash(i * 2.1) * .16), sc)); ma.setMatrixAt(n, _bm); mb.setMatrixAt(n, _bm); mb.setColorAt(n, _fcB.copy(BAUM.C[i]).multiplyScalar(1.3)); }
       ARTEN.liste.forEach(A => { A.ast.count = A.n; A.astM.count = A.m; A.bl.count = A.n; A.blM.count = A.m;   // Blätter immer, auch im Winter (David 19.12.: sonst Krone in der Ferne, nah nur Stöckchen)
         for (const m of [A.ast, A.bl, A.astM, A.blM]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }); ch = true; }
-    if (ch) [treeI, trunkI, treeF, trunkF].forEach(m => m.instanceMatrix.needsUpdate = true); }
+    // nur sichtbare Bäume an die Grafikkarte geben, dicht gepackt (vorher rechnete sie auch alle ausgeblendeten mit, je Baum über 400 Dreiecke)
+    if (ch) for (const [k, m] of [["treeI", treeI], ["trunkI", trunkI], ["treeF", treeF], ["trunkF", trunkF]]) { const Z = ZEIG[k], bunt = k === "treeI" || k === "treeF"; let n = 0;
+      for (let i = 0; i < Z.length; i++) if (Z[i] !== ZERO4) { m.setMatrixAt(n, Z[i]); if (bunt) m.setColorAt(n, BAUM.C[i]); n++; }
+      m.count = n; m.instanceMatrix.needsUpdate = true; if (bunt) m.instanceColor.needsUpdate = true; } }
   // Dezember: Lichterketten in den Bäumen (leuchten nur abends)
   let xmas = null;
   if (XMAS && treePts.length) { const P2 = [], C2 = [], LC = ["#FF4D4D", "#FFD34D", "#4DFF88", "#4DA6FF", "#FFFFFF"].map(C);
@@ -1331,7 +1375,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
             for (let k = 0; k < 4; k++) { const [px, pz] = Q[k], [qx, qz] = Q[(k + 1) % 4]; RP.push(px, y1, pz, qx, y2, qz, qx, y1, qz, px, y1, pz, px, y2, pz, qx, y2, qz); for (let v = 0; v < 6; v++) RC.push(k1.r, k1.g, k1.b); }
             RP.push(Q[0][0], y2, Q[0][1], Q[2][0], y2, Q[2][1], Q[1][0], y2, Q[1][1], Q[0][0], y2, Q[0][1], Q[3][0], y2, Q[3][1], Q[2][0], y2, Q[2][1]); for (let v = 0; v < 6; v++) RC.push(k1.r, k1.g, k1.b); }
           continue; }
-        const steil = da === 1 && !LONDON, MS = (h > 12 || steil) && da !== 4 && da !== 9 ? mansarde(pts, holes, steil ? 6 : clamp(h * .12, .9, 2)) : null, mh = MS ? steil ? Math.min(5.5, MS.d * .85) : Math.min(4, h * .2) : 0, hw = steil && MS ? top : top - mh, tp = hw + mh;   // Mansarde auch bei verwinkelten Häusern und um Innenhöfe
+        const steil = da === 1 && !LONDON, MS = !BARCELONA && (h > 12 || steil) && da !== 4 && da !== 9 ? mansarde(pts, holes, steil ? 6 : clamp(h * .12, .9, 2)) : null, mh = MS ? steil ? Math.min(5.5, MS.d * .85) : Math.min(4, h * .2) : 0, hw = steil && MS ? top : top - mh, tp = hw + mh;   // Mansarde auch bei verwinkelten Häusern und um Innenhöfe
         const ring = (q, out) => { for (let k = 0; k < q.length; k++) { const [ax, az] = q[k], [bx, bz] = q[(k + 1) % q.length]; if (out) wall(bx, bz, ax, az, y, out === 2 && !MS ? top : hw, c, u0); else wall(ax, az, bx, bz, y, out === 2 && !MS ? top : hw, c, u0); } };
         if (ccw) ring(pts, 1); else ring(pts.slice().reverse(), 1);
         for (const ho of holes) ring(ccwOf(ho) ? ho.slice().reverse() : ho, 2);
@@ -2921,7 +2965,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     }
   };
   // Wahrzeichen anderer Städte (z. B. welt/london/bauten.js) kommen als eigenes Modul dazu, mit den Helfern von hier
-  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt }));
+  // netz(typ): Form mit Farben je Punkt aus einer fertigen Netzdatei (city.netze), null, wenn sie fehlt
+  const netz = t => { const n = NETZ[t]; if (!n) return null; const g = new THREE.BufferGeometry(), c = new Float32Array(n.farbe.length), f = new THREE.Color(); for (let i = 0; i < c.length; i += 3) { f.setRGB(n.farbe[i] / 255, n.farbe[i + 1] / 255, n.farbe[i + 2] / 255, THREE.SRGBColorSpace); c[i] = f.r; c[i + 1] = f.g; c[i + 2] = f.b; }
+    g.setAttribute("position", new THREE.BufferAttribute(n.pos.slice(), 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(n.idx.slice(), 1)); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (!(Math.abs(N.getX(i)) + Math.abs(N.getY(i)) + Math.abs(N.getZ(i)) > 1e-6)) N.setXYZ(i, 0, 1, 0);   // entartete Dreiecke: sonst schwarze Punkte
+    return g; };
+  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz }));
   // Wahrzeichen in Vierteln, über denen noch Nebel liegt, sind nicht zu sehen: Dort steht nur ein leerer Platzhalter (David 23.12.: schneller laden).
   // Neue Viertel öffnen sich nur beim Öffnen der Welt (openD), darum fehlt später nichts; stilApi „alle“ baut sie nach.
   const markLeer = mk => { const o = new THREE.Group(); o.position.set(mk.x, hAt(mk.x, mk.z), mk.z); Object.assign(o.userData, { mk, leer: true, grow: W.mk.includes(mk.name) ? 1 : 0 }); o.visible = false; scene.add(o); return o; };
@@ -3076,17 +3124,18 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     // geschnittene Kopien der Bauwerk-Materialien (Schnittebene = aktuelle Bauhöhe); nachts leuchtende Materialien bleiben in der Liste
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6), clones = new Map();
     const clip = c => { const arr = [].concat(c.material).map(m => { if (!clones.has(m)) { const q = m.clone(); q.clippingPlanes = [plane]; q.clipShadows = true; q.userData.side0 = m.side; clones.set(m, q);
-      q.onBeforeCompile = sh => { Object.assign(sh.uniforms, bauU); sh.vertexShader = "uniform mat4 uInv; varying vec3 vLP;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvLP = (uInv * modelMatrix * wq).xyz; }");
+      const eigen = m.userData.eigen && m.onBeforeCompile;                         // eigener Shader-Zusatz des Wahrzeichens (z. B. Nachtstrahler der Sagrada Família) bleibt erhalten
+      q.onBeforeCompile = (sh, r) => { if (eigen) eigen.call(q, sh, r); Object.assign(sh.uniforms, bauU); sh.vertexShader = "uniform mat4 uInv; varying vec3 vLP;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvLP = (uInv * modelMatrix * wq).xyz; }");
         sh.fragmentShader = "uniform float uCutA; uniform float uCutT; uniform sampler2D uZone; uniform vec4 uGrid; varying vec3 vLP;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nfloat bCut = texture2D(uZone, (vLP.xz - uGrid.xy) / uGrid.zw).r > .5 ? uCutT : uCutA; if (vLP.y > bCut) discard;")
           .replace("#include <color_fragment>", "#include <color_fragment>\n{ float f = smoothstep(bCut - 1.8, bCut - .3, vLP.y); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.0, .9, .72) + vec3(.03, .02, 0.0), f * .85); }"); };   // Bauphasen-Schnitt je Zone + frische Steine sandfarben
-      q.customProgramCacheKey = () => "bau-frisch";
+      q.customProgramCacheKey = () => "bau-frisch" + (m.userData.eigen || "");
       const gl = glowing.find(x => x[0] === m); if (gl) glowing.push([q, gl[1]]); } return clones.get(m); }); c.material = Array.isArray(c.material) ? arr : arr[0]; };
     o.traverse(c => { if (c.isMesh && !c.userData.siteOwn) clip(c); });
     const s = { o, mk, g, plane, bauU, cutAt, hasT, Hn, phase: -1, flood, occ, ix0, ix1, iz0, iz1, clones: [...clones.values()], spots, poles, planks, rails, workers, crew, cranes, lo, hi, BH, CS, cx, cz, p: -1, force: null, finished: false, fall: 0, sparkT: 0 };
     s.adopt = c => { clip(c); s.clones = [...clones.values()]; siteLevel(s, s.p); };          // später geladene Teile (Foto-Reliefs) mitschneiden
     o.userData.site = s; sites.push(s); s.p = W.mk.includes(mk.name) ? 1 : bauP(mk); s.pGoal = s.pRes = s.p; s.finished = s.p >= 1; siteLevel(s, s.p); return s;
   }
-  const PH_TYP = { sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
+  const PH_TYP = { sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
     pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"],
@@ -3435,7 +3484,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       AUTO.schatten = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.5, 5).rotateX(-Math.PI / 2).translate(0, .07, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), AUTO.N); AUTO.schatten.count = 0; AUTO.schatten.frustumCulled = false; scene.add(AUTO.schatten); }
     AUTO.taxi = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .2, .26), new THREE.MeshLambertMaterial({ color: city.taxischild || "#F4F1E4", emissive: C(city.taxischild || "#FFF3C0"), emissiveIntensity: .35 }), AUTO.N); AUTO.taxi.count = 0; AUTO.taxi.frustumCulled = false; scene.add(AUTO.taxi); AUTO.tn = 0;
     AUTO.an = true; } catch (e) { console.warn("Autos nicht geladen", e); } })();
-  const _ac = new THREE.Color(), _tm = new THREE.Matrix4(), TAXI = C("#2C3036");
+  const _ac = new THREE.Color(), _tm = new THREE.Matrix4(), TAXI = C(city.taxifarbe || "#2C3036");
   function autoModell(c) {
     if (!AUTO.an || !c.r) return;
     const taxi = c.k % 6 === 2, ty = AUTO.typen[taxi ? 2 : c.k % AUTO.typen.length], n = ty.n++;
@@ -3819,7 +3868,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       .map(t => { const dx = (t.m[1] - LON) * kx, dz = -(t.m[0] - LAT) * 110540; return { ...t, l: Math.hypot(dx, dz) }; })
       .filter(t => t.l < data.radius + t.m[2] + 500).sort((a, b) => a.l - b.l).slice(0, lite ? 1 : 3);
     for (const t of list) {
-      let nd; try { nd = await (await fetch(new URL(t.f, cityUrl))).json(); } catch (e) { continue; }
+      let nd; try { nd = await (await fetch(new URL(t.f, cityUrl))).json(); if (city.netze) await netzeLaden(city, cityUrl, nd.landmarks || []); } catch (e) { continue; }
       if (!alive) return;
       const [la2, lo2] = nd.origin, k2 = Math.cos(la2 * Math.PI / 180) * 111320, st2 = stOf(t.i) || {}, ganz = t.i < frei() - 1;
       for (const m0 of nd.landmarks || []) {
@@ -4364,7 +4413,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // b: wie trüb (Sonne schwächer), sch: Wolkenschatten; Himmel: dicht = Wolkendecke (0 keine, ab 1.3 geschlossen), grau = wie weit der blaue Himmel in tag/nacht übergeht
   const WARTEN = { klar: { b: .1, sch: .22, dicht: .42, grau: 0, tag: "#E4EAF0", nacht: "#2A3352" }, wolkig: { b: .5, sch: .38, dicht: .6, grau: .45, tag: "#B4BEC8", nacht: "#2B303C" }, dunstig: { b: .6, sch: 0, dicht: .5, grau: .8, tag: "#CBD0D2", nacht: "#33373F" },
     nebel: { b: .7, sch: 0, dicht: 0, grau: 1, tag: "#CDD2D4", nacht: "#3D4148" }, niesel: { b: .9, sch: 0, dicht: 1.35, grau: 1, tag: "#A9B1B7", nacht: "#2A2E35" }, regen: { b: 1, sch: 0, dicht: 1.35, grau: 1, tag: "#848E96", nacht: "#1E2227" }, schnee: { b: .8, sch: 0, dicht: 1.35, grau: 1, tag: "#CFD4D9", nacht: "#474A52" } };
-  const WMIX = city.wetter === "london" ? [["klar", .25], ["wolkig", .35], ["dunstig", .15], ["niesel", .25]] : [["klar", .45], ["wolkig", .35], ["dunstig", .1], ["niesel", .1]];
+  const WMIX = city.wetter === "mittelmeer" ? [["klar", .7], ["wolkig", .22], ["dunstig", .05], ["niesel", .03]] : city.wetter === "london" ? [["klar", .25], ["wolkig", .35], ["dunstig", .15], ["niesel", .25]] : [["klar", .45], ["wolkig", .35], ["dunstig", .1], ["niesel", .1]];
   const WFEST = (location.search.match(/[?&]wetter=(\w+)/) || [])[1];
   const WORT = city.wetterort || (city.wetter === "london" ? "london" : "paris"), WSYM = { klar: "☀️", wolkig: "☁️", dunstig: "🌫️", nebel: "🌫️", niesel: "🌦️", regen: "🌧️", schnee: "❄️" };
   const WWAHL = [["echt", "🛰️ Echt"], ["klar", "☀️ Sonne"], ["wolkig", "☁️ Wolken"], ["regen", "🌧️ Regen"], ["schnee", "❄️ Schnee"], ["nebel", "🌫️ Nebel"]];
@@ -4411,7 +4460,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   $("#s-wetter").onclick = () => {
     const echt = !!echtArt(Date.now());
     sheet(`<div class="s-en" style="font-size:22px">Wetter</div><div class="s-pills">${WWAHL.map(([k, n]) => `<button class="s-btn" data-w="${k}" style="min-height:38px;${k === wWahl ? "outline:3px solid #F2B705" : ""}">${n}</button>`).join("")}</div>
-      <div class="s-how">${echt ? `„Echt“ zeigt das Wetter, das gerade in ${WORT === "london" ? "London" : "Paris"} ist (Vorhersage von MET Norway, stündlich neu).` : "Gerade gibt es kein echtes Wetter (ohne Internet). „Echt“ würfelt dann ein Wetter, das zur Stadt passt."}</div>`);
+      <div class="s-how">${echt ? `„Echt“ zeigt das Wetter, das gerade in ${esc(city.stadt)} ist (Vorhersage von MET Norway, stündlich neu).` : "Gerade gibt es kein echtes Wetter (ohne Internet). „Echt“ würfelt dann ein Wetter, das zur Stadt passt."}</div>`);
     el.querySelectorAll("[data-w]").forEach(b => b.onclick = () => { wWahl = b.dataset.w; try { localStorage.setItem("vokabelkasten.welt.wetter", wWahl); } catch (e) {} hideSheet(); applyTime(); });
   };
 
@@ -4543,7 +4592,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     // 4. neue Wahrzeichen
     for (const o of marks) if (markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name)) await revealMark(o);
     if (BONUS > (W.bonus || 0)) { if (balloons[0]) await flyTo(balloons[0].position.x, balloons[0].position.y - 20, balloons[0].position.z, 160, 1.2, undefined, 1.6);
-      api.sound?.("up"); api.confetti?.(); await banner(`🔥 ${STREAK} Tage am Stück!`, BONUS >= 3 ? "Jetzt gibt es abends Feuerwerk über Paris" : BONUS >= 2 ? "Drei Heißluftballons fliegen über Paris" : "Ein Heißluftballon fliegt über Paris", 2600); }
+      api.sound?.("up"); api.confetti?.(); await banner(`🔥 ${STREAK} Tage am Stück!`, BONUS >= 3 ? `Jetzt gibt es abends Feuerwerk über ${city.stadt || "Paris"}` : BONUS >= 2 ? "Drei Heißluftballons fliegen über Paris" : "Ein Heißluftballon fliegt über Paris", 2600); }
     W.bonus = BONUS;
     el.querySelector(".s-skip")?.remove();
     api.save(); hud(); tour = false;
