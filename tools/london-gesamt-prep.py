@@ -3,7 +3,8 @@
 # Aufruf: python3 tools/london-gesamt-prep.py <ordner-london-osm> <ausgabe.json> [wasser-zusammen.json]
 # Ergebnis: Häuser je 500-m-Kachel (25-cm-Raster, Deltas, Ringe mit Innenhöfen, Höhe 0,5 m + 1000·Dachfarbe), Straßen, Parks, Wasser.
 import json, math, re, glob, sys
-LAT0, LON0 = 51.5074, -0.1278   # Charing Cross
+# 4. Argument: andere Mitte als "Breite,Länge" (Barcelona: tools/overture-osm.py liefert den Ordner)
+LAT0, LON0 = map(float, sys.argv[4].split(',')) if len(sys.argv) > 4 else (51.5074, -0.1278)   # sonst Charing Cross
 KX = math.cos(LAT0*math.pi/180)*111320; KZ = 110540
 P = lambda lat, lon: ((lon-LON0)*KX, -(lat-LAT0)*KZ)
 TILE=500

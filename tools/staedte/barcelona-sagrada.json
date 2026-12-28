@@ -1,0 +1,113 @@
+{
+ "name": "Sagrada Família",
+ "stadt": "Barcelona",
+ "out": "welt/barcelona/sagrada.json",
+ "origin": [
+  41.4036,
+  2.1744
+ ],
+ "radius": 800,
+ "fineStep": 2,
+ "mainRoads": [
+  "Carrer de Mallorca",
+  "Carrer de Provença",
+  "Carrer de la Marina",
+  "Carrer de Sardenya",
+  "Avinguda de Gaudí",
+  "Avinguda Diagonal",
+  "Carrer de València",
+  "Carrer d'Aragó",
+  "Carrer de Rosselló",
+  "Carrer de Lepant"
+ ],
+ "busRoads": [
+  "Carrer de Mallorca",
+  "Carrer de València",
+  "Carrer de la Marina"
+ ],
+ "districts": [
+  [
+   "Sagrada Família",
+   41.4036,
+   2.1744,
+   90
+  ],
+  [
+   "Avinguda de Gaudí",
+   41.4076,
+   2.1745,
+   0
+  ],
+  [
+   "Sant Pau",
+   41.4118,
+   2.1744,
+   0
+  ],
+  [
+   "Plaça de Gaudí",
+   41.4041,
+   2.176,
+   0
+  ],
+  [
+   "Monumental",
+   41.3994,
+   2.181,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "La Sagrada Família",
+   "type": "sagrada",
+   "lat": 41.403537,
+   "lon": 2.174339,
+   "d": 0,
+   "at": 0,
+   "clear": 60,
+   "rot": 0.785,
+   "bau": 90,
+   "weg": [
+    [
+     65,
+     -17,
+     8
+    ],
+    [
+     68,
+     2,
+     5
+    ],
+    [
+     -32,
+     52,
+     5
+    ],
+    [
+     -65,
+     -2,
+     8
+    ]
+   ]
+  },
+  {
+   "name": "El Hospital de Sant Pau",
+   "type": "label",
+   "lat": 41.4117,
+   "lon": 2.1744,
+   "d": 2,
+   "at": 4,
+   "clear": 0
+  },
+  {
+   "name": "La Monumental",
+   "type": "label",
+   "lat": 41.39944,
+   "lon": 2.18083,
+   "d": 4,
+   "at": 4,
+   "clear": 0
+  }
+ ]
+}

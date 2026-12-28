@@ -1,0 +1,104 @@
+{
+ "name": "El Born",
+ "stadt": "Barcelona",
+ "out": "welt/barcelona/born.json",
+ "origin": [
+  41.3875,
+  2.182
+ ],
+ "radius": 760,
+ "fineStep": 2,
+ "mainRoads": [
+  "Passeig de Lluís Companys",
+  "Passeig de Picasso",
+  "Via Laietana",
+  "Carrer de la Princesa",
+  "Ronda de Sant Pere",
+  "Carrer de Trafalgar"
+ ],
+ "busRoads": [
+  "Via Laietana",
+  "Ronda de Sant Pere",
+  "Passeig de Picasso"
+ ],
+ "districts": [
+  [
+   "Arc de Triomf",
+   41.3911,
+   2.1806,
+   90
+  ],
+  [
+   "Parc de la Ciutadella",
+   41.3885,
+   2.1868,
+   0
+  ],
+  [
+   "Palau de la Música",
+   41.3875,
+   2.1753,
+   0
+  ],
+  [
+   "Santa Maria del Mar",
+   41.3838,
+   2.1819,
+   0
+  ],
+  [
+   "Mercat del Born",
+   41.3857,
+   2.1838,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "El Arco de Triunfo",
+   "type": "arctriomf",
+   "lat": 41.391042,
+   "lon": 2.180645,
+   "d": 0,
+   "at": 0,
+   "clear": 10,
+   "rot": 0,
+   "bau": 40
+  },
+  {
+   "name": "El Palacio de la Música",
+   "type": "palaumusica",
+   "lat": 41.38755,
+   "lon": 2.1753,
+   "d": 2,
+   "at": 0,
+   "clear": 16,
+   "rot": 0,
+   "bau": 50
+  },
+  {
+   "name": "Santa María del Mar",
+   "type": "santamaria",
+   "lat": 41.383813,
+   "lon": 2.182031,
+   "d": 3,
+   "at": 0,
+   "clear": 22,
+   "rot": 0,
+   "bau": 55
+  },
+  {
+   "name": "La Cascada",
+   "type": "cascada",
+   "lat": 41.390145,
+   "lon": 2.186532,
+   "d": 1,
+   "at": 4,
+   "clear": 12,
+   "rot": 0,
+   "bau": 30
+  }
+ ],
+ "river": true,
+ "waterLevelM": 0.3
+}

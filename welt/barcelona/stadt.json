@@ -1,0 +1,644 @@
+{
+ "stadt": "Barcelona",
+ "sprache": "es-ES",
+ "feier": {
+  "La Sagrada Família": [
+   [
+    "¡La basílica está terminada!",
+    "Die Basilika ist fertig!"
+   ],
+   [
+    "¡Mirad las torres! Son muy altas.",
+    "Schaut euch die Türme an! Sie sind sehr hoch."
+   ]
+  ],
+  "El Hospital de Sant Pau": [
+   [
+    "¡El hospital está terminado!",
+    "Das Krankenhaus ist fertig!"
+   ],
+   [
+    "Parece un palacio.",
+    "Es sieht aus wie ein Palast."
+   ]
+  ],
+  "La Casa Batlló": [
+   [
+    "¡La casa está terminada!",
+    "Das Haus ist fertig!"
+   ],
+   [
+    "El tejado parece un dragón.",
+    "Das Dach sieht aus wie ein Drache."
+   ]
+  ],
+  "La Casa Milà": [
+   [
+    "¡La casa está terminada!",
+    "Das Haus ist fertig!"
+   ],
+   [
+    "¡Mirad las chimeneas!",
+    "Schaut euch die Schornsteine an!"
+   ]
+  ],
+  "La Catedral": [
+   [
+    "¡La catedral está terminada!",
+    "Die Kathedrale ist fertig!"
+   ],
+   [
+    "En el patio viven trece ocas.",
+    "Im Hof leben dreizehn Gänse."
+   ]
+  ],
+  "El Arco de Triunfo": [
+   [
+    "¡El arco está terminado!",
+    "Der Bogen ist fertig!"
+   ],
+   [
+    "Es rojo y muy bonito.",
+    "Er ist rot und sehr schön."
+   ]
+  ],
+  "El Palacio de la Música": [
+   [
+    "¡El palacio está abierto!",
+    "Der Palast ist offen!"
+   ],
+   [
+    "Aquí se escucha mucha música.",
+    "Hier hört man viel Musik."
+   ]
+  ],
+  "Santa María del Mar": [
+   [
+    "¡La iglesia está terminada!",
+    "Die Kirche ist fertig!"
+   ],
+   [
+    "Tiene dos torres.",
+    "Sie hat zwei Türme."
+   ]
+  ],
+  "La Cascada": [
+   [
+    "¡La fuente está terminada!",
+    "Der Brunnen ist fertig!"
+   ],
+   [
+    "¡Cuánta agua!",
+    "So viel Wasser!"
+   ]
+  ],
+  "Las Casas del Park Güell": [
+   [
+    "¡Las casas están terminadas!",
+    "Die Häuser sind fertig!"
+   ],
+   [
+    "Parecen casas de cuento.",
+    "Sie sehen aus wie Märchenhäuser."
+   ]
+  ],
+  "La Sala Hipóstila": [
+   [
+    "¡La sala está terminada!",
+    "Die Halle ist fertig!"
+   ],
+   [
+    "Desde arriba se ve el mar.",
+    "Von oben sieht man das Meer."
+   ]
+  ],
+  "El Mirador de Colón": [
+   [
+    "¡El mirador está terminado!",
+    "Der Aussichtsturm ist fertig!"
+   ],
+   [
+    "Desde aquí se ve el puerto.",
+    "Von hier sieht man den Hafen."
+   ]
+  ],
+  "Las Torres Venecianas": [
+   [
+    "¡Las torres están terminadas!",
+    "Die Türme sind fertig!"
+   ],
+   [
+    "Son dos torres iguales.",
+    "Es sind zwei gleiche Türme."
+   ]
+  ],
+  "La Fuente Mágica": [
+   [
+    "¡La fuente funciona!",
+    "Der Brunnen läuft!"
+   ],
+   [
+    "¡El agua baila!",
+    "Das Wasser tanzt!"
+   ]
+  ],
+  "El Palacio Nacional": [
+   [
+    "¡El palacio está terminado!",
+    "Der Palast ist fertig!"
+   ],
+   [
+    "Dentro hay un museo de arte.",
+    "Drinnen ist ein Kunstmuseum."
+   ]
+  ]
+ },
+ "sonne": {
+  "auf": [
+   [
+    "Sale el sol.",
+    "Die Sonne geht auf."
+   ],
+   [
+    "¡Buenos días, Barcelona!",
+    "Guten Morgen, Barcelona!"
+   ]
+  ],
+  "unter": [
+   [
+    "Se pone el sol.",
+    "Die Sonne geht unter."
+   ],
+   [
+    "Es de noche. ¡Buenas noches!",
+    "Es ist Nacht. Gute Nacht!"
+   ]
+  ],
+  "mondAuf": [
+   [
+    "Sale la luna.",
+    "Der Mond geht auf."
+   ],
+   [
+    "¡Mira la luna!",
+    "Schau dir den Mond an!"
+   ]
+  ],
+  "mondUnter": [
+   [
+    "Se pone la luna.",
+    "Der Mond geht unter."
+   ],
+   [
+    "¡Mira la luna!",
+    "Schau dir den Mond an!"
+   ]
+  ]
+ },
+ "fahrt": {
+  "sagrada": {
+   "linie": "Metro L5",
+   "farbe": "#0078B0",
+   "schrift": "#FFFFFF",
+   "halt": "Sagrada Família",
+   "satz": "Próxima estación: Sagrada Família.",
+   "dazu": "Cuidado con el espacio entre el tren y el andén.",
+   "de": "Nächste Haltestelle: Sagrada Família. Achte auf den Spalt zwischen Zug und Bahnsteig."
+  },
+  "gracia": {
+   "linie": "Metro L3",
+   "farbe": "#2CA84A",
+   "schrift": "#FFFFFF",
+   "halt": "Passeig de Gràcia",
+   "satz": "Próxima estación: Passeig de Gràcia.",
+   "dazu": "Cuidado con el espacio entre el tren y el andén.",
+   "de": "Nächste Haltestelle: Passeig de Gràcia. Achte auf den Spalt zwischen Zug und Bahnsteig."
+  },
+  "gotic": {
+   "linie": "Metro L3",
+   "farbe": "#2CA84A",
+   "schrift": "#FFFFFF",
+   "halt": "Liceu",
+   "satz": "Próxima estación: Liceu.",
+   "dazu": "Cuidado con el espacio entre el tren y el andén.",
+   "de": "Nächste Haltestelle: Liceu. Achte auf den Spalt zwischen Zug und Bahnsteig."
+  },
+  "born": {
+   "linie": "Metro L1",
+   "farbe": "#DC241F",
+   "schrift": "#FFFFFF",
+   "halt": "Arc de Triomf",
+   "satz": "Próxima estación: Arc de Triomf.",
+   "dazu": "Cuidado con el espacio entre el tren y el andén.",
+   "de": "Nächste Haltestelle: Arc de Triomf. Achte auf den Spalt zwischen Zug und Bahnsteig."
+  },
+  "gueell": {
+   "linie": "Metro L3",
+   "farbe": "#2CA84A",
+   "schrift": "#FFFFFF",
+   "halt": "Lesseps",
+   "satz": "Próxima estación: Lesseps.",
+   "dazu": "Cuidado con el espacio entre el tren y el andén.",
+   "de": "Nächste Haltestelle: Lesseps. Achte auf den Spalt zwischen Zug und Bahnsteig."
+  },
+  "port": {
+   "linie": "Metro L3",
+   "farbe": "#2CA84A",
+   "schrift": "#FFFFFF",
+   "halt": "Drassanes",
+   "satz": "Próxima estación: Drassanes.",
+   "dazu": "Cuidado con el espacio entre el tren y el andén.",
+   "de": "Nächste Haltestelle: Drassanes. Achte auf den Spalt zwischen Zug und Bahnsteig."
+  },
+  "montjuic": {
+   "linie": "Metro L1",
+   "farbe": "#DC241F",
+   "schrift": "#FFFFFF",
+   "halt": "Espanya",
+   "satz": "Próxima estación: Espanya.",
+   "dazu": "Cuidado con el espacio entre el tren y el andén.",
+   "de": "Nächste Haltestelle: Espanya. Achte auf den Spalt zwischen Zug und Bahnsteig."
+  }
+ },
+ "karte": {
+  "gruss": [
+   [
+    "¡Saludos desde Barcelona!",
+    "Grüße aus Barcelona!"
+   ],
+   [
+    "¡Barcelona es genial!",
+    "Barcelona ist toll!"
+   ]
+  ],
+  "ort": {
+   "sagrada": [
+    "¡Estoy en la Sagrada Família!",
+    "Ich bin an der Sagrada Família!"
+   ],
+   "gracia": [
+    "¡Estoy en el Passeig de Gràcia!",
+    "Ich bin am Passeig de Gràcia!"
+   ],
+   "gotic": [
+    "¡Estoy en el Barrio Gótico!",
+    "Ich bin im Gotischen Viertel!"
+   ],
+   "born": [
+    "¡Estoy en El Born!",
+    "Ich bin in El Born!"
+   ],
+   "gueell": [
+    "¡Estoy en el Park Güell!",
+    "Ich bin im Park Güell!"
+   ],
+   "port": [
+    "¡Estoy en el puerto!",
+    "Ich bin am Hafen!"
+   ],
+   "montjuic": [
+    "¡Estoy en Montjuïc!",
+    "Ich bin auf dem Montjuïc!"
+   ]
+  },
+  "haeuser": [
+   [
+    "He construido {n} casas con mis palabras.",
+    "Ich habe mit meinen Wörtern {n} Häuser gebaut."
+   ],
+   [
+    "He construido mi primera casa.",
+    "Ich habe mein erstes Haus gebaut."
+   ]
+  ]
+ },
+ "farbe": "#B5121B",
+ "busfarbe": "#D52B1E",
+ "taxifarbe": "#F2C200",
+ "netze": {
+  "sagrada": "sagrada.vkm"
+ },
+ "laternenfarbe": "#2B2E33",
+ "wetter": "mittelmeer",
+ "wetterort": "barcelona",
+ "boden": "#D8CDBA",
+ "teile": [
+  "sagrada.json",
+  "gracia.json",
+  "gotic.json",
+  "born.json",
+  "gueell.json",
+  "port.json",
+  "montjuic.json"
+ ],
+ "kacheln": "kacheln/",
+ "bausteinTeiler": 6,
+ "teilnamen": {
+  "sagrada": "Sagrada Família",
+  "gracia": "Passeig de Gràcia",
+  "gotic": "Barri Gòtic",
+  "born": "El Born",
+  "gueell": "Park Güell",
+  "port": "Port Vell",
+  "montjuic": "Montjuïc"
+ },
+ "teilorte": {
+  "sagrada": "an der Sagrada Família",
+  "gracia": "am Passeig de Gràcia",
+  "gotic": "im Barri Gòtic",
+  "born": "in El Born",
+  "gueell": "am Park Güell",
+  "port": "am Port Vell",
+  "montjuic": "am Montjuïc"
+ },
+ "teilmitte": {
+  "sagrada": [
+   41.4036,
+   2.1744,
+   800,
+   "Sagrada Família"
+  ],
+  "gracia": [
+   41.393,
+   2.164,
+   780,
+   "Passeig de Gràcia"
+  ],
+  "gotic": [
+   41.3825,
+   2.1755,
+   640,
+   "Barri Gòtic"
+  ],
+  "born": [
+   41.3875,
+   2.182,
+   760,
+   "El Born"
+  ],
+  "gueell": [
+   41.414,
+   2.1525,
+   700,
+   "Park Güell"
+  ],
+  "port": [
+   41.377,
+   2.184,
+   820,
+   "Port Vell"
+  ],
+  "montjuic": [
+   41.369,
+   2.153,
+   800,
+   "Montjuïc"
+  ]
+ },
+ "horizont": {
+  "name": "Torre de Collserola",
+  "lat": 41.41722,
+  "lon": 2.11417,
+  "fr": "la Torre de Collserola",
+  "de": "Der Fernsehturm auf dem Hausberg von Barcelona, 288 m hoch, gebaut für Olympia 1992."
+ },
+ "fern": [
+  {
+   "name": "Sagrada Família",
+   "fr": "la Sagrada Família",
+   "de": "Die berühmte Basilika von Antoni Gaudí. An ihr wird seit 1882 gebaut.",
+   "lat": 41.40363,
+   "lon": 2.17436,
+   "farbe": "#CDBFA3",
+   "r": 9,
+   "dt": 0,
+   "sy": 1,
+   "top": 172
+  },
+  {
+   "name": "Torre Glòries",
+   "fr": "la Torre Glòries",
+   "de": "Der bunte Glasturm, 144 m hoch. Nachts leuchtet er.",
+   "lat": 41.40336,
+   "lon": 2.18957,
+   "farbe": "#7C8FB5",
+   "r": 18,
+   "dt": 0,
+   "sy": 1,
+   "top": 144,
+   "licht": 0.6
+  },
+  {
+   "name": "Palau Nacional",
+   "fr": "el Palacio Nacional",
+   "de": "Der große Palast auf dem Montjuïc, heute ein Kunstmuseum.",
+   "lat": 41.36834,
+   "lon": 2.15348,
+   "farbe": "#CDB58C",
+   "r": 16,
+   "dt": 30,
+   "sy": 1.2,
+   "top": 60
+  }
+ ],
+ "fassade": {
+  "stil": "barcelona",
+  "waende": [
+   "#E6D3AE",
+   "#DDBF93",
+   "#E9DCC4",
+   "#D9B08C",
+   "#CFC3AC",
+   "#E3C7A6"
+  ],
+  "dach": "#B5694A",
+  "laden": "#5E7360",
+  "markisen": [
+   "#2E6B4F",
+   "#B5121B",
+   "#1F4E79",
+   "#C98A2B",
+   "#7A3B2E"
+  ]
+ },
+ "texte": {
+  "weiter": "Jedes neue Wort baut weiter.",
+  "alleOffen": "Alle Viertel sind offen."
+ },
+ "saetze": {
+  "nomen": "^(el |la |los |las |un |una )",
+  "rufe": [
+   "¡Cuidado!",
+   "¡Vamos!",
+   "¡Muy bien!",
+   "¡Un ladrillo más!",
+   "¡Despacio!",
+   "¡Cómo pesa!",
+   "¡Genial!",
+   "¡A la derecha!"
+  ],
+  "satzN": [
+   [
+    "¡Mira, {w}!",
+    "Schau, {d}!"
+   ],
+   [
+    "Busco {w}.",
+    "Ich suche {d}.",
+    1
+   ],
+   [
+    "¿Dónde está {w}?",
+    "Wo ist {d}?"
+   ],
+   [
+    "¿Ves {w}?",
+    "Siehst du {d}?",
+    1
+   ],
+   [
+    "¡Aquí está {w}!",
+    "Hier ist {d}!"
+   ],
+   [
+    "Necesito {w}.",
+    "Ich brauche {d}.",
+    1
+   ]
+  ],
+  "satzX": [
+   [
+    "«{w}», ¡conozco esa palabra!",
+    "„{w}“ – das Wort kenne ich!"
+   ],
+   [
+    "¿Puedes decir «{w}»?",
+    "Kannst du „{w}“ sagen?"
+   ],
+   [
+    "«{w}» es fácil.",
+    "„{w}“, das ist leicht."
+   ]
+  ],
+  "satz0": [
+   [
+    "¡Hola!",
+    "Hallo!"
+   ],
+   [
+    "Hoy hace buen tiempo.",
+    "Heute ist schönes Wetter."
+   ],
+   [
+    "¿Tomamos un helado?",
+    "Essen wir ein Eis?"
+   ],
+   [
+    "¡Barcelona es preciosa!",
+    "Barcelona ist wunderschön!"
+   ],
+   [
+    "¡Que tengas un buen día!",
+    "Einen schönen Tag!"
+   ],
+   [
+    "¡Hasta luego!",
+    "Bis bald!"
+   ]
+  ],
+  "voila": "¡Aquí está {w}!",
+  "trouve": "¡Busca {w}!",
+  "bravoVoila": "¡Muy bien! Aquí está {w}.",
+  "bravoCest": "¡Muy bien! Es {w}.",
+  "oui": "¡Sí, {w}!",
+  "toutBrille": "¡Muy bien! ¡Todo brilla!",
+  "bienJoue": "¡Bien hecho!",
+  "hoehen": "Höhen: ICGC (CC BY 4.0)"
+ },
+ "quellen": [
+  "Autos: Urban '10, Ace '11, Kiri '10, Milano '95, Kiri '94 (je Low poly model) und French delivery van – Daniel Zhabotinsky (Sketchfab), CC BY 4.0; mit Blender verkleinert und umgefärbt.",
+  "Menschen: Low Poly Male, Low Poly Female – Loves_Art; Low poly ordinary man in shirt and pants, Bearded man – Agor_; Low-poly Man, Low-poly Woman – razvansavescu (alle Sketchfab), CC BY 4.0; mit Blender umgezogen, vereinfacht und umgefärbt.",
+  "Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0",
+  "3D-Modell Grauhörnchen (Eichhörnchen in den Parks, vereinfacht): „Eastern gray squirrel“ von Fayer Wildlife 3D (faerbogdan99), Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/eastern-gray-squirrel-111eaa6a9868485bb2ae71a9b409fbb8",
+  "Vorlage Sagrada Família: 3D-Modell „Sagrada Familia“ von wareFLO, Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/1e6a870501584df28a328d1278b96b97; Größe angepasst, Farben und Schatten ergänzt.",
+  "Gelände: Institut Cartogràfic i Geològic de Catalunya (ICGC), CC BY 4.0"
+ ],
+ "wahrzeichen": {
+  "La Sagrada Família": "Die Basilika von Antoni Gaudí. Seit 1882 wird an ihr gebaut. Ihre Türme sehen aus wie Sandburgen.",
+  "El Hospital de Sant Pau": "Früher ein Krankenhaus, das aussieht wie ein Palast. Der Architekt Lluís Domènech i Montaner wollte, dass schöne Farben gesund machen.",
+  "La Monumental": "Die alte Stierkampfarena. Heute gibt es hier keine Stierkämpfe mehr, sondern Konzerte."
+ },
+ "steckbriefe": {
+  "La Sagrada Família": {
+   "fakten": [
+    [
+     "Baubeginn",
+     "1882"
+    ],
+    [
+     "Architekt",
+     "Antoni Gaudí"
+    ],
+    [
+     "Höchster Turm",
+     "172,5 m"
+    ],
+    [
+     "Türme",
+     "18 sind geplant"
+    ]
+   ],
+   "wusstest": [
+    "Gaudí hat über 40 Jahre an der Kirche gearbeitet. Er ist in ihrer Krypta begraben.",
+    "Innen sehen die Säulen aus wie Bäume in einem Wald."
+   ],
+   "woerter": [
+    [
+     "la torre",
+     "der Turm"
+    ],
+    [
+     "la iglesia",
+     "die Kirche"
+    ],
+    [
+     "alto",
+     "hoch"
+    ]
+   ]
+  },
+  "El Hospital de Sant Pau": {
+   "fakten": [
+    [
+     "Gebaut",
+     "1902 bis 1930"
+    ],
+    [
+     "Architekt",
+     "Lluís Domènech i Montaner"
+    ],
+    [
+     "Heute",
+     "Museum und Büros"
+    ]
+   ],
+   "wusstest": [
+    "Die Gebäude sind unter der Erde durch Tunnel verbunden."
+   ],
+   "woerter": [
+    [
+     "el hospital",
+     "das Krankenhaus"
+    ],
+    [
+     "el jardín",
+     "der Garten"
+    ],
+    [
+     "bonito",
+     "schön"
+    ]
+   ]
+  }
+ }
+}
