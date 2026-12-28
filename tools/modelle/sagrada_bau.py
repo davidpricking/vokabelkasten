@@ -306,8 +306,8 @@ g.wand((XG - 2.2, -19.5), (XG - 2.2, 19.5), [(0, 0), (39, 0), (39, 22), (30, 33)
 RL = np.load(os.path.join(TEILE, 'seiten.npz'))                                                         # Seitenportale und Giebel aus sagrada_relief.py: hier grob, in der Nähe fein
 g.fern = True
 for k in range(3): g.netz((RL[f'V{k}'] - [.06, 0, 0], RL[f'F{k}'], RL[f'C{k}']))
-GP = np.load(os.path.join(TEILE, 'gruppen.npz'))                                                        # Figurengruppen aus sagrada_gruppen.py
-for k in range(len(GP.files) // 3): g.netz((GP[f'V{k}'], GP[f'F{k}'], GP[f'C{k}']))
+for GP in (np.load(os.path.join(TEILE, n)) for n in ('gruppen.npz', 'passion.npz')):                        # Figurengruppen beider Fassaden aus sagrada_gruppen.py
+  for k in range(len(GP.files) // 3): g.netz((GP[f'V{k}'], GP[f'F{k}'], GP[f'C{k}']))
 g.fern = False
 def vorn(k, y, z):                                                                                      # vorderster Punkt des Reliefs an einer Stelle
     h, o = RL[f'h{k}'], RL[f'o{k}']; i, j = int((y - o[0]) / .1), int((z - o[1]) / .1); return 37.4 + float(h[min(max(j, 0), len(h) - 1), min(max(i, 0), h.shape[1] - 1)])
@@ -319,8 +319,7 @@ for ym in (-13.4, 13.4): g.wand((XG + 1.5, ym - 2.3), (XG + 1.5, ym + 2.3), lanz
 # zwei stehende Heilige je Seitenportal; die Gruppen selbst sind Reliefs nach Fotos
 for k, ym in ((0, -13.4), (1, 13.4)):
     for q, z in ((-2.75, 9.9), (2.75, 9.9)): falten(sockel(k, ym + q, z), ym + q, z, 2.3, FS, -.3 * np.sign(q), .45, q + k, 2 if q < 0 else 3)
-# Giebel: Krönung Marias, davor Engelchor; an den Seiten Engel mit Posaunen
-falten(38.9, -.75, 27.2, 2.7, FS, .7, .8, 1, 2); falten(38.9, .75, 26.7, 2.5, FS, -.7, .5, 2, 3); falten(38.6, 1.75, 27.2, 2.4, FS, -.5, .3, 3, 2)
+# Giebel: vor der Krönung Marias (Relief nach Foto) ein Engelchor; an den Seiten Engel mit Posaunen
 for sg in (1, -1):
     for y, z in ((1.6, 24.0), (3.0, 24.5), (4.4, 25.0)): falten(sockel(2, sg * y, z, .5), sg * y, z, 1.8, FS, -.25 * sg, .8, y * sg)
     posaune(sockel(2, sg * 6.3, 26.2, .6) + .1, sg * 6.3, 26.2, sg); posaune(sockel(0 if sg < 0 else 1, sg * 9.3, 14.6, .6) + .1, sg * 9.3, 14.6, -sg)
@@ -338,7 +337,7 @@ g.kasten(XG + .6, 0, 56, .5, .5, 2.6, ROT); g.kasten(XG + .6, 0, 58.2, .5, 2.6, 
 for z in (47, 53): g.wand((XG - 3, -5), (XG - 3, 5), [(0, z - .5), (10, z - .5), (10, z + 1.4), (5, z + 2.6), (0, z + 1.4)], [oval(2 + 2 * i, z + .4, .55, .55, 8) for i in range(4)], ALT, None, .8)   # Brücken zwischen den Türmen
 
 # ---------- Passionsfassade: sechs schräge Stützen wie Sehnen, Vordach, achtzehn Knochensäulen, Giebel ----------
-XP = -36.; g.wand((XP - .2, 19), (XP - .2, -19), [(0, 0), (38, 0), (38, 30), (24, 40), (19, 44), (14, 40), (0, 30)], [rechteck(16.2, 18.6, .1, 6.4), rechteck(19.4, 21.8, .1, 6.4), rechteck(6.4, 9.2, .1, 5.6), rechteck(28.8, 31.6, .1, 5.6)] + rosette(19, 16, 2.6, 12) + [oval(19 + s, 24, 1, 2.2, 8) for s in (-9, -5.5, 5.5, 9)], PASS, lambda u, z: H('#6E6350') if z < 7 else WARM[int(u) % 6] * .7, 1.1)
+XP = -36.; g.wand((XP - .2, 19), (XP - .2, -19), [(0, 0), (38, 0), (38, 30), (24, 40), (19, 44), (14, 40), (0, 30)], [rechteck(16.2, 18.6, .1, 6.4), rechteck(19.4, 21.8, .1, 6.4), rechteck(6.4, 9.2, .1, 5.6), rechteck(28.8, 31.6, .1, 5.6)] + [oval(19 + s, 24, 1, 2.2, 8) for s in (-9, -5.5, 5.5, 9)], PASS, lambda u, z: H('#6E6350') if z < 7 else WARM[int(u) % 6] * .7, 1.1)
 BRONZE = H('#6B5C40')                                                                                   # Bronzetüren mit Zeilen wie aus einem aufgeschlagenen Buch
 for u0, u1, h in ((16.2, 18.6, 6.4), (19.4, 21.8, 6.4), (6.4, 9.2, 5.6), (28.8, 31.6, 5.6)):
     y0, y1 = 19 - u0, 19 - u1; g.wand((XP - .1, y0), (XP - .1, y1), rechteck(0, u1 - u0, .1, h), [], BRONZE)
@@ -357,11 +356,11 @@ for k in range(18):                                                             
 prisma(-15.2, 15.2, XP - 7, XP + .5, 25.6, 27.2, 38.4, PASS * 1.02)
 for k in range(17): y = -13.6 + 1.7 * k; z = 27.2 + 11.2 * (1 - abs(y) / 15.2); g.stab((XP - 6.6, y, z - .2), (XP - 6.9, y, z + 1.9 + .9 * (1 - abs(y) / 15)), .45, .08, 5, PASS * 1.05, ((.5, .5),))
 g.kasten(XP - 3.4, 0, 38.2, .7, .9, 7.4, KREUZ); g.kasten(XP - 3.4, 0, 42.4, .7, 5, .9, KREUZ)              # Kreuz auf dem Giebel
-kantig = lambda x, y, z, h, farbe, w=pi, geb=0: falten(x, y, z, h * 1.08, farbe, w + .5 * math.sin(3 * y + z), .2 + .6 * zufall(y, z), 2.3 * y + z, 1 + int(3 * zufall(z, y)), True, geb * 1.6)      # Figuren von Subirachs: harte Kanten, eckige Köpfe
-FP = H('#C8BBA0'); xf = XP - 1.9
-for y, z, h, geb in ((-10.4, 1.2, 2.3, 0), (-9.4, 1.2, 2.2, .06), (-11.6, 1.2, 2.2, 0), (0, .9, 2.6, .08), (9.6, 1.2, 2.3, .05), (10.8, 1.2, 2.3, 0), (12, 1.2, 2.1, .1), (-6, 7.6, 2.2, 0), (-4.8, 7.6, 2.2, .05), (-7.2, 7.6, 2.2, 0), (-1.3, 7.8, 2.3, .08), (0, 7.8, 2.6, 0), (1.3, 7.8, 2.3, .05), (6, 7.6, 2.2, .07), (7.3, 7.6, 2.2, 0), (8.6, 7.6, 2.2, 0), (-3, 11.9, 2, .1), (3, 11.9, 2, .06), (4.4, 11.9, 2, 0)): kantig(xf - (3.4 if abs(y) > 4.5 else 0), y, z, h, FP, pi, geb)
-for y, b, z in ((-10.5, 5, .7), (10.8, 5, .7), (-6, 5, 7.1), (0, 4.6, 7.3), (7.3, 5, 7.1), (3.6, 4, 11.4), (-3, 2.6, 11.4)): g.kasten(xf + .4 - (3.4 if abs(y) > 4.5 else 0), y, z, 2.4, b, .5, PASS * .97)
-g.stab((xf, 0, 12.4), (xf, 0, 15.6), .22, .22, 4, H('#6A4A38')); g.stab((xf, -1.6, 14.7), (xf, 1.6, 14.7), .2, .2, 4, H('#6A4A38')); g.stab((xf - .3, 0, 12.6), (xf - .3, 0, 14.8), .26, .34, 6, FP * 1.06); g.kugel(xf - .4, 0, 15.1, .28, FP * 1.08, 6, 4); g.stab((xf - .3, -1.4, 14.7), (xf - .3, 1.4, 14.7), .12, .12, 5, FP * 1.06)   # Kreuzigung
+# Figurengruppen von Subirachs: Reliefs aus passion.npz auf Steinplatten vor den Türmen; Mitte, Breite, unten, oben
+for y, b, z0, z1 in ((14.2, 5.0, .7, 5.6), (7.1, 5.0, .7, 5.6), (-7.1, 5.0, .7, 5.6), (-14.2, 5.0, .7, 5.6), (7.1, 4.8, 7.1, 15), (-7.1, 4.8, 12.0, 16)):
+    g.kasten(-38.4, y, z0, 2.42, b, z1 - z0, PASS); g.kasten(-39.2, y, z0 - .42, 3.0, b + .5, .46, PASS * .95)
+for x, b, z, t in ((-38.1, 9.0, 6.75, 4.4), (-36.9, 5.3, 11.55, 2.8)): g.kasten(x, 0, z, t, b, .5, PASS * .97)
+g.stab((-40.45, .22, 1.5), (-40.45, .22, 5.55), .2, .2, 10, PASS); g.kasten(-40.6, 0, .6, 1.8, 2.3, .5, PASS); g.kasten(-40.6, 0, 1.1, 1.3, 1.8, .42, PASS)      # Geißelsäule: Rückseite und Stufen
 g.kasten(XP + 1.4, 0, 58, 1.6, 11, 1.2, PASS); figur(XP + .5, 0, 59.2, 4.4, GOLD, pi, 0)                 # Brücke mit dem goldenen Auferstandenen
 for sg in (1, -1): g.kasten(XP + .8, sg * 10.6, 40, 3, 1.2, 2, PASS)
 
