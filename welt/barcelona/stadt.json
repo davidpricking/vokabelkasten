@@ -323,13 +323,7 @@
  "wetterort": "barcelona",
  "boden": "#D8CDBA",
  "teile": [
-  "sagrada.json",
-  "gracia.json",
-  "gotic.json",
-  "born.json",
-  "gueell.json",
-  "port.json",
-  "montjuic.json"
+  "sagrada.json"
  ],
  "kacheln": "kacheln/",
  "bausteinTeiler": 6,
@@ -559,6 +553,7 @@
   "Autos: Urban '10, Ace '11, Kiri '10, Milano '95, Kiri '94 (je Low poly model) und French delivery van – Daniel Zhabotinsky (Sketchfab), CC BY 4.0; mit Blender verkleinert und umgefärbt.",
   "Menschen: Low Poly Male, Low Poly Female – Loves_Art; Low poly ordinary man in shirt and pants, Bearded man – Agor_; Low-poly Man, Low-poly Woman – razvansavescu (alle Sketchfab), CC BY 4.0; mit Blender umgezogen, vereinfacht und umgefärbt.",
   "Karte: © OpenStreetMap-Mitwirkende, ODbL 1.0",
+  "Häuser, Straßen und Bäume: über Overture Maps Foundation (overturemaps.org), © OpenStreetMap-Mitwirkende, ODbL 1.0; einzelne Häuser Microsoft ML Buildings (ODbL) und Instituto Geográfico Nacional (CC BY 4.0); Lage der Läden: Overture Places, CDLA-Permissive 2.0",
   "3D-Modell Grauhörnchen (Eichhörnchen in den Parks, vereinfacht): „Eastern gray squirrel“ von Fayer Wildlife 3D (faerbogdan99), Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/eastern-gray-squirrel-111eaa6a9868485bb2ae71a9b409fbb8",
   "Vorlage Sagrada Família: 3D-Modell „Sagrada Familia“ von wareFLO, Sketchfab, CC BY 4.0, https://sketchfab.com/3d-models/1e6a870501584df28a328d1278b96b97; Größe angepasst, Farben und Schatten ergänzt.",
   "Gelände: Institut Cartogràfic i Geològic de Catalunya (ICGC), CC BY 4.0"
@@ -640,5 +635,492 @@
     ]
    ]
   }
+ },
+ "moebel": "barcelona",
+ "gespraeche": {
+  "anrede": [
+   "¡Perdona!",
+   "¡Hola!",
+   "¡Buenos días!"
+  ],
+  "anredeDe": "Jemand spricht dich an:",
+  "dialoge": [
+   {
+    "z": [
+     [
+      "¡Hola, Lucía! ¿Qué tal?",
+      "Hallo Lucía! Wie geht's?"
+     ],
+     [
+      "Muy bien, gracias. ¿Y tú?",
+      "Sehr gut, danke. Und dir?"
+     ],
+     [
+      "Bien también. ¡Hasta luego!",
+      "Auch gut. Bis später!"
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¿Qué hora es?",
+      "Wie spät ist es?"
+     ],
+     [
+      "Son las dos y media.",
+      "Es ist halb drei."
+     ],
+     [
+      "¡Uy! ¡La comida!",
+      "Oh! Das Mittagessen!"
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¿Quieres un helado?",
+      "Möchtest du ein Eis?"
+     ],
+     [
+      "¡Sí! De chocolate, por favor.",
+      "Ja! Schokolade, bitte."
+     ],
+     [
+      "Aquí tienes.",
+      "Bitte schön."
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¡Mira qué torre tan alta!",
+      "Schau, was für ein hoher Turm!"
+     ],
+     [
+      "¿Subimos?",
+      "Gehen wir hinauf?"
+     ],
+     [
+      "¡Vale!",
+      "Okay!"
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¿Dónde está el metro?",
+      "Wo ist die U-Bahn?"
+     ],
+     [
+      "Allí, al lado de la farmacia.",
+      "Dort, neben der Apotheke."
+     ],
+     [
+      "¡Gracias!",
+      "Danke!"
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¿Jugamos al fútbol en el parque?",
+      "Spielen wir Fußball im Park?"
+     ],
+     [
+      "¡Sí! ¿Tienes una pelota?",
+      "Ja! Hast du einen Ball?"
+     ],
+     [
+      "Claro, está en casa.",
+      "Klar, er ist zu Hause."
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¿Es tu perro?",
+      "Ist das dein Hund?"
+     ],
+     [
+      "Sí, se llama Nico.",
+      "Ja, er heißt Nico."
+     ],
+     [
+      "¡Qué simpático!",
+      "Wie nett!"
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "Tengo hambre.",
+      "Ich habe Hunger."
+     ],
+     [
+      "¿Pan con tomate?",
+      "Brot mit Tomate?"
+     ],
+     [
+      "¡Me encanta!",
+      "Das liebe ich!"
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¡Rápido! El autobús ya viene.",
+      "Schnell! Der Bus kommt schon."
+     ],
+     [
+      "¡Espérame!",
+      "Warte auf mich!"
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¿Qué haces el sábado?",
+      "Was machst du am Samstag?"
+     ],
+     [
+      "Voy a la playa con mi hermana.",
+      "Ich gehe mit meiner Schwester an den Strand."
+     ],
+     [
+      "¡Qué bien!",
+      "Wie schön!"
+     ]
+    ]
+   },
+   {
+    "z": [
+     [
+      "¡Qué sol hace hoy!",
+      "Wie die Sonne heute scheint!"
+     ],
+     [
+      "Sí, ¿vamos a la playa?",
+      "Ja, gehen wir an den Strand?"
+     ]
+    ],
+    "wetter": "klar"
+   },
+   {
+    "z": [
+     [
+      "Está lloviendo.",
+      "Es regnet."
+     ],
+     [
+      "Entramos en un café, ¿no?",
+      "Gehen wir in ein Café, oder?"
+     ]
+    ],
+    "wetter": "niesel"
+   },
+   {
+    "z": [
+     [
+      "Hoy está nublado.",
+      "Heute ist es bewölkt."
+     ],
+     [
+      "Sí, pero no hace frío.",
+      "Ja, aber es ist nicht kalt."
+     ]
+    ],
+    "wetter": "wolkig"
+   }
+  ],
+  "fragen": [
+   {
+    "f": [
+     "Perdona, ¿dónde está la Sagrada Família?",
+     "Entschuldige, wo ist die Sagrada Família?"
+    ],
+    "a": [
+     [
+      "Está allí, al lado del parque.",
+      "Sie ist dort, neben dem Park.",
+      1
+     ],
+     [
+      "Tengo once años.",
+      "Ich bin elf Jahre alt.",
+      0
+     ],
+     [
+      "Sí, me gusta.",
+      "Ja, das mag ich.",
+      0
+     ]
+    ],
+    "dank": [
+     "¡Muchas gracias!",
+     "Vielen Dank!"
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   },
+   {
+    "f": [
+     "¡Hola! ¿Cómo te llamas?",
+     "Hallo! Wie heißt du?"
+    ],
+    "a": [
+     [
+      "Me llamo Alex.",
+      "Ich heiße Alex.",
+      1
+     ],
+     [
+      "Son las tres.",
+      "Es ist drei Uhr.",
+      0
+     ],
+     [
+      "Está allí.",
+      "Es ist dort.",
+      0
+     ]
+    ],
+    "dank": [
+     "¡Mucho gusto, Alex!",
+     "Freut mich, Alex!"
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   },
+   {
+    "f": [
+     "¿Cuántos años tienes?",
+     "Wie alt bist du?"
+    ],
+    "a": [
+     [
+      "Tengo doce años.",
+      "Ich bin zwölf Jahre alt.",
+      1
+     ],
+     [
+      "Soy de Alemania.",
+      "Ich komme aus Deutschland.",
+      0
+     ],
+     [
+      "Es azul.",
+      "Es ist blau.",
+      0
+     ]
+    ],
+    "dank": [
+     "¿De verdad? ¡Yo también!",
+     "Wirklich? Ich auch!"
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   },
+   {
+    "f": [
+     "¿De dónde eres?",
+     "Woher kommst du?"
+    ],
+    "a": [
+     [
+      "Soy de Alemania.",
+      "Ich komme aus Deutschland.",
+      1
+     ],
+     [
+      "Estoy bien, gracias.",
+      "Mir geht es gut, danke.",
+      0
+     ],
+     [
+      "A las ocho.",
+      "Um acht Uhr.",
+      0
+     ]
+    ],
+    "dank": [
+     "¡Bienvenido a Barcelona!",
+     "Willkommen in Barcelona!"
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   },
+   {
+    "f": [
+     "¿Quieres un zumo de naranja?",
+     "Möchtest du einen Orangensaft?"
+    ],
+    "a": [
+     [
+      "¡Sí, por favor!",
+      "Ja, bitte!",
+      1
+     ],
+     [
+      "Todo recto.",
+      "Immer geradeaus.",
+      0
+     ],
+     [
+      "Me llamo Alex.",
+      "Ich heiße Alex.",
+      0
+     ]
+    ],
+    "dank": [
+     "Aquí tienes.",
+     "Bitte schön."
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   },
+   {
+    "f": [
+     "¿Cuál es tu color favorito?",
+     "Was ist deine Lieblingsfarbe?"
+    ],
+    "a": [
+     [
+      "Me gusta el verde.",
+      "Ich mag Grün.",
+      1
+     ],
+     [
+      "Son las dos y media.",
+      "Es ist halb drei.",
+      0
+     ],
+     [
+      "Allí, al lado del parque.",
+      "Dort, neben dem Park.",
+      0
+     ]
+    ],
+    "dank": [
+     "¿Verde? ¡Como los árboles!",
+     "Grün? Wie die Bäume!"
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   },
+   {
+    "f": [
+     "¿Te gusta Barcelona?",
+     "Gefällt dir Barcelona?"
+    ],
+    "a": [
+     [
+      "¡Sí, es genial!",
+      "Ja, es ist toll!",
+      1
+     ],
+     [
+      "Tengo doce años.",
+      "Ich bin zwölf Jahre alt.",
+      0
+     ],
+     [
+      "A la izquierda.",
+      "Nach links.",
+      0
+     ]
+    ],
+    "dank": [
+     "¡Qué bien!",
+     "Wie schön!"
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   },
+   {
+    "f": [
+     "Perdona, ¿qué hora es?",
+     "Entschuldige, wie spät ist es?"
+    ],
+    "a": [
+     [
+      "Son las cuatro.",
+      "Es ist vier Uhr.",
+      1
+     ],
+     [
+      "Tengo un perro.",
+      "Ich habe einen Hund.",
+      0
+     ],
+     [
+      "Me gusta el verde.",
+      "Ich mag Grün.",
+      0
+     ]
+    ],
+    "dank": [
+     "¡Gracias! ¡Llego tarde!",
+     "Danke! Ich bin spät dran!"
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   },
+   {
+    "f": [
+     "¿Este autobús va a la playa?",
+     "Fährt dieser Bus zum Strand?"
+    ],
+    "a": [
+     [
+      "Sí, va a la playa.",
+      "Ja, er fährt zum Strand.",
+      1
+     ],
+     [
+      "Sí, de chocolate.",
+      "Ja, Schokolade.",
+      0
+     ],
+     [
+      "Soy de Alemania.",
+      "Ich komme aus Deutschland.",
+      0
+     ]
+    ],
+    "dank": [
+     "¡Perfecto, gracias!",
+     "Perfekt, danke!"
+    ],
+    "nein": [
+     "¿Perdón? No entiendo.",
+     "Wie bitte? Das verstehe ich nicht."
+    ]
+   }
+  ]
  }
 }

@@ -339,7 +339,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Ladebalken (David 22.12.): Das Bauen blockiert die Seite, darum läuft der Balken als CSS-Übergang (läuft auch, während gerechnet wird).
   // Dauer = zuletzt gemessene Ladezeit auf diesem Gerät. Dazu ein kurzer Satz in der Fremdsprache.
   const T0 = performance.now(); let ladeS = 6; try { ladeS = clamp(+localStorage.getItem("vokabelkasten.welt.ladezeit") || 6, 2, 30); } catch (e) {}
-  const SAETZE_L = /london/.test(cityUrl) ? [["Let's build the city!", "Wir bauen die Stadt!"], ["Welcome to London!", "Willkommen in London!"], ["Are you ready?", "Bist du bereit?"]]
+  const SAETZE_L = /barcelona/.test(cityUrl) ? [["¡Construimos la ciudad!", "Wir bauen die Stadt!"], ["¡Bienvenidos a Barcelona!", "Willkommen in Barcelona!"], ["¿Listos?", "Seid ihr bereit?"]] : /london/.test(cityUrl) ? [["Let's build the city!", "Wir bauen die Stadt!"], ["Welcome to London!", "Willkommen in London!"], ["Are you ready?", "Bist du bereit?"]]
     : [["On construit la ville !", "Wir bauen die Stadt!"], ["Bienvenue à Paris !", "Willkommen in Paris!"], ["Tu es prêt ?", "Bist du bereit?"]];
   const [sF, sD] = SAETZE_L[Math.floor(Math.random() * SAETZE_L.length)];
   el.innerHTML = `<div class="s-load s-lade"><div>${esc(sF)}<small>${esc(sD)}</small></div><div class="s-bar"><i></i></div></div>`;
@@ -1041,7 +1041,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     bench.castShadow = back.castShadow = true; scene.add(bench, back, legs); }
   // Straßenmöbel aus OSM: Métro-Eingänge im Guimard-Stil (grünes Gusseisen, zwei Leuchten, Schild), Litfaßsäulen (Colonnes Morris), Zeitungskioske
   let streetGlow = null;
-  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [], tel = [], post = [], halt = [], tube = [], LON = city.moebel === "london";
+  if (data.street?.length) { const sb = Bag(), gI = C("#2F5A45"), sign = C("#E9DFA8"), globes = [], cols = [], kios = [], tel = [], post = [], halt = [], tube = [], BCN = city.moebel === "barcelona", LON = city.moebel === "london" || BCN;   // Barcelona: gelbe Briefkästen, Metro-Raute, rotes Haltestellenschild
     const segs = []; data.roads.forEach(r => { if (r[1] < 1) return; const p = decode(r, 2); for (let k = 1; k < p.length; k++) segs.push(p[k - 1], p[k]); });
     const along = (x, z) => { let bd = 1e9, ry = 0; for (let k = 0; k < segs.length; k += 2) { const a = segs[k], b = segs[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / l2, 0, 1), d = Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
       if (d < bd) { bd = d; ry = Math.atan2(dx, dz); } } return ry; };
@@ -1080,13 +1080,15 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       setz(tel, new THREE.InstancedMesh(new THREE.BoxGeometry(.9, 2.25, .9).translate(0, 1.27, 0), new THREE.MeshLambertMaterial({ map: tt }), tel.length),
         new THREE.InstancedMesh(new THREE.BoxGeometry(1.04, .15, 1.04).translate(0, .07, 0), rot, tel.length),
         new THREE.InstancedMesh(new THREE.SphereGeometry(.62, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .45, 1).translate(0, 2.36, 0), rot, tel.length)); }
-    if (post.length) setz(post, new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .25, 1.25, 12).translate(0, .75, 0), new THREE.MeshLambertMaterial({ color: "#C8102E" }), post.length),
-      new THREE.InstancedMesh(new THREE.SphereGeometry(.29, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .55, 1).translate(0, 1.37, 0), new THREE.MeshLambertMaterial({ color: "#B80E28" }), post.length),
+    if (post.length) setz(post, new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .25, 1.25, 12).translate(0, .75, 0), new THREE.MeshLambertMaterial({ color: BCN ? "#F2C200" : "#C8102E" }), post.length),
+      new THREE.InstancedMesh(new THREE.SphereGeometry(.29, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .55, 1).translate(0, 1.37, 0), new THREE.MeshLambertMaterial({ color: BCN ? "#1D3F8B" : "#B80E28" }), post.length),
       new THREE.InstancedMesh(new THREE.CylinderGeometry(.3, .31, .14, 12).translate(0, .07, 0), new THREE.MeshLambertMaterial({ color: "#1A1A1A" }), post.length));
-    if (halt.length || tube.length) { const ro = (blau, txt) => canvasTex(128, 128, c2 => { c2.fillStyle = blau ? "#F4F1E8" : "#FFFFFF"; c2.fillRect(0, 0, 128, 128); c2.strokeStyle = "#DC241F"; c2.lineWidth = 16; c2.beginPath(); c2.arc(64, 64, 40, 0, Math.PI * 2); c2.stroke();
+    if (halt.length || tube.length) { const raute = blau => canvasTex(128, 128, c2 => { c2.fillStyle = "#F4F1E8"; c2.fillRect(0, 0, 128, 128); c2.fillStyle = "#C8102E"; c2.textAlign = "center";
+          if (blau) { c2.beginPath(); c2.moveTo(64, 6); c2.lineTo(122, 64); c2.lineTo(64, 122); c2.lineTo(6, 64); c2.fill(); c2.fillStyle = "#FFFFFF"; c2.font = "bold 56px sans-serif"; c2.fillText("M", 64, 84); } else { c2.fillRect(0, 0, 128, 84); c2.fillStyle = "#FFFFFF"; c2.font = "bold 40px sans-serif"; c2.fillText("BUS", 64, 58); c2.fillStyle = "#3A3D42"; for (let k = 0; k < 3; k++) c2.fillRect(18, 93 + k * 10, 92 - k * 18, 4); } });
+      const ro = (blau, txt) => canvasTex(128, 128, c2 => { c2.fillStyle = blau ? "#F4F1E8" : "#FFFFFF"; c2.fillRect(0, 0, 128, 128); c2.strokeStyle = "#DC241F"; c2.lineWidth = 16; c2.beginPath(); c2.arc(64, 64, 40, 0, Math.PI * 2); c2.stroke();
         c2.fillStyle = blau ? "#0019A8" : "#DC241F"; c2.fillRect(8, 54, 112, 20); c2.fillStyle = "#FFFFFF"; c2.font = "bold 14px sans-serif"; c2.textAlign = "center"; c2.fillText(txt, 64, 69); });
       const pfahl = new THREE.MeshLambertMaterial({ color: "#5C6066" });
-      for (const [list, blau, txt, h] of [[halt, 0, "BUS STOP", 2.6], [tube, 1, "UNDERGROUND", 3.2]]) { if (!list.length) continue; const tx = ro(blau, txt); dispose.push(tx);
+      for (const [list, blau, txt, h] of [[halt, 0, "BUS STOP", 2.6], [tube, 1, "UNDERGROUND", 3.2]]) { if (!list.length) continue; const tx = BCN ? raute(blau) : ro(blau, txt); dispose.push(tx);
         setz(list, new THREE.InstancedMesh(new THREE.CylinderGeometry(.05, .05, h, 6).translate(0, h / 2, 0), pfahl, list.length),
           new THREE.InstancedMesh(new THREE.BoxGeometry(.06, .62, .62).translate(0, h + .2, .36), new THREE.MeshLambertMaterial({ map: tx }), list.length)); } } }
   if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
@@ -1140,10 +1142,10 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (JZ === "winter") c.lerp(C("#7F8B78"), .5).lerp(SNOWC, .35); else if (JZ === "fruehling") { if (h < .35) c.copy(BL[i % 3]); } else c.lerp(HB[i % 4], h < .7 ? .75 : .25); treeI.setColorAt(i, c); }
     treeI.instanceColor.needsUpdate = true; }
   // Detailstufe: echte Kronen nur in der Nähe der Kamera, weiter weg die einfache Kugel (spart Dreiecke auf dem Handy)
-  const BAUM = { R: lite ? 160 : 450, x: 1e9, z: 1e9, M: [], S: [], near: null };
+  const BAUM = { R: lite ? 160 : 450, x: 1e9, z: 1e9, M: [], S: [], C: [], near: null };
   const treeF = new THREE.InstancedMesh(blattKrone(new THREE.IcosahedronGeometry(.78, 0).toNonIndexed(), lite ? 8 : 12, .55), kronMat(), Math.max(1, treePts.length));
   const trunkF = new THREE.InstancedMesh(new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0), new THREE.MeshLambertMaterial({ color: "#6B5544" }), Math.max(1, treePts.length));
-  if (treePts.length) { for (let i = 0; i < treePts.length; i++) { const a = new THREE.Matrix4(), b = new THREE.Matrix4(); treeI.getMatrixAt(i, a); trunkI.getMatrixAt(i, b); BAUM.M.push(a); BAUM.S.push(b); treeI.getColorAt(i, _fcB); treeF.setColorAt(i, _fcB); }
+  if (treePts.length) { for (let i = 0; i < treePts.length; i++) { const a = new THREE.Matrix4(), b = new THREE.Matrix4(); treeI.getMatrixAt(i, a); trunkI.getMatrixAt(i, b); BAUM.M.push(a); BAUM.S.push(b); treeI.getColorAt(i, _fcB); BAUM.C.push(_fcB.clone()); treeF.setColorAt(i, _fcB); }
     treeF.count = trunkF.count = treePts.length; treeF.castShadow = true; scene.add(treeF, trunkF); [treeI, trunkI, treeF, trunkF].forEach(m => m.frustumCulled = false); BAUM.near = new Uint8Array(treePts.length).fill(2); }
   // Echte Baumarten in der Nähe (Blender-Baumgenerator, welt/baeume.json): Äste + Blätterkarten, Blätter im Browser gemalt, Wind im Shader
   const ARTEN = { an: false, liste: [], zeit: { value: 0 }, R: lite ? 90 : 150, RM: lite ? 160 : 450 };   // echte Arten bis 150 m, Zwischenstufe (gleiche Art, einfacher) bis 450 m (Handy-Sparmodus 90 m), dahinter die Büschel-Kronen
@@ -1183,15 +1185,19 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (ARTEN.liste.length) { [].concat(treeI.material).forEach(m => ditherPatch(m, 1)); DZ.uRM.value = ARTEN.RM; }
     ARTEN.an = true; baumLod(true); } catch (e) { console.warn("Baumarten nicht geladen", e); } })();
   const _bq = new THREE.Quaternion(), _bm = new THREE.Matrix4(), _bv = new THREE.Vector3(), _bs = new THREE.Vector3();
+  const ZEIG = { treeI: BAUM.M.slice(), trunkI: BAUM.S.slice(), treeF: BAUM.M.slice(), trunkF: BAUM.S.slice() };   // je Baum die Lage oder ZERO4 (ausgeblendet)
   function baumLod(force) { if (!treePts.length) return; const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - BAUM.x, cz - BAUM.z) < 25) return; BAUM.x = cx; BAUM.z = cz;
     let ch = false; for (let i = 0; i < treePts.length; i++) { const nr = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz) < BAUM.R ? 1 : 0; if (nr === BAUM.near[i]) continue; BAUM.near[i] = nr; ch = true;
-      treeI.setMatrixAt(i, nr ? BAUM.M[i] : ZERO4); trunkI.setMatrixAt(i, nr ? BAUM.S[i] : ZERO4); treeF.setMatrixAt(i, nr ? ZERO4 : BAUM.M[i]); trunkF.setMatrixAt(i, nr ? ZERO4 : BAUM.S[i]); }
-    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { treeI.setMatrixAt(i, BAUM.M[i]); trunkI.setMatrixAt(i, BAUM.S[i]); } continue; } treeI.setMatrixAt(i, d > ARTEN.RM - DZ.uBand.value ? BAUM.M[i] : ZERO4); trunkI.setMatrixAt(i, ZERO4);
+      ZEIG.treeI[i] = nr ? BAUM.M[i] : ZERO4; ZEIG.trunkI[i] = nr ? BAUM.S[i] : ZERO4; ZEIG.treeF[i] = nr ? ZERO4 : BAUM.M[i]; ZEIG.trunkF[i] = nr ? ZERO4 : BAUM.S[i]; }
+    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { ZEIG.treeI[i] = BAUM.M[i]; ZEIG.trunkI[i] = BAUM.S[i]; } continue; } ZEIG.treeI[i] = d > ARTEN.RM - DZ.uBand.value ? BAUM.M[i] : ZERO4; ZEIG.trunkI[i] = ZERO4;
         const A = ARTEN.liste[artVon(i) % ARTEN.liste.length], voll = d <= ARTEN.R, n = voll ? A.n++ : A.m++, ma = voll ? A.ast : A.astM, mb = voll ? A.bl : A.blM; BAUM.M[i].decompose(_bv, _bq, _bs); const [x, z] = treePts[i], y = hAt(x, z), sc = _bs.x;
-        _bm.compose(_bv.set(x, y, z), _bq, _bs.set(sc, sc * (.92 + hash(i * 2.1) * .16), sc)); ma.setMatrixAt(n, _bm); mb.setMatrixAt(n, _bm); treeI.getColorAt(i, _fcB); mb.setColorAt(n, _fcB.multiplyScalar(1.3)); }
+        _bm.compose(_bv.set(x, y, z), _bq, _bs.set(sc, sc * (.92 + hash(i * 2.1) * .16), sc)); ma.setMatrixAt(n, _bm); mb.setMatrixAt(n, _bm); mb.setColorAt(n, _fcB.copy(BAUM.C[i]).multiplyScalar(1.3)); }
       ARTEN.liste.forEach(A => { A.ast.count = A.n; A.astM.count = A.m; A.bl.count = A.n; A.blM.count = A.m;   // Blätter immer, auch im Winter (David 19.12.: sonst Krone in der Ferne, nah nur Stöckchen)
         for (const m of [A.ast, A.bl, A.astM, A.blM]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }); ch = true; }
-    if (ch) [treeI, trunkI, treeF, trunkF].forEach(m => m.instanceMatrix.needsUpdate = true); }
+    // nur sichtbare Bäume an die Grafikkarte geben, dicht gepackt (vorher rechnete sie auch alle ausgeblendeten mit, je Baum über 400 Dreiecke)
+    if (ch) for (const [k, m] of [["treeI", treeI], ["trunkI", trunkI], ["treeF", treeF], ["trunkF", trunkF]]) { const Z = ZEIG[k], bunt = k === "treeI" || k === "treeF"; let n = 0;
+      for (let i = 0; i < Z.length; i++) if (Z[i] !== ZERO4) { m.setMatrixAt(n, Z[i]); if (bunt) m.setColorAt(n, BAUM.C[i]); n++; }
+      m.count = n; m.instanceMatrix.needsUpdate = true; if (bunt) m.instanceColor.needsUpdate = true; } }
   // Dezember: Lichterketten in den Bäumen (leuchten nur abends)
   let xmas = null;
   if (XMAS && treePts.length) { const P2 = [], C2 = [], LC = ["#FF4D4D", "#FFD34D", "#4DFF88", "#4DA6FF", "#FFFFFF"].map(C);
@@ -3128,7 +3134,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     s.adopt = c => { clip(c); s.clones = [...clones.values()]; siteLevel(s, s.p); };          // später geladene Teile (Foto-Reliefs) mitschneiden
     o.userData.site = s; sites.push(s); s.p = W.mk.includes(mk.name) ? 1 : bauP(mk); s.pGoal = s.pRes = s.p; s.finished = s.p >= 1; siteLevel(s, s.p); return s;
   }
-  const PH_TYP = { sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
+  const PH_TYP = { sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
     pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"],
@@ -4585,7 +4591,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     // 4. neue Wahrzeichen
     for (const o of marks) if (markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name)) await revealMark(o);
     if (BONUS > (W.bonus || 0)) { if (balloons[0]) await flyTo(balloons[0].position.x, balloons[0].position.y - 20, balloons[0].position.z, 160, 1.2, undefined, 1.6);
-      api.sound?.("up"); api.confetti?.(); await banner(`🔥 ${STREAK} Tage am Stück!`, BONUS >= 3 ? "Jetzt gibt es abends Feuerwerk über Paris" : BONUS >= 2 ? "Drei Heißluftballons fliegen über Paris" : "Ein Heißluftballon fliegt über Paris", 2600); }
+      api.sound?.("up"); api.confetti?.(); await banner(`🔥 ${STREAK} Tage am Stück!`, BONUS >= 3 ? `Jetzt gibt es abends Feuerwerk über ${city.stadt || "Paris"}` : BONUS >= 2 ? "Drei Heißluftballons fliegen über Paris" : "Ein Heißluftballon fliegt über Paris", 2600); }
     W.bonus = BONUS;
     el.querySelector(".s-skip")?.remove();
     api.save(); hud(); tour = false;

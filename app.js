@@ -2119,9 +2119,9 @@ function bindPlay() {
   if ($("#tPlace")) $("#tPlace").onclick = () => { const [, why] = placeInfo(); why ? toast(why) : startPlace(null); };
   if ($("#tDuel")) $("#tDuel").onclick = renderDuelSetup;
 }
-// Paris- und London-Welt im Hintergrund vorladen (einmal je Start, nur WLAN, siehe welt/stadt.js vorladen), damit sie beim Öffnen schneller da ist
+// Paris-, London- und Barcelona-Welt im Hintergrund vorladen (einmal je Start, nur WLAN, siehe welt/stadt.js vorladen), damit sie beim Öffnen schneller da ist
 let weltVor = false;
-function weltVorladen() { if (weltVor || !PROFIL || !["paris", "london"].includes(PROFIL.welt)) return; weltVor = true;
+function weltVorladen() { if (weltVor || !PROFIL || !["paris", "london", "barcelona"].includes(PROFIL.welt)) return; weltVor = true;
   setTimeout(() => import(`./welt/${PROFIL.welt}.js`).then(m => m.vorladen?.(S.welt || {})).catch(() => {}), 4000); }
 function renderWelt() {
   document.body.classList.add("weltopen");
