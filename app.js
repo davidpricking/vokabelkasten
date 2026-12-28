@@ -106,7 +106,7 @@ ${n.toLowerCase()} ; deutsch ; Beispielsatz ; #tag #tag${waPrompt() ? " ; @angab
 
 Regeln:
 - Lies alle Bilder bzw. Seiten vollständig, in der Reihenfolge der Vorlage. Lass kein Wort aus und erfinde keins dazu. Ein Foto kann zwei Buchseiten zeigen, und auf der letzten Seite kann schon die nächste Unit beginnen: Auch diese Wörter gehören in die Liste.
-- Lass Kästen weg, die nur bekannte Wörter wiederholen (z. B. „Unregelmäßige Verben“) oder Grammatik, Lerntipps oder Redemittel sammeln. Schreib kein Wort doppelt, außer es steht im Buch mit einer anderen Bedeutung noch einmal da.
+- Kästen und Tabellen neben der Liste (z. B. „Unregelmäßige Verben“): Schreib die Wörter mit deutscher Übersetzung daraus ans Ende der Unit, unter eine Zeile ## Kasten. Was in der Liste schon vorkommt, lässt du dort weg. Reine Grammatikregeln, Lerntipps und Beispielsätze ohne Vokabel gehören nicht in die Liste.
 - Übernimm den Beispielsatz auf ${n}, wenn einer dasteht. Sonst lass das Feld leer, aber behalte das Semikolon: ${n.toLowerCase()} ; deutsch ; ; #tag
 - Lass Lautschrift und Seitenzahlen weg. Mehrere deutsche Bedeutungen trennst du mit Komma.
 - Units: Vor die Wörter jeder Unit (Lektion, Unité, Kapitel) kommt eine eigene Zeile mit # und Leerzeichen davor, z. B. # Unit 2. Beginnt in der Vorlage eine neue Unit, schreib wieder so eine Zeile. Steht keine Unit da, lass die Zeile weg.
@@ -2269,7 +2269,7 @@ function sound(k) {
 }
 
 // ---------- Vokabeln hinzufügen ----------
-let rows = [], photos = [], importName = "", expect = 0, more = false, noEnd = false;
+let rows = [], photos = [], importName = "", expect = 0, more = false, noEnd = false, boxKnown = [];
 function parseList(text) {
   const out = []; let name = "", part = "", unit = "", more = false, total = 0, end = false;
   for (let line of String(text).split(/\r?\n/)) {
@@ -2359,7 +2359,7 @@ function renderImport(prefill) {
       <button class="btn wide" id="save">Übernehmen</button>
     </section>
   `));
-  const reset = () => { rows = []; photos = []; importName = ""; expect = 0; more = false; noEnd = false; lastClip = ""; };
+  const reset = () => { rows = []; photos = []; importName = ""; expect = 0; more = false; noEnd = false; boxKnown = []; lastClip = ""; };
   $("#back").onclick = () => { reset(); renderHome(); };
   $("#unitName").oninput = e => importName = e.target.value;
   if (!prefill) {
@@ -2493,7 +2493,11 @@ function addParsed(text) {
   // Fortsetzung („weiter“) ohne eigene Unit-Zeile gehört zur zuletzt gelesenen Unit
   const lastUnit = rows.length ? rows[rows.length - 1].unit : "";
   if (lastUnit) p.rows.forEach(r => { if (!r.unit) r.unit = lastUnit; });
-  rows = rows.concat(p.rows);
+  // Wörter aus Kästen im Buch („## Kasten“) sind oft nur Wiederholung: Was schon im Vokabelkasten oder in der Liste steht, fällt weg, Neues bleibt
+  const key = w => norm(String(w).replace(/\([^)]*\)/g, " ")), isBox = r => /^k[aä]sten$/i.test(r.part || "");
+  const known = new Set([...cardsAll().filter(c => c.unit !== SAMPLE_UNIT), ...rows, ...p.rows.filter(r => !isBox(r))].map(c => key(c.en)));
+  const fresh = p.rows.filter(r => { if (!isBox(r)) return true; const k = key(r.en); if (known.has(k)) { boxKnown.push(r.en); return false; } known.add(k); return true; });
+  rows = rows.concat(fresh);
   more = p.more; if (p.total) expect = p.total;
   // Wortangaben (@…) gibt es nur in Antworten auf unseren Auftrag. Fehlt dort die Schlusszeile, ist die Antwort oft abgeschnitten.
   noEnd = !more && !p.end && p.rows.some(r => r.wa);
@@ -2513,7 +2517,8 @@ function renderReview() {
   if (us.length > 1) note.push("Units: " + us.map(u => `${u} (${rows.filter(r => r.unit === u).length})`).join(", ") + ". Jede kommt einzeln in den Kasten.");
   if (more) note.push("⚠️ Es fehlt noch ein Teil. Schreib im Chat „weiter“ und hol den Rest.");
   else if (noEnd) note.push("⚠️ Die Schlusszeile „!!! FERTIG“ fehlt. Vielleicht wurde nicht alles kopiert oder der Chat hat früher aufgehört. Sieh nach, ob die letzten Wörter der letzten Seite dabei sind. Wenn nicht: Schreib im Chat „weiter“ und hol den Rest.");
-  else if (expect && expect !== rows.length) note.push(`⚠️ Der Chat hat ${expect} Wörter gezählt, hier sind ${rows.length}. Vergleich die Liste lieber mit dem Buch.`);
+  else if (expect && expect !== rows.length + boxKnown.length) note.push(`⚠️ Der Chat hat ${expect} Wörter gezählt, hier sind ${rows.length + boxKnown.length}. Vergleich die Liste lieber mit dem Buch.`);
+  if (boxKnown.length) note.push(`Aus Kästen im Buch weggelassen, weil schon bekannt: ${boxKnown.join(", ")}.`);
   const rn = $("#rnote"); if (rn) { rn.hidden = !note.length; rn.textContent = note.join(" "); }
   // Bei mehreren Units kommen die Namen aus der Liste; das Namensfeld würde nur verwirren
   if ($("#unitNameRow")) $("#unitNameRow").hidden = us.length > 1 && rows.every(r => r.unit);
@@ -2527,7 +2532,7 @@ function renderReview() {
     const r = rows[+inp.dataset.i];
     if (inp.dataset.k === "tags") r.tags = inp.value.split(/[\s,]+/).map(normTag).filter(Boolean).slice(0, 5); else r[inp.dataset.k] = inp.value;
   });
-  $$("[data-rm]", box).forEach(b => b.onclick = () => { rows.splice(+b.dataset.rm, 1); renderReview(); });
+  $$("[data-rm]", box).forEach(b => b.onclick = () => { rows.splice(+b.dataset.rm, 1); if (expect) expect--; renderReview(); });
 }
 
 // ---------- Unit teilen ----------

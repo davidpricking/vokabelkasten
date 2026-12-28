@@ -167,6 +167,24 @@ await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }
   ok(paused.includes("Unit 1") && paused.includes("Unit 2"), "neue Units warten, bis man den Stand antippt");
 });
 
+await test("KI-Antwort: Kasten im Buch, Bekanntes fällt weg, Neues bleibt", async ({ page }) => {
+  await onboard(page, 0);
+  await page.click("#add");
+  await page.fill("#paste", "# Unit 1\nto go ; gehen ; ; #allgemein ; @v irr past=went pp=gone\n!!! FERTIG 1");
+  await page.click("#parse");
+  await page.click("#save");
+  await page.waitForSelector("#add");
+  await page.click("#add");
+  await page.fill("#paste", "# Unit 2\n## A\nto see ; sehen, verstehen ; ; #allgemein ; @v\n## Kasten\nto go ; fahren, gehen ; ; #allgemein ; @v\nto see ; sehen ; ; #allgemein ; @v\nto swim ; schwimmen ; ; #sport ; @v\n!!! FERTIG 4");
+  await page.click("#parse");
+  const note = await page.textContent("#rnote");
+  ok(/schon bekannt: to go, to see\./.test(note) && !/⚠️/.test(note), "Hinweis nennt die weggelassenen Wörter, Zählung stimmt");
+  await page.click("#save");
+  await page.waitForSelector("#add");
+  const s = await langState(page);
+  ok(s.cards.filter(c => c.unit === "Unit 2").map(c => c.en).join(",") === "to see,to swim", "neues Verb aus dem Kasten ist dabei");
+});
+
 await browser.close();
 server.close();
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : "\nAlles in Ordnung");
