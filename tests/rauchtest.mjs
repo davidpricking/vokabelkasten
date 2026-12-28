@@ -138,6 +138,29 @@ await test("Sicherung einspielen: prüfen, nachfragen, vorher sichern", async ({
   ok(/HALLO, TESTKIND/i.test(await page.textContent("#app")), "App öffnet den eingespielten Stand");
 });
 
+await test("Sicherung und Vokabel-Link ohne Dateiauswahl einfügen", async ({ page }) => {
+  await onboard(page, 0);
+  const paste = async text => {
+    await page.click("#settings");
+    await page.click("#pasteBk summary");
+    await page.evaluate(t => { const d = new DataTransfer(); d.setData("text/plain", t); document.querySelector("#bkText").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, text);
+  };
+  await paste('{"cards":[');
+  await page.waitForSelector(".status", { timeout: 3000 });
+  ok(/keine Sicherung/.test(await page.textContent(".status")), "abgeschnittener Text wird abgelehnt");
+  await page.click("#back");
+  const alt = { schema: 2, name: "Testkind", onboarded: true, cards: [...Array(4000)].map((_, i) => ({ id: "k" + i, en: "word" + i, de: "Wort " + i, unit: "Unit 1", level: 2, due: 0 })), log: {}, xp: 5 };
+  await paste(JSON.stringify(alt));
+  await page.waitForSelector("#rsYes", { timeout: 5000 });
+  ok(/4000 Wörter/.test(await page.textContent("#app")), "eingefügte Sicherung fragt vor dem Einspielen nach");
+  await page.click("#rsNo");
+  await page.click("#back");
+  const pack = "j" + Buffer.from(JSON.stringify({ n: "Unit 7", l: "Englisch", c: "en-GB", w: [["lamp", "Lampe"]] })).toString("base64url");
+  await paste("https://davidpricking.github.io/vokabelkasten/#pack=" + pack);
+  await page.waitForFunction(() => /Unit geschickt/.test(document.querySelector("#app").textContent), null, { timeout: 8000 });
+  ok(true, "eingefügter Vokabel-Link öffnet die Vorschau");
+});
+
 await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }) => {
   await onboard(page, 0);
   await page.click("#add");
