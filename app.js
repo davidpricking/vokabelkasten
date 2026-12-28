@@ -2713,7 +2713,7 @@ function gMove(id, ok) {
 const VERB_UNIT = "Unregelmäßige Verben";
 function verbLang(create) {
   let l = S.langs.find(x => x.kind === "verbs");
-  if (!l && create) { l = { id: uid(), name: VERB_UNIT, code: frHome() ? "fr-FR" : "en-GB", kind: "verbs", dir: "de-en", newDay: 0, newCount: 0 }; S.langs.push(l); }
+  if (!l && create) { l = { id: uid(), name: VERB_UNIT, code: frHome() ? "fr-FR" : esHome() ? "es-ES" : "en-GB", kind: "verbs", dir: "de-en", newDay: 0, newCount: 0 }; S.langs.push(l); }
   return l;
 }
 function verbText(v) { return S.verbPP ? `${v[0]} – ${v[1]} – ${v[2]}` : `${v[0]} – ${v[1]}`; }
@@ -2852,7 +2852,7 @@ function verbSlotsUi(area, v, done) {
 // Alles zu den Verben passiert in der Karte auf der Englisch-Startseite: 1. Üben, 2. Verbenauswahl.
 function withLang(id, f) { const old = S.cur; S.cur = id; try { return f(); } finally { S.cur = old; } }
 function verbCard() {
-  if (L().kind !== "verbs" && frHome()) return frVerbCard();
+  if (L().kind !== "verbs" && (frHome() || esHome())) return frVerbCard();
   if (L().kind === "verbs" || !(isEn() || /^englisch/i.test(L().name))) return "";
   const l = verbLang(), cs = verbCards();
   const counts = Array(8).fill(0); cs.forEach(c => counts[c.level]++);
@@ -2867,7 +2867,7 @@ function verbCard() {
     </section>`;
 }
 function renderVerbMenu() {
-  if (frHome()) return renderFrVerbMenu();
+  if (frHome() || esHome()) return renderFrVerbMenu();
   const l = verbLang(), cs = verbCards(), counts = Array(8).fill(0); cs.forEach(c => counts[c.level]++);
   const due = l ? withLang(l.id, () => dueToday().length) : 0, nw = l ? withLang(l.id, () => Math.min(newAllowed(), newCards().length)) : 0;
   const what = [due && `${due} ${due === 1 ? "Wiederholung" : "Wiederholungen"}`, nw && `${nw} ${nw === 1 ? "neues Verb" : "neue Verben"}`].filter(Boolean).join(" · ");
@@ -2887,16 +2887,25 @@ function renderVerbMenu() {
   bindVerbs();
   if (!keepScroll.on) window.scrollTo(0, 0);
 }
-// ---------- Französische Verben (verbes-fr.js): Hilfe nimmt von Fach zu Fach ab ----------
+// ---------- Verben mit Stolperformen, Französisch (verbes-fr.js) und Spanisch (verbes-es.js): Hilfe nimmt von Fach zu Fach ab ----------
 // Fach 0–1: Reihe sehen und hören (nur ganz neu), dann selbst bauen · Fach 2: Lücken nur bei den Stolperformen
-// Fach 3–4: eine Form im eigenen Satz, Fallen aus anderen Verben · ab Fach 5: Form selbst tippen (mit é è ê ç).
+// Fach 3–4: eine Form im eigenen Satz, Fallen aus anderen Verben · ab Fach 5: Form selbst tippen (mit Tasten für é è ê ç oder á é í ó ú).
 // card.fv = Infinitiv, card.pe = Fehler je Person (diese Personen kommen öfter dran).
 // Freigeschaltet wird ein Verb, sobald dasselbe Verb bei den eigenen Vokabeln dran ist (Units, „Wir sind bei“).
-const FR_P = ["je", "tu", "il / elle / on", "nous", "vous", "ils / elles"], FR_PS = ["je", "tu", "il", "nous", "vous", "ils"];
+// VK() = Einstellungen der gerade offenen Sprache. P/PS: Personen lang/kurz, gross: Verben, deren Formen als Fallen dienen.
+const VERB_KONF = {
+  fr: { data: () => window.VERBES_FR || [], P: ["je", "tu", "il / elle / on", "nous", "vous", "ils / elles"], PS: ["je", "tu", "il", "nous", "vous", "ils"], keys: ["é", "è", "ê", "ç"],
+    vorn: /^j'|^(je|tu|il|elle|on|nous|vous|ils|elles)\s+/, gross: () => ["être", "avoir", "aller", "faire"] },
+  es: { data: () => window.VERBES_ES || [], P: ["yo", "tú", "él / ella / usted", "nosotros/-as", "vosotros/-as", "ellos / ellas / ustedes"], PS: ["yo", "tú", "él", "nosotros", "vosotros", "ellos"], keys: ["á", "é", "í", "ó", "ú"],
+    vorn: /^(yo|tú|tu|él|el|ella|usted|nosotros|nosotras|vosotros|vosotras|ellos|ellas|ustedes)\s+/,
+    gross: v => /indefinido/.test(v.inf) ? ["ser / ir (indefinido)", "hacer (indefinido)", "tener (indefinido)", "estar (indefinido)"] : ["ser", "estar", "tener", "ir"] }
+};
+function VK() { return esHome() ? VERB_KONF.es : VERB_KONF.fr; }
+function esHome() { const r = S.langs.find(l => l.kind !== "verbs"); return !!r && (/^es/i.test(r.code || "") || /^spanisch/i.test(r.name)); }
 function frHome() { const r = S.langs.find(l => l.kind !== "verbs"); return !!r && (/^fr/i.test(r.code || "") || /^franz/i.test(r.name)); }
-function frData() { return window.VERBES_FR || []; }
+function frData() { return VK().data(); }
 function frVerbOf(card) { return card.fv ? frData().find(v => v.inf === card.fv) : null; }
-function frFull(i, form) { return (i === 0 && /^[aeiouéêh]/.test(form) ? "j'" : FR_PS[i] + " ") + form; }
+function frFull(i, form) { return (i === 0 && !esHome() && /^[aeiouéêh]/.test(form) ? "j'" : VK().PS[i] + " ") + form; }
 function frRow(v) { return v.f.map((x, i) => frFull(i, x)).join(", "); }
 function frPlain(t) { return String(t).normalize("NFD").replace(/[̀-ͯ]/g, ""); }
 function frBase(t) { return String(t).replace(/\([^)]*\)/g, "").split("/")[0].trim().toLowerCase(); }
@@ -2906,7 +2915,12 @@ function frOpen() {
   return withLang(id, () => new Set(cardsL().filter(c => !isPaused(c)).map(c => frBase(c.en))));
 }
 function frSync() {
-  const open = frOpen(), add = frData().filter(v => open.has(v.inf));
+  const open = frOpen(), home = verbHome();
+  // Vergangenheit (thema) erst, wenn auch das Grammatikthema dran ist
+  const dran = v => (v.von || [v.inf]).some(x => open.has(x)) && (!v.thema || withLang(home, () => { const d = gData(), t = d && d.topics.find(x => x.id === v.thema); return !t || gUnlocked(t); }));
+  frAdd(frData().filter(dran));
+}
+function frAdd(add) {
   if (!add.length) return;
   const l = verbLang(true), have = new Set(S.cards.filter(c => c.lang === l.id && c.fv).map(c => c.fv));
   let n = 0;
@@ -2916,11 +2930,14 @@ function frSync() {
 function frCards() { const l = verbLang(); return l ? S.cards.filter(c => c.lang === l.id && c.fv) : []; }
 function frVerbCard() {
   frSync();
-  const l = verbLang(), cs = frCards(); if (!cs.length) return "";
+  const l = verbLang(), cs = frCards();
+  // Spanisch: auch ohne passende Vokabeln sichtbar, dort wählt man Verben selbst aus
+  if (!cs.length) return esHome() ? `<section class="panel vcard"><div class="spread"><h2>Unregelmäßige Verben</h2><span class="muted small">noch keine</span></div>
+      <button class="btn wide" id="verbMenu">Öffnen</button></section>` : "";
   const counts = Array(8).fill(0); cs.forEach(c => counts[c.level]++);
   const due = withLang(l.id, () => dueToday().length + Math.min(newAllowed(), newCards().length));
   return `<section class="panel vcard">
-      <div class="spread"><h2>Verben</h2><span class="muted small">${due ? "Heute dran" : "✓ heute geschafft"}</span></div>
+      <div class="spread"><h2>${esHome() ? "Unregelmäßige Verben" : "Verben"}</h2><span class="muted small">${due ? "Heute dran" : "✓ heute geschafft"}</span></div>
       ${kastenHtml(counts, false, "Verben pro Fach")}
       <button class="btn wide" id="verbMenu">Öffnen</button>
     </section>`;
@@ -2932,13 +2949,16 @@ function renderFrVerbMenu() {
   const what = [due && `${due} ${due === 1 ? "Wiederholung" : "Wiederholungen"}`, nw && `${nw} ${nw === 1 ? "neues Verb" : "neue Verben"}`].filter(Boolean).join(" · ");
   const have = new Set(cs.map(c => c.fv));
   app.replaceChildren(h(`
-    <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Verben</h2></div>
+    <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>${esHome() ? "Unregelmäßige Verben" : "Verben"}</h2></div>
     <section><div class="spread"><h2>Dein Verben-Kasten</h2><span class="muted small">${cs.length} Verben</span></div>${kastenHtml(counts)}</section>
     ${cs.length ? `<section class="hero"><b class="herotitle">${what ? "Heute dran" : "Heute alles geschafft!"}</b>
       <span class="muted small">${what || "Freies Üben geht immer."}</span>
-      <button class="btn big wide" id="verbGo">${what ? "Üben" : "Frei üben"}</button></section>` : `<p class="muted">Noch kein Verb dran. Verben kommen von selbst dazu, sobald sie bei deinen Vokabeln freigeschaltet sind.</p>`}
+      <button class="btn big wide" id="verbGo">${what ? "Üben" : "Frei üben"}</button></section>` : `<p class="muted">Noch kein Verb dran. ${esHome() ? "Wähl unten eins aus." : "Verben kommen von selbst dazu, sobald sie bei deinen Vokabeln freigeschaltet sind."}</p>`}
     <section class="panel"><h2>So übst du</h2><p class="muted small">Fach 1: Reihe sehen, hören und bauen · Fach 2: Lücken füllen · Fach 3–4: Form im Satz · ab Fach 5: selbst schreiben</p>
-      <div class="frlist">${frData().map(v => `<span class="${have.has(v.inf) ? "" : "frlock"}">${have.has(v.inf) ? "" : "🔒 "}${esc(v.inf)}</span>`).join("")}</div></section>`));
+      ${esHome() ? "" : `<div class="frlist">${frData().map(v => `<span class="${have.has(v.inf) ? "" : "frlock"}">${have.has(v.inf) ? "" : "🔒 "}${esc(v.inf)}</span>`).join("")}</div>`}</section>
+    ${esHome() ? `<section class="panel"><h2>Deine Verben</h2><p class="muted small">Verben kommen von selbst dazu, sobald sie bei deinen Vokabeln dran sind. Tippe ein Verb mit + an, wenn du es schon jetzt üben willst.</p>
+      ${[["Gegenwart", v => !v.thema], ["Vergangenheit (indefinido)", v => !!v.thema]].map(([n, f]) => `<p class="gpart">${n}</p><div class="frlist">${frData().filter(f).map(v => have.has(v.inf) ? `<span>✓ ${esc(v.inf.replace(" (indefinido)", ""))}</span>` : `<button class="chip" data-vplus="${esc(v.inf)}">+ ${esc(v.inf.replace(" (indefinido)", ""))}</button>`).join("")}</div>`).join("")}</section>` : ""}`));
+  $$("[data-vplus]").forEach(b => b.onclick = () => { frAdd(frData().filter(v => v.inf === b.dataset.vplus)); keepScroll(renderFrVerbMenu); });
   $("#back").onclick = () => renderHome();
   bindVerbs();
   if (!keepScroll.on) window.scrollTo(0, 0);
@@ -2953,7 +2973,7 @@ function frMiss(card, i, bad) { const pe = card.pe || (card.pe = [0, 0, 0, 0, 0,
 function frWhy(v, i, got) {
   if (v.fake[got]) return esc(v.fake[got]);
   const pg = frPlain(got), own = v.f.findIndex(x => x === got || frPlain(x) === pg);
-  if (own >= 0 && own !== i) return `<b>${esc(got)}</b> passt zu ${esc(FR_PS[own])}. Hier steht ${esc(FR_PS[i])}: ${esc(frFull(i, v.f[i]))}.`;
+  if (own >= 0 && own !== i) return `<b>${esc(got)}</b> passt zu ${esc(VK().PS[own])}. Hier steht ${esc(VK().PS[i])}: ${esc(frFull(i, v.f[i]))}.`;
   if (own === i) return `Achte auf die Akzente: ${esc(frFull(i, v.f[i]))}.`;
   const o = frData().find(x => x !== v && x.f.some(y => y === got || frPlain(y) === pg));
   if (o) return `<b>${esc(got)}</b> gehört zu ${esc(o.inf)} (${esc(o.de)}). Gesucht ist ${esc(v.inf)}: ${esc(frFull(i, v.f[i]))}.`;
@@ -2961,11 +2981,11 @@ function frWhy(v, i, got) {
 }
 // Fallen: zuerst Formen der großen vier (être, avoir, aller, faire) bei derselben Person, dann typische Fehlformen, dann andere Personen
 function frTraps(v, i, n) {
-  const big = frData().filter(x => x !== v && ["être", "avoir", "aller", "faire"].includes(x.inf)).map(x => x.f[i]);
+  const gross = VK().gross(v), big = frData().filter(x => x !== v && gross.includes(x.inf)).map(x => x.f[i]);
   const out = [];
   const add = t => { if (t && t !== v.f[i] && !out.includes(t)) out.push(t); };
   shuffle(big).slice(0, 2).forEach(add);
-  shuffle(Object.keys(v.fake).filter(k => v.fake[k].includes(FR_PS[i] + " ") || (i === 0 && v.fake[k].includes("j'")))).forEach(add);
+  shuffle(Object.keys(v.fake).filter(k => v.fake[k].includes(VK().PS[i] + " ") || (i === 0 && v.fake[k].includes("j'")))).forEach(add);
   shuffle(v.f.slice()).forEach(add);
   return out.slice(0, n);
 }
@@ -2993,7 +3013,7 @@ function renderFrVerb(card, v) {
   if (stage === 3) return frSentence(area, card, v, done);
   return frType(area, card, v, done);
 }
-function frTable(v, cell) { return `<table class="frtab">${v.f.map((x, i) => `<tr><td class="frp">${FR_P[i]}</td><td>${cell(x, i)}</td></tr>`).join("")}</table>`; }
+function frTable(v, cell) { return `<table class="frtab">${v.f.map((x, i) => `<tr><td class="frp">${VK().P[i]}</td><td>${cell(x, i)}</td></tr>`).join("")}</table>`; }
 // Ganz neu: Reihe anschauen und anhören, die Stolperformen sind markiert
 function frShow(area, v, next) {
   area.replaceChildren(h(`<p class="muted small">Schau und hör genau hin. Gelb sind die Stolperformen.</p>
@@ -3031,7 +3051,7 @@ function frGaps(area, card, v, done) {
   const draw = () => {
     const i = gaps[gi];
     area.replaceChildren(h(`${frTable(v, (x, j) => gaps.includes(j) ? (gaps.indexOf(j) < gi ? `<span class="frslot ok">${esc(x)}</span>` : `<span class="frslot${j === i ? " next" : ""}">${j === i ? "?" : ""}</span>`) : `<b>${esc(x)}</b>`)}
-      ${i == null ? "" : `<p class="muted small" style="margin-top:10px">Welche Form passt zu <b>${esc(FR_PS[i])}</b>?</p>
+      ${i == null ? "" : `<p class="muted small" style="margin-top:10px">Welche Form passt zu <b>${esc(VK().PS[i])}</b>?</p>
       <div class="vpool">${shuffle([v.f[i], ...frTraps(v, i, 3)]).map(t => `<button class="vchip frchip">${esc(t)}</button>`).join("")}</div><div id="frwhy"></div>`}`));
     if (i == null) return done(err === 0 ? "good" : err === 1 ? "near" : "bad", frRow(v));
     let first = true;
@@ -3062,7 +3082,7 @@ function frType(area, card, v, done) {
   const i = frPick(card, [0, 1, 2, 3, 4, 5]), s = v.sent.find(x => x[2] === i), sol = v.f[i];
   area.replaceChildren(h(`${frSentHtml(s)}<form id="frf" autocomplete="off">
     <input class="input" id="frin" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Verbform">
-    <div class="frkeys">${["é", "è", "ê", "ç"].map(c => `<button type="button" data-c="${c}">${c}</button>`).join("")}</div>
+    <div class="frkeys">${VK().keys.map(c => `<button type="button" data-c="${c}">${c}</button>`).join("")}</div>
     <button class="btn wide" type="submit">Prüfen</button></form><div id="frwhy"></div>`));
   const inp = $("#frin", area); setTimeout(() => inp.focus(), 50);
   $$(".frkeys button", area).forEach(b => b.onclick = () => {
@@ -3071,7 +3091,7 @@ function frType(area, card, v, done) {
   });
   $("#frf", area).onsubmit = e => {
     e.preventDefault();
-    const t = inp.value.trim().toLowerCase().replace(/^j'|^(je|tu|il|elle|on|nous|vous|ils|elles)\s+/, ""); if (!t) return inp.focus();
+    const t = inp.value.trim().toLowerCase().replace(VK().vorn, ""); if (!t) return inp.focus();
     const res = t === sol ? "good" : frPlain(t) === frPlain(sol) ? "near" : "bad";
     frMiss(card, i, res === "bad");
     $(".frgap", area).textContent = sol;
@@ -3383,11 +3403,16 @@ function drawTask(task, area, done) {
     const sols = task[2].split("|");
     area.replaceChildren(h(`<form id="f" autocomplete="off">
       <input class="answer" id="ans" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Lücke ausfüllen …" aria-label="Deine Antwort">
+      ${accKeys().length ? `<div class="frkeys acckeys">${accKeys().map(c => `<button type="button" data-c="${c}">${c}</button>`).join("")}</div>` : ""}
       <button class="btn wide" type="submit" style="margin-top:12px">Prüfen</button></form>`));
     const inp = $("#ans", area); setTimeout(() => inp.focus({ preventScroll: true }), 50);
+    $$(".acckeys button", area).forEach(b => b.onclick = () => {
+      const p = inp.selectionStart ?? inp.value.length; inp.value = inp.value.slice(0, p) + b.dataset.c + inp.value.slice(inp.selectionEnd ?? p);
+      inp.focus(); inp.setSelectionRange(p + 1, p + 1);
+    });
     $("#f", area).onsubmit = e => {
       e.preventDefault(); if (!inp.value.trim()) return;
-      inp.disabled = true; $("button", e.target).hidden = true;
+      inp.disabled = true; $$("button", e.target).forEach(b => b.hidden = true);
       done(sols.some(s => gnorm(s) === gnorm(inp.value)), q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", sols[0]), task[3]);
     };
   } else {
@@ -3654,7 +3679,7 @@ function renderSettings(msg) {
       <h3>Lernstand sichern</h3>
       <p class="muted small">Der Lernstand liegt nur in diesem Browser. Sichere ihn ab und zu als Datei, zum Beispiel bevor du das Handy wechselst.</p>
       <div class="row">${canShareFile() ? `<button class="btn ghost small" id="shareBk">Sicherung verschicken</button>` : ""}<button class="btn ghost small" id="export">Als Datei sichern</button>
-        <label class="btn ghost small" for="importFile">Aus Datei laden</label><input type="file" id="importFile" accept="application/json,.json" hidden></div>
+        <label class="btn ghost small" for="importFile">Aus Datei laden</label><input type="file" id="importFile" hidden></div>
       ${msg ? `<p class="status">${esc(msg)}</p>` : ""}
     </section>
     <details class="panel"><summary><b>Für Eltern: Fehlerprotokoll</b> <span class="muted small">(${errList().length ? errList().length + " Einträge" : "leer"})</span></summary>
@@ -3700,8 +3725,11 @@ function renderSettings(msg) {
   if ($("#shareBk")) $("#shareBk").onclick = async () => { if (await shareBackup()) keepScroll(() => renderSettings("Gesichert und verschickt.")); };
   $("#export").onclick = () => { exportBackup(); keepScroll(() => renderSettings("Gesichert. Die Datei liegt bei deinen Downloads.")); };
   $("#importFile").onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-    let data = null; try { data = JSON.parse(await f.text()); } catch (err) {}
+    // Kein accept am Feld: Android kann heruntergeladene .json-Dateien sonst in der Auswahl sperren, je nach gemeldetem Dateityp. Geprüft wird der Inhalt.
+    const f = e.target.files[0]; if (!f) return;
+    let text = ""; try { text = await f.text(); } catch (err) { renderSettings("Das Handy konnte die Datei nicht öffnen. Lade sie noch einmal herunter und wähle sie dann aus dem Ordner „Downloads“."); return; }
+    e.target.value = "";
+    let data = null; try { data = JSON.parse(text.replace(/^\uFEFF/, "").trim()); } catch (err) {}
     // Streng prüfen (speicher.js), dann erst nachfragen: nie ohne Rückfrage über den jetzigen Stand legen
     const chk = SPEICHER.checkBackup(data);
     if (!chk.ok) { renderSettings(chk.text); return; }
