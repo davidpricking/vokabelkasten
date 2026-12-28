@@ -154,6 +154,7 @@ for sx in (1, -1):
     for x in (13, 20.2, 27.4): g.dreh(x * sx, 0, [(3, 59.5), (2.5, 63.5), (1.4, 68), (1.65, 68.7), (.85, 69.5)], 8, lambda i: WEISS if i > 1 else NEU, pi / 8, glatt=False)
 for sx in (1, -1):                                                                                      # Stirnwände des Querschiffs hinter den Glockentürmen
     a, b = ((31 * sx, -9.2 * sx), (31 * sx, 9.2 * sx)); giebelwand(a, b, 28, 58, 66, lambda L: rosette(L / 2, 53, 3, 12) + [lanzette(L / 2 + q, 43, 1.3, 6) for q in (-3, -1, 1, 3)], NEU * .97, glas(sx, .6))
+g.kasten(0, 14.6, 0, 44.3, 10, 29.6, NEU * .95); g.kasten(0, -13, 0, 44.3, 7.6, 29.6, NEU * .95)            # Mauer zwischen Querschiff, Apsis und Seitenschiffen
 g.kasten(0, 0, 40, 25, 25, 18, NEU * .95); g.dreh(0, 0, [(15.5, 56), (13, 60), (10.2, 63)], 12, NEU * .97, pi / 12, glatt=False, deckel=False)
 
 # ---------- Apsis: sieben Kapellen, darüber der Fensterkranz um den Marienturm ----------
