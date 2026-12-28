@@ -153,6 +153,18 @@ console.log("Grammatik Spanisch");
   });
   const fertig = S.topics.filter(t => t.explain), kaputt = fertig.flatMap(t => t.tasks.filter(a => a[0] === "pick" && (new Set(a[2]).size !== a[2].length || a[1].split("___").length > 2)).map(a => `${t.id}: ${a[1]}`));
   ok(!kaputt.length && fertig.every(t => t.tasks.length >= 8), "mindestens acht Aufgaben, keine doppelten Antworten, höchstens eine Lücke: " + kaputt.join(" | "));
+  ok(S.topics.every(t => t.explain && t.tasks), "alle Themen haben Übungen");
+}
+
+console.log("Spanische Verben");
+{
+  require("../verbes-es.js"); const V = window.VERBES_ES, themen = window.GRAMMAR.Spanisch.topics.map(t => t.id);
+  ok(new Set(V.map(v => v.inf)).size === V.length, "jedes Verb genau einmal");
+  const kaputt = V.filter(v => v.f.length !== 6 || v.sent.length !== 6 || v.sent.some((s, i) => s[2] !== i || s[0].split("___").length !== 2 || !s[1]) || (v.thema && !themen.includes(v.thema)));
+  ok(!kaputt.length, "sechs Formen, je Person ein Satz mit einer Lücke: " + kaputt.map(v => v.inf).join(", "));
+  const echt = V.flatMap(v => Object.keys(v.fake).filter(k => v.f.includes(k)).map(k => `${v.inf}: ${k}`));
+  const PS = ["yo", "tú", "él", "nosotros", "vosotros", "ellos"], ohne = V.flatMap(v => Object.entries(v.fake).filter(([, t]) => !PS.some((p, i) => t.includes(`${p} ${v.f[i]}`))).map(([k]) => `${v.inf}: ${k}`));
+  ok(!echt.length && !ohne.length, "falsche Formen sind wirklich falsch, die Erklärung nennt die richtige: " + [...echt, ...ohne].join(", "));
 }
 
 console.log(failed ? `\n${failed} von ${n} Prüfungen fehlgeschlagen` : `\nAlle ${n} Prüfungen in Ordnung`);
