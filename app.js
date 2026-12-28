@@ -794,6 +794,7 @@ function backupCard() {
 }
 // Hinweis auf der Startseite, solange die App nicht auf dem Startbildschirm liegt: Dort ist der Lernstand sicherer
 // (iPhone-Safari löscht Daten von Webseiten, die 7 Tage nicht benutzt wurden). „Später“ blendet ihn 14 Tage aus.
+function isIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1); }   // neue iPads melden sich als Mac
 function isStandalone() { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
 function installCard() {
   if (isStandalone() || Date.now() < (HUB.installLater || 0) || !S.cards.some(c => c.level > 0)) return "";
@@ -3782,6 +3783,9 @@ function restoreText(text) {
 function confirmRestore(chk) {
   const day = k => k ? new Date(k + "T12:00").toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "noch nie";
   const a = chk.summary, b = SPEICHER.summary(S);
+  // iPhone und iPad zeigen einen Download bildschirmfüllend über der App, das wirkt wie ein Fehler. Darum dort über das Teilen-Menü sichern,
+  // und gar nicht, wenn nichts verloren gehen kann.
+  const ios = isIos(), free = ios && SPEICHER.verlustfrei(S, chk.data, SAMPLE_UNIT), share = ios && !free && canShareFile();
   app.replaceChildren(h(`
     <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Sicherung einspielen?</h2></div>
     <section class="panel">
@@ -3789,12 +3793,20 @@ function confirmRestore(chk) {
       <p><b>Jetzt auf diesem Gerät:</b> ${b.words} Wörter, davon ${b.inBox} im Kasten. Zuletzt geübt: ${esc(day(b.lastDay))}.</p>
       ${chk.fixed ? `<p class="muted small">${chk.fixed} kleine Fehler in der Datei wurden repariert.</p>` : ""}
       ${b.lastDay > a.lastDay ? `<p class="status"><b>Achtung:</b> Auf diesem Gerät wurde später geübt als in der Sicherung. Was seitdem gelernt wurde, wäre weg.</p>` : ""}
-      <p class="muted small">Bevor die Sicherung eingespielt wird, speichert die App deinen jetzigen Stand als Datei bei deinen Downloads.</p>
-      <div class="row"><button class="btn" id="rsYes">Ja, einspielen</button><button class="btn ghost" id="rsNo">Abbrechen</button></div>
+      ${free ? "" : `<p class="muted small">${share ? "Zuerst sicherst du deinen jetzigen Stand: Wähle im nächsten Fenster „In Dateien sichern“. Danach wird die Sicherung eingespielt." : "Bevor die Sicherung eingespielt wird, speichert die App deinen jetzigen Stand als Datei bei deinen Downloads."}</p>`}
+      <p class="status" id="rsNote" hidden></p>
+      <div class="row"><button class="btn" id="rsYes">${share ? "Sichern und einspielen" : "Ja, einspielen"}</button><button class="btn ghost" id="rsNo">Abbrechen</button></div>
     </section>`));
   $("#back").onclick = $("#rsNo").onclick = () => renderSettings();
-  $("#rsYes").onclick = () => {
-    if (b.words) exportBackup();
+  $("#rsYes").onclick = async () => {
+    const yes = $("#rsYes");
+    if (share) {
+      yes.disabled = true;
+      const done = await shareBackup();
+      if (!yes.isConnected) return;
+      yes.disabled = false;
+      if (!done) { const n = $("#rsNote"); n.textContent = "Noch nichts geändert: Dein jetziger Stand wurde nicht gesichert. Tippe noch einmal auf „Sichern und einspielen“."; n.hidden = false; return; }
+    } else if (b.words && !free) exportBackup();
     try {
       const data = chk.data;
       // Eine Sicherung kann eine Sprache oder (von früher) mehrere enthalten: jede kommt in ihren eigenen Kasten
@@ -3810,7 +3822,13 @@ function confirmRestore(chk) {
       }
       const next = (parts.find(x => x.app.id === LANG_ID) || same || parts[0]).app.id;
       LANG_ID = null;   // ab jetzt nichts mehr speichern, sonst überschreibt der alte Stand die eingespielte Sicherung vor dem Neuladen
-      history.replaceState(null, "", location.pathname + location.search + "#l=" + encodeURIComponent(next)); setTimeout(() => location.reload(), b.words ? 800 : 0);
+      history.replaceState(null, "", location.pathname + location.search + "#l=" + encodeURIComponent(next));
+      // Klare Meldung statt stillem Neuladen. Gespeichert ist schon alles, auch wenn man die App hier schließt.
+      app.replaceChildren(h(`<div class="welcome"><h1>Geschafft! 🎉</h1>
+        <section class="panel"><p><b>${a.words} Wörter</b> sind jetzt auf diesem Gerät.</p>
+        ${parts.some(x => x.s.langs.some(l => (l.paused || []).length && !l.pos)) && !a.inBox ? "<p>Es kommt noch kein Wort dran. Tippe gleich bei <b>„Wir sind bei“</b> auf <b>„einstellen“</b> und wähle, wo ihr im Buch seid.</p>" : ""}
+        <button class="btn wide" id="rsDone">Los geht’s</button></section></div>`));
+      $("#rsDone").onclick = () => location.reload(); window.scrollTo(0, 0);
     } catch (err) { renderSettings("Diese Datei ist keine Sicherung des Vokabelkastens."); }
   };
 }
