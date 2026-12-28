@@ -262,6 +262,7 @@ function norm(s) {
 function alts(s) { return String(s).split(/\s*[,/;]\s*/).map(norm).filter(Boolean); }
 function altsCheck(s) { return /[?!.…]/.test(String(s).replace(/\([^)]*\)/g, "")) ? [] : alts(s); }
 function variants(a) { if (!isEn()) return [a]; return a.startsWith("to ") ? [a, a.slice(3)] : [a, "to " + a]; }
+function plainAcc(t) { return String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[¿¡]/g, "").trim(); }
 function lev(a, b) {
   const m = a.length, n = b.length; if (Math.abs(m - n) > 2) return 9;
   let p = Array.from({ length: n + 1 }, (_, j) => j);
@@ -294,7 +295,7 @@ function check(input, solution) {
   const bare = String(solution).replace(/\([^)]*\)/g, " ").trim(), inner = [...String(solution).matchAll(/\(\s*=?\s*([^)]*)\)/g)].map(m => m[1]);
   const xk = canonKeys(input), ok = [solution, bare, ...inner, ...altsCheck(solution), ...altsCheck(bare)].filter(Boolean).flatMap(o => variants(norm(o)).flatMap(canonKeys));
   if (xk.some(k => k && ok.includes(k))) return "good";
-  for (const o of options) for (const v of variants(o)) if (v.length >= 4 && lev(x, v) === 1) return "near";
+  for (const o of options) for (const v of variants(o)) if (v.length >= 4 && lev(x, v) === 1 || plainAcc(v) === plainAcc(x) && v !== x) return "near";
   for (const k of xk) for (const o of ok) if (o.length >= 4 && lev(k, o) <= (o.length >= 20 ? 2 : 1)) return "near";
   return "bad";
 }
@@ -538,7 +539,7 @@ function renderStart() {
   S = null; LANG_ID = null;
   delete document.documentElement.dataset.lang;
   const have = HUB.apps, names = new Set(have.map(a => a.name.toLowerCase()));
-  const tiles = [...have.map(a => ({ ...a, n: appInfo(a) })), ...LANG_PRESETS.slice(0, 2).filter(x => !names.has(x.name.toLowerCase())).map(x => ({ name: x.name, code: x.code, fresh: true }))];
+  const tiles = [...have.map(a => ({ ...a, n: appInfo(a) })), ...LANG_PRESETS.slice(0, 3).filter(x => !names.has(x.name.toLowerCase())).map(x => ({ name: x.name, code: x.code, fresh: true }))];
   app.replaceChildren(h(`
     <div class="start">
       <div class="welcome" style="padding-top:8px"><p class="eyebrow">${HUB.name ? `Hallo, ${esc(HUB.name)}!` : "Vokabelkasten"}</p><h1>Was lernst du jetzt?</h1></div>
@@ -1339,6 +1340,8 @@ function listenDe(sol, cb, fallback) {
   try { rec.start(); } catch (e) { stopListening(); fallback(); }
 }
 
+// Sonderzeichen-Tasten unter dem Eingabefeld, je Sprache (sprachen.js: tasten)
+function accKeys() { return (PROFIL && PROFIL.tasten) || []; }
 // Tastatur, wie früher: tippen oder mit dem Mikrofon sprechen bzw. buchstabieren
 function keyboardUi(area, sol, dir, done, help) {
   const lname = lname0(), lang = dir === "de-en" ? L().code : "de-DE";
@@ -1354,6 +1357,7 @@ function keyboardUi(area, sol, dir, done, help) {
       <button type="button" class="chip" data-sm="spell" aria-pressed="${S.speechMode === "spell"}">Buchstabieren</button></div>`
       : mic ? ""
       : `<p class="hint" style="margin-top:8px">Tipp: Mit dem Mikrofon der Handy-Tastatur kannst du auch sprechen.</p>`}
+    ${dir === "de-en" && accKeys().length ? `<div class="frkeys acckeys">${accKeys().map(c => `<button type="button" data-c="${c}">${c}</button>`).join("")}</div>` : ""}
     <button class="btn wide" type="submit" style="margin-top:12px">Prüfen</button>
     <div class="row lrow">${help ? '<button type="button" class="link" id="khelp">Buchstaben zeigen</button>' : ""}<button type="button" class="link" id="kgive">Weiß ich nicht</button></div></form>`));
   const inp = $("#ans");
@@ -1365,6 +1369,10 @@ function keyboardUi(area, sol, dir, done, help) {
     $$("[data-sm]", area).forEach(x => x.setAttribute("aria-pressed", x === b));
   });
   if (mic) $("#mic").onclick = () => listen(inp, sol, lang, spellOk);
+  $$(".acckeys button", area).forEach(b => b.onclick = () => {
+    const p = inp.selectionStart ?? inp.value.length; inp.value = inp.value.slice(0, p) + b.dataset.c + inp.value.slice(inp.selectionEnd ?? p);
+    inp.focus(); inp.setSelectionRange(p + 1, p + 1);
+  });
   $("#f").onsubmit = e => {
     e.preventDefault(); if (!inp.value.trim()) return;
     stopListening();
@@ -1994,7 +2002,7 @@ function questCard() {
 let ALBUM = [], STICKERS = [], STK = {};
 // Sprachprofil: Album, Welt und Texte der geöffneten Sprache (sprachen.js). Der Lern-Code ist für alle Sprachen gleich.
 let PROFIL = null;
-function profileFor(l) { const SP = window.SPRACHEN; return /^en/i.test(l.code || "") ? SP.en : /^fr/i.test(l.code || "") ? SP.fr : SP.andere; }
+function profileFor(l) { const SP = window.SPRACHEN; return /^en/i.test(l.code || "") ? SP.en : /^fr/i.test(l.code || "") ? SP.fr : /^es/i.test(l.code || "") ? SP.es : SP.andere; }
 function useProfile(l) {
   PROFIL = profileFor(l);
   document.documentElement.dataset.lang = PROFIL.id;   // eigene Farben je Sprache (style.css)

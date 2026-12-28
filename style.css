@@ -768,3 +768,9 @@ select.kain{border:2px dotted var(--muted);border-radius:6px;font-size:1.05rem}
 .pw .pdot{display:inline-block}
 .incw{margin:6px 0}
 .errlog{white-space:pre-wrap;font-size:.75rem;max-height:220px;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:8px}
+/* Spanisch: eigene Farben (rojo y gualda) */
+:root[data-lang="es"]{--paper:#FBF1EC;--line:#EED3C8;--rule:#EED3C8;--accent:#B5121B;--margin:#F1BF0099;
+  --box:#B5121B;--box-edge:#C93A2F;--box-in:#8A0D14}
+@media (prefers-color-scheme: dark){:root[data-lang="es"]{--paper:#1C1210;--card:#2A1C19;--line:#4A2C26;--rule:#4A2C26;--accent:#F08A7E;--accent-ink:#2A0B08;
+  --box:#6E1016;--box-edge:#8A1A20;--box-in:#520B10}}
+:root[data-lang="es"] .top h1::after{content:"";display:block;width:54px;height:5px;margin-top:6px;border-radius:3px;background:linear-gradient(90deg,#C60B1E 25%,#F1BF00 25% 75%,#C60B1E 75%)}
