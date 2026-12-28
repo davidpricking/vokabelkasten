@@ -124,7 +124,8 @@ await test("Sicherung einspielen: prüfen, nachfragen, vorher sichern", async ({
   await page.waitForSelector(".status", { timeout: 3000 });
   ok(/keine Sicherung/.test(await page.textContent(".status")), "kaputte Datei wird abgelehnt");
   const backup = { schema: 2, name: "Testkind", onboarded: true, cards: [...Array(30)].map((_, i) => ({ id: "k" + i, en: "word" + i, de: "Wort " + i, unit: "Unit 1", level: 2, due: 0 })), log: { "2026-09-01": { sec: 300, ans: 20 } }, xp: 77 };
-  await page.setInputFiles("#importFile", { name: "sicherung.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  ok(!await page.getAttribute("#importFile", "accept"), "Dateiauswahl sperrt keine Dateitypen (Android)");
+  await page.setInputFiles("#importFile", { name: "sicherung.json.bin", mimeType: "application/octet-stream", buffer: Buffer.from(JSON.stringify(backup)) });
   await page.waitForSelector("#rsYes", { timeout: 3000 });
   ok(/30 Wörter/.test(await page.textContent("#app")), "Rückfrage zeigt, was in der Datei steckt");
   const dl = page.waitForEvent("download", { timeout: 3000 }).catch(() => null);

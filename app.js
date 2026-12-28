@@ -3654,7 +3654,7 @@ function renderSettings(msg) {
       <h3>Lernstand sichern</h3>
       <p class="muted small">Der Lernstand liegt nur in diesem Browser. Sichere ihn ab und zu als Datei, zum Beispiel bevor du das Handy wechselst.</p>
       <div class="row">${canShareFile() ? `<button class="btn ghost small" id="shareBk">Sicherung verschicken</button>` : ""}<button class="btn ghost small" id="export">Als Datei sichern</button>
-        <label class="btn ghost small" for="importFile">Aus Datei laden</label><input type="file" id="importFile" accept="application/json,.json" hidden></div>
+        <label class="btn ghost small" for="importFile">Aus Datei laden</label><input type="file" id="importFile" hidden></div>
       ${msg ? `<p class="status">${esc(msg)}</p>` : ""}
     </section>
     <details class="panel"><summary><b>Für Eltern: Fehlerprotokoll</b> <span class="muted small">(${errList().length ? errList().length + " Einträge" : "leer"})</span></summary>
@@ -3700,8 +3700,11 @@ function renderSettings(msg) {
   if ($("#shareBk")) $("#shareBk").onclick = async () => { if (await shareBackup()) keepScroll(() => renderSettings("Gesichert und verschickt.")); };
   $("#export").onclick = () => { exportBackup(); keepScroll(() => renderSettings("Gesichert. Die Datei liegt bei deinen Downloads.")); };
   $("#importFile").onchange = async e => {
-    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-    let data = null; try { data = JSON.parse(await f.text()); } catch (err) {}
+    // Kein accept am Feld: Android kann heruntergeladene .json-Dateien sonst in der Auswahl sperren, je nach gemeldetem Dateityp. Geprüft wird der Inhalt.
+    const f = e.target.files[0]; if (!f) return;
+    let text = ""; try { text = await f.text(); } catch (err) { renderSettings("Das Handy konnte die Datei nicht öffnen. Lade sie noch einmal herunter und wähle sie dann aus dem Ordner „Downloads“."); return; }
+    e.target.value = "";
+    let data = null; try { data = JSON.parse(text.replace(/^\uFEFF/, "").trim()); } catch (err) {}
     // Streng prüfen (speicher.js), dann erst nachfragen: nie ohne Rückfrage über den jetzigen Stand legen
     const chk = SPEICHER.checkBackup(data);
     if (!chk.ok) { renderSettings(chk.text); return; }
