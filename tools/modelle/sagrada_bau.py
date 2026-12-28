@@ -203,7 +203,7 @@ def tropfstein(y0, y1, z0, ztrauf, zspitz, x, tief, ny, nz, farbe, samen, loch=N
 def figur(x, y, z, h, farbe, w=0, arm=0):                                                               # Gewandfigur mit Kopf, Blick nach w
     c, s = math.cos(w), math.sin(w); g.dreh(x, y, [(.23 * h, z), (.17 * h, z + .45 * h), (.2 * h, z + .72 * h), (.07 * h, z + .83 * h)], 7, farbe, w, rx=.85); g.kugel(x + c * .03 * h, y + s * .03 * h, z + .91 * h, .085 * h, farbe * 1.04, 7, 5)
     for sg in (1, -1): g.stab((x - s * .17 * h * sg, y + c * .17 * h * sg, z + .72 * h), (x + c * .2 * h - s * .1 * h * sg, y + s * .2 * h + c * .1 * h * sg, z + (.52 + arm * .3) * h), .05 * h, .035 * h, 5, farbe)
-S = np.load(os.path.join(TEILE, 'portal.npz')); g.netz((S['V'], S['F'], S['C']))                        # Portal der Liebe, schon in Kirchen-Koordinaten
+S = np.load(os.path.join(TEILE, 'portal.npz')); g.fern = True; g.netz((S['V'], S['F'], S['C'])); g.fern = False                        # Portal der Liebe, schon in Kirchen-Koordinaten
 XG = 36.4
 g.wand((XG - 2.2, -19.5), (XG - 2.2, 19.5), [(0, 0), (39, 0), (39, 22), (30, 33), (19.5, 46), (9, 33), (0, 22)], [rechteck(16.7, 22.3, .1, 6.6)], ALT * .9, H('#3E4A3C'), 1.6)
 for sg, samen in ((1, 1.7), (-1, 4.2)):                                                                 # Portal des Glaubens und Portal der Hoffnung
@@ -256,4 +256,4 @@ for sg in (1, -1): g.kasten(XP + .8, sg * 10.6, 40, 3, 1.2, 2, PASS)
 PL = H('#CBBFA8')
 for x, y, a, b, h in ((41, 0, 9, 42, .12), (41, 0, 6, 20, .3), (-45, 0, 14, 40, .35), (-42, 0, 8, 34, .7)): g.kasten(x, y, -4, a, b, 4 + h, PL)
 g.kasten(0, 0, -6, 74, 106, 6.04, PL * .97); g.kasten(-32, 42.7, -6.1, 26, 26, 6.17, PL * .97)
-V, F, C = g.fertig(); np.savez_compressed(AUS, V=V, F=F, C=np.clip(C, 0, 255)); print(len(V), 'Punkte', len(F), 'Dreiecke', V.min(0).round(1), V.max(0).round(1))
+V, F, C, M = g.fertig(); np.savez_compressed(AUS, V=V, F=F, C=np.clip(C, 0, 255), M=M); print(len(V), 'Punkte', len(F), 'Dreiecke', V.min(0).round(1), V.max(0).round(1))
