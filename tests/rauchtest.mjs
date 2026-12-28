@@ -161,6 +161,20 @@ await test("Sicherung und Vokabel-Link ohne Dateiauswahl einfügen", async ({ pa
   ok(true, "eingefügter Vokabel-Link öffnet die Vorschau");
 });
 
+await test("Sicherung über „Antwort-Datei laden“ führt zur Rückfrage", async ({ page }) => {
+  await onboard(page, 0);
+  await page.click("#add");
+  await page.waitForSelector("#paste");
+  ok(!await page.getAttribute("#answerFile", "accept"), "Dateiauswahl sperrt keine Dateitypen (iPhone)");
+  await page.setInputFiles("#answerFile", { name: "liste.txt", mimeType: "text/plain", buffer: Buffer.from("lion ; Löwe\ntiger ; Tiger") });
+  await page.waitForFunction(() => /2/.test(document.querySelector("#rcount").textContent), null, { timeout: 3000 });
+  ok(true, "Vokabelliste wird weiter eingelesen");
+  const alt = { schema: 2, name: "Testkind", onboarded: true, cards: [...Array(30)].map((_, i) => ({ id: "k" + i, en: "word" + i, de: "Wort " + i, unit: "Unit 1", level: 2, due: 0 })), log: {}, xp: 5 };
+  await page.setInputFiles("#answerFile", { name: "sicherung.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(alt)) });
+  await page.waitForSelector("#rsYes", { timeout: 3000 });
+  ok(/30 Wörter/.test(await page.textContent("#app")), "Sicherung wird erkannt und fragt vor dem Einspielen nach");
+});
+
 await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }) => {
   await onboard(page, 0);
   await page.click("#add");

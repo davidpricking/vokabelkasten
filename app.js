@@ -2347,7 +2347,7 @@ function renderImport(prefill) {
       <div class="row">
         ${navigator.clipboard && navigator.clipboard.readText ? '<button class="btn ghost small" id="fromClip">Aus Zwischenablage einfügen</button>' : ""}
         <label class="btn ghost small" for="answerFile">Antwort-Datei laden</label>
-        <input type="file" id="answerFile" accept=".txt,.csv,.tsv,.md,text/*" hidden>
+        <input type="file" id="answerFile" hidden>
         <button class="btn small" id="parse">Liste prüfen</button>
       </div>
     </section>`}
@@ -2392,7 +2392,13 @@ function renderImport(prefill) {
       catch (e) { toast("Kein Zugriff auf die Zwischenablage. Füge den Text mit langem Tippen ein."); }
     };
     $("#parse").onclick = () => addParsed($("#paste").value);
-    $("#answerFile").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const t = await f.text(); $("#paste").value = t; addParsed(t); };
+    // Kein accept am Feld (siehe #importFile). Eine Sicherung landet hier leicht aus Versehen: dann gleich zur Rückfrage statt „keine Vokabeln erkannt“.
+    $("#answerFile").onchange = async e => {
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      let t = ""; try { t = await f.text(); } catch (err) { toast("Das Handy konnte die Datei nicht öffnen."); return; }
+      if (/^\uFEFF?\s*\{/.test(t)) { reset(); restoreText(t); return; }
+      $("#paste").value = t; addParsed(t);
+    };
   }
   $("#save").onclick = () => {
     const good = rows.filter(r => r.en.trim() && r.de.trim());
