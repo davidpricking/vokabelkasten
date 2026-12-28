@@ -185,6 +185,40 @@ await test("KI-Antwort: Kasten im Buch, Bekanntes fällt weg, Neues bleibt", asy
   ok(s.cards.filter(c => c.unit === "Unit 2").map(c => c.en).join(",") === "to see,to swim", "neues Verb aus dem Kasten ist dabei");
 });
 
+await test("Spanisch: Grammatik passt sich dem Schulbuch an, Lernstand bleibt", async ({ page }) => {
+  await onboard(page, 2);
+  // Spielstand ohne Buchwahl (wie vor dieser Fassung), mit Wörtern aus einem Buch: Unidad 1 offen, Unidad 2 pausiert
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find(k => k.startsWith("vokabelkasten.sprache.")), s = JSON.parse(localStorage[k]), l = s.langs.find(x => x.id === s.cur);
+    [["la mesa", "der Tisch", "Unidad 1"], ["el parque", "der Park", "Unidad 2"]].forEach(([en, de, unit], i) => s.cards.push({ id: "es" + i, en, de, unit, book: "¡Vamos! ¡Adelante! 1", lang: l.id, level: 2, due: 0 }));
+    l.paused = ["Unidad 2"]; localStorage[k] = JSON.stringify(s);
+  });
+  const oeffnen = async () => { await page.reload(); if (await page.isVisible(".starttile")) await page.click(".starttile"); await page.waitForSelector("#gram"); await page.click("#gram"); await page.waitForSelector("#gbuch"); };
+  await oeffnen();
+  ok(await page.inputValue("#gbuch") === "va1", "Buch an den eigenen Wörtern erkannt");
+  ok(await page.isVisible('[data-band="va1-1"] [data-topic="es_art_def"]') && await page.locator('[data-band="va1-2"].glater').count() === 1, "erreichte Unidad offen, nächste noch nicht dran");
+  await page.click('[data-topic="es_art_def"]'); await page.click("#go");
+  for (let i = 0; i < 60 && !await page.isVisible("#again"); i++) {   // eine Runde: immer die richtige Antwort suchen
+    await page.evaluate(() => {
+      const q = document.querySelector(".gq").textContent.replace(/\s+/g, " ").trim(), T = window.GRAMMAR.Spanisch.topics.find(t => t.id === "es_art_def").tasks;
+      const click = s => document.querySelector(s).click(), a = T.find(a => a[0] !== "order" && a[1].replace("___", "").replace(/\s+/g, " ").trim() === q) || T.find(a => a[0] === "order");
+      if (a[0] === "pick") { [...document.querySelectorAll(".choice")].find(b => b.textContent === a[2][0]).click(); click("#chk"); }
+      else if (a[0] === "gap") { document.querySelector("#ans").value = a[2]; click("#f button"); }
+      else { a[1].split("|")[0].replace(/[.?]$/, "").split(" ").forEach(w => [...document.querySelectorAll("[data-take]")].find(b => b.textContent.toLowerCase() === w.toLowerCase()).click()); click("#chk"); }
+    });
+    await page.click("#next");
+  }
+  ok(await page.isVisible("#again") && (await page.textContent(".score")) === "10/10", "ganze Runde richtig gelöst");
+  await oeffnen();
+  await page.selectOption("#gbuch", "pe1");
+  ok(await page.isVisible('[data-band="pe1-0"] [data-topic="es_art_def"]') && (await page.textContent('[data-topic="es_art_def"] .gstars')).includes("★"), "anderes Buch: neue Reihenfolge, Sterne bleiben");
+  await oeffnen();
+  ok(await page.inputValue("#gbuch") === "pe1", "Buchwahl übersteht Neuladen");
+  await page.selectOption("#gbuch", "ohne");
+  ok(await page.isVisible('[data-topic="es_pres_ar"]') && !await page.locator(".gband").count(), "ohne Buch nach Themen geordnet");
+  const s = await langState(page); ok(s.cards.find(c => c.id === "es0").level === 2, "Wörter unverändert");
+});
+
 await browser.close();
 server.close();
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : "\nAlles in Ordnung");
