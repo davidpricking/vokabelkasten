@@ -51,6 +51,15 @@
     return { words: cards.length, inBox: cards.filter(c => c.level > 0).length, lastDay: days[days.length - 1] || "", xp: (s && s.xp) || 0 };
   }
 
-  const api = { SCHEMA, checkBackup, summary };
+  // Darf der jetzige Stand ohne Kopie ersetzt werden? Nur wenn nichts gelernt wurde und jedes Wort samt Beispielsatz und Merkhilfe
+  // auch in der Sicherung steckt. beispielUnit: mitgelieferte Beispielwörter zählen nicht. Im Zweifel false, dann wird vorher gesichert.
+  function verlustfrei(alt, neu, beispielUnit) {
+    const a = summary(alt), key = c => JSON.stringify([c.en, c.de, c.ex || "", c.mn || ""]);
+    if (a.inBox || a.lastDay || a.xp || Object.values((alt && alt.gram) || {}).some(g => g && Object.keys(g).length)) return false;
+    const da = new Set(((neu && neu.cards) || []).map(key));
+    return ((alt && alt.cards) || []).every(c => (beispielUnit && c.unit === beispielUnit) || da.has(key(c)));
+  }
+
+  const api = { SCHEMA, checkBackup, summary, verlustfrei };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.SPEICHER = api;
 })(typeof self !== "undefined" ? self : this);
