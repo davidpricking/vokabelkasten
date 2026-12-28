@@ -146,6 +146,11 @@ await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }
   await page.fill("#paste", "```\n# Unit 1\n## A\nlion ; Löwe ; ; #tiere\ntiger ; Tiger ; ; #tiere\n# Unit 2\napple ; Apfel ; ; #essen\n!!! WEITER\n```");
   await page.click("#parse");
   ok(/Es fehlt noch ein Teil/.test(await page.textContent("#rnote")), "Hinweis: Rest fehlt noch");
+  // Fortsetzung ohne Schlusszeile (abgeschnitten oder nicht ganz kopiert): Hinweis statt stillem Übernehmen
+  await page.fill("#paste", "milk ; Milch ; ; #essen ; @n uncount essen");
+  await page.click("#parse");
+  ok(/Schlusszeile/.test(await page.textContent("#rnote")), "Hinweis: Schlusszeile fehlt");
+  await page.click('#review [data-rm="3"]');
   // Fortsetzung ohne eigene Unit-Zeile gehört zu Unit 2
   await page.fill("#paste", "bread ; Brot ; ; #essen\n!!! FERTIG 4");
   await page.click("#parse");

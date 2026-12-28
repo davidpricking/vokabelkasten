@@ -105,7 +105,8 @@ function photoPrompt() {
 ${n.toLowerCase()} ; deutsch ; Beispielsatz ; #tag #tag${waPrompt() ? " ; @angaben" : ""}
 
 Regeln:
-- Lies alle Bilder bzw. Seiten vollständig, in der Reihenfolge der Vorlage. Lass kein Wort aus und erfinde keins dazu.
+- Lies alle Bilder bzw. Seiten vollständig, in der Reihenfolge der Vorlage. Lass kein Wort aus und erfinde keins dazu. Ein Foto kann zwei Buchseiten zeigen, und auf der letzten Seite kann schon die nächste Unit beginnen: Auch diese Wörter gehören in die Liste.
+- Lass Kästen weg, die nur bekannte Wörter wiederholen (z. B. „Unregelmäßige Verben“) oder Grammatik, Lerntipps oder Redemittel sammeln. Schreib kein Wort doppelt, außer es steht im Buch mit einer anderen Bedeutung noch einmal da.
 - Übernimm den Beispielsatz auf ${n}, wenn einer dasteht. Sonst lass das Feld leer, aber behalte das Semikolon: ${n.toLowerCase()} ; deutsch ; ; #tag
 - Lass Lautschrift und Seitenzahlen weg. Mehrere deutsche Bedeutungen trennst du mit Komma.
 - Units: Vor die Wörter jeder Unit (Lektion, Unité, Kapitel) kommt eine eigene Zeile mit # und Leerzeichen davor, z. B. # Unit 2. Beginnt in der Vorlage eine neue Unit, schreib wieder so eine Zeile. Steht keine Unit da, lass die Zeile weg.
@@ -115,7 +116,7 @@ Regeln:
 - Wortart-Tags: ${GRAM_TAGS.map(t => "#" + t).join(" ")}
 - Wenn in der Vorlage schon Themen oder Kategorien stehen, nimm den passenden Themen-Tag dafür.
 - Passt kein Thema, nimm #allgemein. Erfinde keine neuen Tags.${waPrompt()}
-- Schluss: Schreib als letzte Zeile !!! FERTIG und die Anzahl aller Vokabelzeilen, z. B. !!! FERTIG 54
+- Schluss: Prüf, ob jede Seite dabei ist. Schreib dann immer als letzte Zeile im Codeblock !!! FERTIG und die Anzahl aller Vokabelzeilen, z. B. !!! FERTIG 54
 - Wird die Antwort zu lang, hör nach einer ganzen Zeile auf und schreib als letzte Zeile !!! WEITER. Wenn ich dann „weiter“ schreibe, machst du genau dort weiter, wieder als Codeblock, mit der Zeile # für die laufende Unit am Anfang.
 Gib nur die Liste als Codeblock aus, ohne weiteren Text. Wenn du Dateien erstellen kannst, biete dieselbe Liste zusätzlich als .txt-Datei zum Herunterladen an.`;
 }
@@ -2268,15 +2269,15 @@ function sound(k) {
 }
 
 // ---------- Vokabeln hinzufügen ----------
-let rows = [], photos = [], importName = "", expect = 0, more = false;
+let rows = [], photos = [], importName = "", expect = 0, more = false, noEnd = false;
 function parseList(text) {
-  const out = []; let name = "", part = "", unit = "", more = false, total = 0;
+  const out = []; let name = "", part = "", unit = "", more = false, total = 0, end = false;
   for (let line of String(text).split(/\r?\n/)) {
     line = line.trim();
     if (!line || line.startsWith("```")) continue;
     // Schlusszeilen aus dem KI-Auftrag: „!!! FERTIG 54“ (Anzahl zum Nachzählen) oder „!!! WEITER“ (Antwort war zu lang)
     const fin = /^!{2,}\s*(FERTIG|WEITER)\D*(\d*)/i.exec(line);
-    if (fin) { if (/^w/i.test(fin[1])) more = true; else { more = false; total = +fin[2] || 0; } continue; }
+    if (fin) { if (/^w/i.test(fin[1])) more = true; else { more = false; end = true; total = +fin[2] || 0; } continue; }
     // „## Teil 2“ (zwei oder mehr #) = Abschnitt im Buch, alle folgenden Wörter gehören dazu; „# Unit 2“ = Name der Unit
     const sub = /^#{2,}\s*(?:(?:Teil|Part|Partie|Abschnitt)\s+)?(.+)$/i.exec(line);
     if (sub) { part = sub[1].trim().slice(0, 12); continue; }
@@ -2298,7 +2299,7 @@ function parseList(text) {
     if (unit) r.unit = unit;
     if (r.de) out.push(r);
   }
-  return { name, rows: out, more, total };
+  return { name, rows: out, more, total, end };
 }
 // Zurück aus dem KI-Chat: Liegt eine Vokabelliste in der Zwischenablage, wird sie gleich geprüft (ein Tipp weniger).
 let clipWatch = false, lastClip = "";
@@ -2358,7 +2359,7 @@ function renderImport(prefill) {
       <button class="btn wide" id="save">Übernehmen</button>
     </section>
   `));
-  const reset = () => { rows = []; photos = []; importName = ""; expect = 0; more = false; lastClip = ""; };
+  const reset = () => { rows = []; photos = []; importName = ""; expect = 0; more = false; noEnd = false; lastClip = ""; };
   $("#back").onclick = () => { reset(); renderHome(); };
   $("#unitName").oninput = e => importName = e.target.value;
   if (!prefill) {
@@ -2494,8 +2495,11 @@ function addParsed(text) {
   if (lastUnit) p.rows.forEach(r => { if (!r.unit) r.unit = lastUnit; });
   rows = rows.concat(p.rows);
   more = p.more; if (p.total) expect = p.total;
+  // Wortangaben (@…) gibt es nur in Antworten auf unseren Auftrag. Fehlt dort die Schlusszeile, ist die Antwort oft abgeschnitten.
+  noEnd = !more && !p.end && p.rows.some(r => r.wa);
   if (p.name && !$("#unitName").value.trim()) { $("#unitName").value = p.name; importName = p.name; }
   if (more) { clipWatch = true; toast("Die Liste ist noch nicht fertig. Schreib im Chat „weiter“ und hol den Rest genauso."); }
+  else if (noEnd) { clipWatch = true; toast("Der Schluss der Liste fehlt. Vielleicht ist sie nicht vollständig."); }
   else toast(`${rows.length} Wörter gefunden. Prüfen und übernehmen.`);
   renderReview();
   $("#reviewPanel").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2508,6 +2512,7 @@ function renderReview() {
   const note = [];
   if (us.length > 1) note.push("Units: " + us.map(u => `${u} (${rows.filter(r => r.unit === u).length})`).join(", ") + ". Jede kommt einzeln in den Kasten.");
   if (more) note.push("⚠️ Es fehlt noch ein Teil. Schreib im Chat „weiter“ und hol den Rest.");
+  else if (noEnd) note.push("⚠️ Die Schlusszeile „!!! FERTIG“ fehlt. Vielleicht wurde nicht alles kopiert oder der Chat hat früher aufgehört. Sieh nach, ob die letzten Wörter der letzten Seite dabei sind. Wenn nicht: Schreib im Chat „weiter“ und hol den Rest.");
   else if (expect && expect !== rows.length) note.push(`⚠️ Der Chat hat ${expect} Wörter gezählt, hier sind ${rows.length}. Vergleich die Liste lieber mit dem Buch.`);
   const rn = $("#rnote"); if (rn) { rn.hidden = !note.length; rn.textContent = note.join(" "); }
   // Bei mehreren Units kommen die Namen aus der Liste; das Namensfeld würde nur verwirren
