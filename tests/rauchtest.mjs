@@ -131,11 +131,37 @@ await test("Sicherung einspielen: prüfen, nachfragen, vorher sichern", async ({
   const dl = page.waitForEvent("download", { timeout: 3000 }).catch(() => null);
   await page.click("#rsYes");
   ok(!!(await dl), "jetziger Stand wird vorher als Datei gesichert");
+  ok(/30 Wörter/.test(await page.textContent("#app")), "klare Meldung nach dem Einspielen");
+  await page.click("#rsDone");
   await page.waitForSelector("#go, .hero", { timeout: 8000 });
   await page.waitForTimeout(300);
   const s = JSON.parse((await store(page))["vokabelkasten.sprache.en"] || "null");
   ok(s && s.cards.length === 30 && s.xp === 77 && s.schema === 2, "Sicherung ist eingespielt, mit Schema-Nummer");
   ok(/HALLO, TESTKIND/i.test(await page.textContent("#app")), "App öffnet den eingespielten Stand");
+});
+
+await test("iPhone: Einspielen bleibt in der App, Gelerntes wird vorher geteilt", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" });
+    navigator.canShare = () => true; window.geteilt = 0; window.abbruch = false;
+    navigator.share = async () => { if (window.abbruch) throw new DOMException("x", "AbortError"); window.geteilt++; };
+  });
+  let downloads = 0; page.on("download", () => downloads++);
+  await onboard(page, 0);
+  const file = (level, n) => ({ name: "s.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ schema: 2, name: "Testkind", onboarded: true, cards: [...Array(n)].map((_, i) => ({ id: "k" + i, en: "word" + i, de: "Wort " + i, unit: "Unit 1", level, due: 0 })), log: {}, xp: 0 })) });
+  const load = async f => { await page.click("#settings"); await page.setInputFiles("#importFile", f); await page.waitForSelector("#rsYes", { timeout: 3000 }); };
+  await load(file(2, 30));
+  await page.click("#rsYes"); await page.waitForSelector("#rsDone", { timeout: 3000 });
+  ok(downloads === 0 && await page.evaluate(() => window.geteilt) === 0, "nichts gelernt: keine Kopie, kein Download");
+  await page.click("#rsDone"); await page.waitForSelector("#go, .hero", { timeout: 8000 });
+  await load(file(0, 40));
+  await page.evaluate(() => { window.abbruch = true; });
+  await page.click("#rsYes"); await page.waitForSelector("#rsNote:not([hidden])", { timeout: 3000 });
+  ok((await langState(page)).cards.length === 30, "Teilen abgebrochen: Lernstand bleibt unverändert");
+  await page.evaluate(() => { window.abbruch = false; });
+  await page.click("#rsYes"); await page.waitForSelector("#rsDone", { timeout: 3000 });
+  ok(await page.evaluate(() => window.geteilt) === 1 && downloads === 0, "Lernstand wird geteilt, dann erst eingespielt");
+  ok((await langState(page)).cards.length === 40, "neuer Stand ist gespeichert");
 });
 
 await test("Sicherung und Vokabel-Link ohne Dateiauswahl einfügen", async ({ page }) => {
@@ -159,6 +185,20 @@ await test("Sicherung und Vokabel-Link ohne Dateiauswahl einfügen", async ({ pa
   await paste("https://davidpricking.github.io/vokabelkasten/#pack=" + pack);
   await page.waitForFunction(() => /Unit geschickt/.test(document.querySelector("#app").textContent), null, { timeout: 8000 });
   ok(true, "eingefügter Vokabel-Link öffnet die Vorschau");
+});
+
+await test("Sicherung über „Antwort-Datei laden“ führt zur Rückfrage", async ({ page }) => {
+  await onboard(page, 0);
+  await page.click("#add");
+  await page.waitForSelector("#paste");
+  ok(!await page.getAttribute("#answerFile", "accept"), "Dateiauswahl sperrt keine Dateitypen (iPhone)");
+  await page.setInputFiles("#answerFile", { name: "liste.txt", mimeType: "text/plain", buffer: Buffer.from("lion ; Löwe\ntiger ; Tiger") });
+  await page.waitForFunction(() => /2/.test(document.querySelector("#rcount").textContent), null, { timeout: 3000 });
+  ok(true, "Vokabelliste wird weiter eingelesen");
+  const alt = { schema: 2, name: "Testkind", onboarded: true, cards: [...Array(30)].map((_, i) => ({ id: "k" + i, en: "word" + i, de: "Wort " + i, unit: "Unit 1", level: 2, due: 0 })), log: {}, xp: 5 };
+  await page.setInputFiles("#answerFile", { name: "sicherung.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(alt)) });
+  await page.waitForSelector("#rsYes", { timeout: 3000 });
+  ok(/30 Wörter/.test(await page.textContent("#app")), "Sicherung wird erkannt und fragt vor dem Einspielen nach");
 });
 
 await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }) => {
