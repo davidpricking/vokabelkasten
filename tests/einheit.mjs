@@ -143,5 +143,17 @@ console.log("Grammatik Klasse 7 bis 9");
   ok(neu.every(t => t.explain && t.tasks && t.tasks.length >= 8), "jedes Thema hat Erklärung und mindestens acht Aufgaben");
 }
 
+console.log("Grammatik Spanisch");
+{
+  require("../grammatik-es.js"); const S = window.GRAMMAR.Spanisch, ids = S.topics.map(t => t.id), grp = S.groups.map(g => g[0]);
+  ok(new Set(ids).size === ids.length && S.topics.every(t => grp.includes(t.grp)), "jede Themen-id genau einmal, jedes Thema hat eine Gruppe");
+  S.books.forEach(b => {
+    const u = b.units.flatMap(x => (typeof x[2] === "string" ? [x[2]] : Object.values(x[2])).flatMap(y => y.split(" ")));
+    ok(new Set(u).size === u.length && u.every(id => ids.includes(id)), `${b.name}: nur vorhandene Themen, keins doppelt`);
+  });
+  const fertig = S.topics.filter(t => t.explain), kaputt = fertig.flatMap(t => t.tasks.filter(a => a[0] === "pick" && (new Set(a[2]).size !== a[2].length || a[1].split("___").length > 2)).map(a => `${t.id}: ${a[1]}`));
+  ok(!kaputt.length && fertig.every(t => t.tasks.length >= 8), "mindestens acht Aufgaben, keine doppelten Antworten, höchstens eine Lücke: " + kaputt.join(" | "));
+}
+
 console.log(failed ? `\n${failed} von ${n} Prüfungen fehlgeschlagen` : `\nAlle ${n} Prüfungen in Ordnung`);
 process.exit(failed ? 1 : 0);
