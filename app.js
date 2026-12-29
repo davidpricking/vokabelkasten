@@ -2677,12 +2677,16 @@ function gLevel(t, i) {
 function gTyped(task, t, i) {
   if (!task || gLevel(t, i) < 2) return task;
   const [type, q] = task;
-  // Englisch: ausgewählte Auswahlaufgaben mit ergänzter Grundform (grammatik-tippen.js)
-  const tp = isEn() && type === "pick" && window.GRAM_TIPPEN && window.GRAM_TIPPEN[q];
-  if (tp !== undefined && tp !== false && tp !== null && q in window.GRAM_TIPPEN) {
+  // Englisch und Spanisch: ausgewählte Auswahlaufgaben mit ergänzter Grundform (grammatik-tippen.js, grammatik-tippen-es.js)
+  const map = isEn() ? window.GRAM_TIPPEN : /^es/.test(L().code) ? window.GRAM_TIPPEN_ES : null;
+  const tp = type === "pick" && map && map[q];
+  if (tp !== undefined && tp !== false && tp !== null && map && q in map) {
     const [hint, ...alts] = Array.isArray(tp) ? tp : [tp];
     return ["gap", hint ? `${q} (${hint})` : q, [task[2][0], ...alts].join("|"), task[3]];
   }
+  // Französisch: „der Hund“ heißt: → Artikel und Nomen selbst schreiben (le chien)
+  if (type === "pick" && /^fr/.test(L().code) && /^„[^“]+“ heißt:$/.test(q) && /^(?:(?:le|la|les|un|une|des) \S+|l['’]\S+)$/.test(task[2][0]))
+    return ["gap", q, task[2][0], task[3]];
   if (!q || !q.includes("___") || !/\([^)]*\)\s*$/.test(q)) return task;
   if (type === "gap" && task[4]) return ["gap", q, task[2], task[3]];
   if (type === "pick") return ["gap", q, task[2][0], task[3]];
@@ -3533,7 +3537,7 @@ function drawTask(task, area, done) {
     $("#f", area).onsubmit = e => {
       e.preventDefault(); if (!inp.value.trim()) return;
       inp.disabled = true; $$("button", e.target).forEach(b => b.hidden = true);
-      done(sols.some(s => gnorm(s) === gnorm(inp.value) || canonKeys(s).some(k => canonKeys(inp.value).includes(k))), q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", sols[0]), task[3]);
+      done(sols.some(s => gnorm(s) === gnorm(inp.value) || canonKeys(s).some(k => canonKeys(inp.value).includes(k))), q.includes("___") ? q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", sols[0]) : `${q.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s*heißt:$/, "")} → ${sols[0]}`, task[3]);
     };
   } else {
     const sols = q.split("|"), words = sols[0].replace(/\s*[.!?]$/, "").split(" ");
