@@ -1005,5 +1005,5 @@
     "junio": "Juni", "julio": "Juli", "agosto": "August", "septiembre": "September"
   };
 
-  window.GRAMMAR.Spanisch = { source: "Themen des ersten Lernjahrs, geordnet nach deinem Buch", groups, books, gloss, topics, bands: [] };
+  window.GRAMMAR.Spanisch = { source: "Themen der ersten zwei Lernjahre, alle Sätze selbst geschrieben", groups, books, gloss, topics, bands: [] };
 })();

@@ -262,6 +262,22 @@ await test("Spanisch: Grammatik passt sich dem Schulbuch an, Lernstand bleibt", 
     await page.click("#next");
   }
   ok(await page.isVisible("#again") && (await page.textContent(".score")) === "10/10", "ganze Runde richtig gelöst");
+  // Zweites Lernjahr: ohne Wörter daraus nur unter „Mehr üben“, mit Wörtern als eigene Einheiten
+  await oeffnen();
+  ok(!await page.locator('[data-band="va1-11"]').count() && await page.locator('[data-band="mehr2"] [data-topic="es_impf_reg"]').count() === 1, "zweites Lernjahr ohne Wörter unter „Mehr üben“");
+  ok(!/Mein Schulbuch|Puente/.test(await page.textContent("body")), "App nennt kein fremdes Schulbuch");
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find(k => k.startsWith("vokabelkasten.sprache.")), s = JSON.parse(localStorage[k]), l = s.langs.find(x => x.id === s.cur);
+    ["Band 2, Unidad 1", "Band 2, Unidad 2"].forEach((unit, i) => s.cards.push({ id: "ez" + i, en: "el sol " + i, de: "die Sonne " + i, unit, book: "¡Vamos! ¡Adelante! 2", lang: l.id, level: 0, due: 0 }));
+    l.paused = ["Unidad 2", "Band 2, Unidad 2"]; l.gbuch = undefined; localStorage[k] = JSON.stringify(s);
+  });
+  await oeffnen();
+  ok(await page.isVisible('[data-band="va1-11"] [data-topic="es_impf_reg"]') && await page.locator('[data-band="va1-12"].glater').count() === 1, "Wörter aus Band 2: erreichte Einheit offen, nächste noch nicht dran");
+  // Wörter aus einem zweiten Buch: Dann lässt sich die Reihenfolge umstellen
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find(k => k.startsWith("vokabelkasten.sprache.")), s = JSON.parse(localStorage[k]);
+    s.cards.push({ id: "ep0", en: "la luna", de: "der Mond", unit: "Bienvenidos", book: "Puente al Español", lang: s.cur, level: 0, due: 0 }); localStorage[k] = JSON.stringify(s);
+  });
   await oeffnen();
   await page.selectOption("#gbuch", "pe1");
   ok(await page.isVisible('[data-band="pe1-0"] [data-topic="es_art_def"]') && (await page.textContent('[data-topic="es_art_def"] .gstars')).includes("★"), "anderes Buch: neue Reihenfolge, Sterne bleiben");

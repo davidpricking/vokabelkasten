@@ -50,6 +50,7 @@ Reines HTML, CSS und JavaScript ohne Build-Schritt:
 - `grammatik-78.js`: Grammatik-Themen für Klasse 7 und 8 in der Reihenfolge von Camden Town 7 und 8 (alle Sätze selbst geschrieben)
 - `grammatik-9.js`: dasselbe für Klasse 9 und Camden Town 9
 - `grammatik-es.js`: Spanisch, 1. Lernjahr. Kleine Grammatikteile ohne Buchbezug, dazu je Schulbuch nur die Reihenfolge (alle Sätze selbst geschrieben)
+- `grammatik-es2.js`: Spanisch, 2. Lernjahr. Ergänzt `grammatik-es.js` um 41 Themen
 - `sw.js`, `manifest.webmanifest`, `icons/`: Offline-Betrieb und Installation
 - `fonts/`: Bricolage Grotesque, Kalam und Atkinson Hyperlegible (SIL Open Font License), lokal eingebunden
 - `vendor/qrcode.js`: QR-Code-Generator von Kazuhiko Arase (MIT-Lizenz)

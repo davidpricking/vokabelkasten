@@ -148,7 +148,7 @@ console.log("Grammatik Klasse 7 bis 9");
 
 console.log("Grammatik Spanisch");
 {
-  require("../grammatik-es.js"); const S = window.GRAMMAR.Spanisch, ids = S.topics.map(t => t.id), grp = S.groups.map(g => g[0]);
+  require("../grammatik-es.js"); require("../grammatik-es2.js"); const S = window.GRAMMAR.Spanisch, ids = S.topics.map(t => t.id), grp = S.groups.map(g => g[0]);
   ok(new Set(ids).size === ids.length && S.topics.every(t => grp.includes(t.grp)), "jede Themen-id genau einmal, jedes Thema hat eine Gruppe");
   S.books.forEach(b => {
     const u = b.units.flatMap(x => (typeof x[2] === "string" ? [x[2]] : Object.values(x[2])).flatMap(y => y.split(" ")));
