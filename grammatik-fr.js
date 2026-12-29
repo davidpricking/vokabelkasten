@@ -79,7 +79,7 @@
           `${n.base} ist ${mw(n.g)}: **${art(n)}**${n.de && deDiff(n) ? `, obwohl es auf Deutsch „${n.de.art}“ heißt` : ""}.`]);
       });
       ns.filter(n => sg(n) && n.vowel).forEach(n => bank.vokal.push(["pick", n.de ? `„${dePhrase(n)}“ heißt:` : "Voilà ___ !", [art(n), "le " + n.base, "la " + n.base], `${n.base} fängt mit einem Vokal an: **l'${n.base}**.`]));
-      ns.filter(n => sg(n) && thing(n) && n.pl && n.pl !== n.base).forEach(n => bank.plural.push(["pick", "Voilà ___ ! (Mehrzahl)", ["les " + n.pl, "les " + n.base, (n.vowel ? "l'" : n.g === "m" ? "le " : "la ") + n.pl],
+      ns.filter(n => sg(n) && thing(n) && n.pl && n.pl !== n.base).forEach(n => bank.plural.push(["pick", `Voilà ___ ! (${art(n)}, Mehrzahl)`, ["les " + n.pl, "les " + n.base, (n.vowel ? "l'" : n.g === "m" ? "le " : "la ") + n.pl],
         `Mehrzahl: **les ${n.pl}**. Das -s hört man nicht, aber man schreibt es.`]));
       Object.keys(bank).forEach(k => { bank[k] = spread(bank[k]); if (!bank[k].length) delete bank[k]; });
       if (bank.genus && bank.anders && bank.anders.length < 2) { bank.genus.push(...bank.anders); delete bank.anders; }
@@ -111,7 +111,7 @@
         const k = deDiff(n) ? "anders" : "genus";
         bank[k].push(["pick", "Il y a ___.", [art(n, false), (n.g === "m" ? "une " : "un ") + n.base], `${n.base} ist ${mw(n.g)} (**${art(n)}**), also **${art(n, false)}**.`]);
       });
-      ns.filter(n => n.pl && (n.plonly || n.pl !== n.base)).forEach(n => bank.des.push(["pick", "Il y a ___. (mehrere)", ["des " + n.pl, n.pl, (n.g === "m" ? "un " : "une ") + n.pl],
+      ns.filter(n => n.pl && (n.plonly || n.pl !== n.base)).forEach(n => bank.des.push(["pick", `Il y a ___. (${n.base}, mehrere)`, ["des " + n.pl, n.pl, (n.g === "m" ? "un " : "une ") + n.pl],
         `Mehrere: **des ${n.pl}**. Auf Deutsch steht hier kein Artikel, auf Französisch schon.`]));
       Object.keys(bank).forEach(k => { bank[k] = spread(bank[k]); if (!bank[k].length) delete bank[k]; });
       if (bank.genus && bank.anders && bank.anders.length < 2) { bank.genus.push(...bank.anders); delete bank.anders; }
