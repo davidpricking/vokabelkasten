@@ -1248,6 +1248,15 @@ function trapLetters(word) {
   TRAPS.forEach(([re, ch]) => { if (re.test(w) && !out.includes(ch)) out.push(ch); });
   return out;
 }
+// Davids Wunsch: Akzente sollen nicht durch die einzige passende Kachel verraten werden. Zu jedem Buchstaben mit Akzent
+// kommt die Form ohne Akzent oder mit dem anderen Akzent dazu (c neben ç, è neben é).
+const ACC_TRAPS = { "é": ["e", "è"], "è": ["é", "e"], "ê": ["e", "è"], "ë": ["e"], "à": ["a", "â"], "â": ["a", "à"], "ç": ["c"], "î": ["i"], "ï": ["i"],
+  "ô": ["o"], "û": ["u", "ù"], "ù": ["u", "û"], "á": ["a"], "í": ["i"], "ó": ["o"], "ú": ["u"], "ñ": ["n"], "ü": ["u"] };
+function accTraps(word) {
+  const out = [];
+  [...word.toLowerCase()].forEach(ch => (ACC_TRAPS[ch] || []).forEach(x => { if (!out.includes(x)) out.push(x); }));
+  return out;
+}
 function tilesUi(area, sol, level, done) {
   const target = tileTarget(sol);
   let pre = "", body = target;
@@ -1255,7 +1264,7 @@ function tilesUi(area, sol, level, done) {
   const chars = [...body], isLetter = ch => /\p{L}/u.test(ch);
   const letters = chars.filter(isLetter);
   if (letters.length > 22) return keyboardUi(area, sol, "de-en", done);
-  const n = level >= 3 ? 8 : 5, decoys = shuffle(isEn() ? trapLetters(body) : []).slice(0, level >= 3 ? 5 : 3);   // am Ende bleiben 5 (ab Fach 3: 8) Buchstaben übrig
+  const n = level >= 3 ? 8 : 5, decoys = isEn() ? shuffle(trapLetters(body)).slice(0, level >= 3 ? 5 : 3) : accTraps(body).slice(0, n);   // am Ende bleiben 5 (ab Fach 3: 8) Buchstaben übrig
   while (decoys.length < n) { const d = pick([...DECOYS]); if (!decoys.includes(d)) decoys.push(d); }
   const pool = shuffle([...letters, ...decoys]).map(ch => ({ ch, used: false }));
   const holes = letters.length, filled = [];
@@ -1555,7 +1564,7 @@ function nextButton(auto) {
   $(".feedback").addEventListener("click", () => { clearTimeout(R.timer); nx.classList.remove("auto"); });
 }
 function renderRoundTask() {
-  const item = R.queue[0], [, id, ti] = item.split("|"), d = gData(), t = d && d.topics.find(x => x.id === id), task = t && t.tasks[+ti];
+  const item = R.queue[0], [, id, ti] = item.split("|"), d = gData(), t = d && d.topics.find(x => x.id === id), task = t && gTyped(t.tasks[+ti], t, +ti);
   if (!task) { R.queue.shift(); R.total--; return renderCard(); }
   app.replaceChildren(h(`${roundHead()}
     <div class="icard pop" id="icard"><span class="eyebrow">Grammatik-Kasten · ${esc(t.t)}</span>
@@ -2652,6 +2661,20 @@ function gGen() {
     Object.entries(r.bank).forEach(([k, ts]) => { t.cats[k] = t.allCats[k]; ts.forEach(x => { t.tasks.push(x); t.catOf.push(k); }); });
   });
 }
+// Davids Wunsch: Grammatik ab Stufe 2 selbst schreiben statt auswählen, wie in der Klassenarbeit.
+// Nur wo die Lücke eindeutig ist: Die Grundform steht in Klammern am Satzende, z. B. „I ___ yesterday. (think)“.
+function gLevel(t, i) {
+  if (t.cats && t.catOf) { const c = (((S.gcat || {})[S.cur] || {})[t.id] || {})[t.catOf[i]]; return c ? c.lv : 0; }
+  const st = gStore()[t.id]; return st ? st.box || 0 : 0;
+}
+function gTyped(task, t, i) {
+  if (!task || gLevel(t, i) < 2) return task;
+  const [type, q] = task;
+  if (!q || !q.includes("___") || !/\([^)]*\)\s*$/.test(q)) return task;
+  if (type === "gap" && task[4]) return ["gap", q, task[2], task[3]];
+  if (type === "pick") return ["gap", q, task[2][0], task[3]];
+  return task;
+}
 function gReady(t) { return !!(t.explain && t.tasks); }
 function gStore() { return S.gram[S.cur] || (S.gram[S.cur] = {}); }
 // **fett** in den Texten wird markiert; alles andere wird als Text ausgegeben.
@@ -3494,7 +3517,7 @@ function drawTask(task, area, done) {
     $("#f", area).onsubmit = e => {
       e.preventDefault(); if (!inp.value.trim()) return;
       inp.disabled = true; $$("button", e.target).forEach(b => b.hidden = true);
-      done(sols.some(s => gnorm(s) === gnorm(inp.value)), q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", sols[0]), task[3]);
+      done(sols.some(s => gnorm(s) === gnorm(inp.value) || canonKeys(s).some(k => canonKeys(inp.value).includes(k))), q.replace(/\s*\([^)]*\)\s*$/, "").replace("___", sols[0]), task[3]);
     };
   } else {
     const sols = q.split("|"), words = sols[0].replace(/\s*[.!?]$/, "").split(" ");
@@ -3547,7 +3570,7 @@ function taskFeedback(ok, full, why, t, hideWhy) {
 function renderTask() {
   tick();
   if (!G.queue.length) return renderGSummary();
-  const t = G.t, i = G.queue[0], task = t.tasks[i];
+  const t = G.t, i = G.queue[0], task = gTyped(t.tasks[i], t, i);
   const pct = Math.round(G.done.size / G.total * 100);
   app.replaceChildren(h(`
     <div class="progress"><button class="iconbtn" id="quit" aria-label="Übung beenden">${ICON.x}</button>
