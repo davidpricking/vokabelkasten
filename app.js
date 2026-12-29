@@ -459,6 +459,26 @@ function lookAlike(a, b) {
   for (const f of [t => t.startsWith("to "), t => t.includes("..."), t => /[?!]$/.test(t), t => t.includes(" ")]) if (f(x) === f(y)) sc += .7;
   return sc - Math.abs(x.length - y.length) / Math.max(x.length, y.length, 1);
 }
+// Davids Wunsch: Fallen sollen schwer zu durchschauen sein. Die Form darf nichts verraten:
+// gleiche Wortart (Artikel, to, sich), gleich viele Bedeutungen, Klammern wie bei der Lösung, dazu dieselbe Unit.
+const ART = /^(der|die|das|den|dem|des|ein|eine|einen|sich|to|the|a|an|le|la|les|l'|un|une|des|se|s'|el|los|las|unos|unas)\b\s*/i;
+function headOf(t) { const m = ART.exec(String(t).trim()); return m ? m[1].toLowerCase().replace(/^(den|dem|des)$/, "der").replace(/^(eine|einen)$/, "ein") : ""; }
+function kin(c, card, side) {
+  const a = String(c[side]), b = String(card[side]); let sc = 0;
+  const ha = headOf(a), hb = headOf(b), qs = side === "en" ? "de" : "en", qa = headOf(c[qs] || ""), qb = headOf(card[qs] || "");
+  sc += ha === hb ? (hb ? 2.5 : 1) : -2;
+  sc += qa === qb ? (qb ? 1.5 : .5) : -1.5;   // Wortart auch von der Frageseite (to … = Verb), damit kein Verb neben einem Nomen steht
+  sc -= 2 * Math.abs(a.length - b.length) / Math.max(a.length, b.length, 1);
+  // Deutsch: Großschreibung verrät Nomen. Groß neben groß, klein neben klein.
+  if (side === "de") { const big = t => /^\p{Lu}/u.test(t.replace(ART, "").replace(/^\(.*?\)\s*/, "")); sc += big(a) === big(b) ? 1 : -1.5; }
+  const n = t => t.split(/[,;/]/).length;
+  if (n(a) === n(b)) sc += .8;
+  if (/\(/.test(a) === /\(/.test(b)) sc += .5;
+  if (/\.\.\.|…/.test(a) === /\.\.\.|…/.test(b)) sc += .5;
+  if (c.unit && c.unit === card.unit) sc += 1;
+  if (c.part && c.part === card.part) sc += .5;
+  return sc;
+}
 function choiceOpts(card, sol, dir, pool) {
   const side = dir === "de-en" ? "en" : "de", taken = new Set([norm(sol)]), out = [];
   const add = t => { const k = norm(t); if (t && !taken.has(k)) { taken.add(k); out.push(t); } };
@@ -470,7 +490,7 @@ function choiceOpts(card, sol, dir, pool) {
   const bare = t => t.toLowerCase().replace(/[^a-zäöüß]/g, ""), qs = side === "en" ? "de" : "en";
   const parts = t => new Set(t.split(/[,/;]/).map(bare).filter(Boolean)), mean = parts(card[qs]), sb = bare(sol);
   const same = c => { const b = bare(c[side]); return [...parts(c[qs])].some(x => mean.has(x)) || (b.length > 2 && (b.includes(sb) || sb.includes(b))); };
-  const near = shuffle(pool.filter(c => !same(c)).map(c => c[side]).filter(t => !taken.has(norm(t))).map(t => [t, lookAlike(t, sol)]).sort((a, b) => b[1] - a[1]).slice(0, 12));
+  const near = shuffle(pool.filter(c => !same(c) && c[side] && !taken.has(norm(c[side]))).map(c => [c[side], lookAlike(c[side], sol) + kin(c, card, side)]).sort((a, b) => b[1] - a[1]).slice(0, 6));
   near.forEach(([t]) => out.length < 3 && add(t));
   own.slice(mine).forEach(t => out.length < 3 && add(t));
   return shuffle([sol, ...out.slice(0, 3)]);

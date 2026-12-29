@@ -97,7 +97,7 @@ const MEILEN = {
 ALBUM_EN.forEach(p => p.img = true);
 window.SPRACHEN = {
   en: { id: "en", farbe: "#1F4E5F", album: ALBUM_EN, welt: "london", weltName: "London-Welt", weltOrt: "in Greenwich", weltViertel: 6, weltSay: "en-GB", meilen: MEILEN },
-  fr: { id: "fr", farbe: "#2338A0",
+  fr: { id: "fr", farbe: "#2338A0", tasten: ["é", "è", "ê", "à", "â", "ç", "ù", "û", "î", "ô", "ë", "ï", "œ"],
     album: [
     { name: "Paris", key: "paris", say: "fr-FR", img: true, bg: "#3A6FD8,#C8102E", st: [
       ["p_baguette", "la baguette", "das Baguette", "🥖", 0], ["p_croissant", "le croissant", "das Croissant", "🥐", 0], ["p_fromage", "le fromage", "der Käse", "🧀", 0],
