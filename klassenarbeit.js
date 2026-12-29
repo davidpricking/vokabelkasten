@@ -35,7 +35,7 @@ window.KA_VORLAGEN = {
 
 // app.js ruft window.KA_MAKE einmal mit seinen Hilfsfunktionen auf (app.js läuft gekapselt, daher keine globalen Namen).
 window.KA_MAKE = A => {
-const { L, exam, examCards, cardsAll, gData, gStore, shuffle, clozeOf, tileTarget, canHear, say, check, gnorm, esc, $, h, toast, renderHome, startRound, MOCK, save, getApp } = A;
+const { L, exam, examCards, cardsAll, gData, gStore, gBandName, shuffle, clozeOf, tileTarget, canHear, say, check, gnorm, esc, $, h, toast, renderHome, startRound, MOCK, save, getApp } = A;
 // ---------- Grammatik passend zur Unit ----------
 // Unit „Theme N …“ aus Camden Town 5 bis 9 gehört zum Grammatik-Band ct-N bzw. ct6-N … ct9-N (Band 5, 6 und 9 haben sechs Themes, 7 und 8 fünf). „Letzte Unit“ = das Theme davor.
 function kaBandOf(unit) {
@@ -69,8 +69,8 @@ function kaGramBind(e, getUnits) {
     const show = bands.filter(b => ts.some(t => t.band === b.id && (auto.has(t.id) || sel.has(t.id))));
     const rest = bands.filter(b => !show.includes(b) && ts.some(t => t.band === b.id));
     const chips = b => `<div class="chips">${ts.filter(t => t.band === b.id).map(t => `<button class="chip" data-gt="${esc(t.id)}" aria-pressed="${sel.has(t.id)}">${esc(t.t)}</button>`).join("")}</div>`;
-    box.innerHTML = (show.length ? show.map(b => `<p class="small"><b>${esc(b.label)}</b></p>${chips(b)}`).join("") : `<p class="muted small">Zu diesen Units ist keine Grammatik hinterlegt. Unten kannst du Themen selbst wählen.</p>`)
-      + (rest.length ? `<details class="kamore"><summary class="small">Andere Themen</summary>${rest.map(b => `<p class="small"><b>${esc(b.label)}</b></p>${chips(b)}`).join("")}</details>` : "");
+    box.innerHTML = (show.length ? show.map(b => `${gBandName(b) ? `<p class="small"><b>${esc(gBandName(b))}</b></p>` : ""}${chips(b)}`).join("") : `<p class="muted small">Zu diesen Units ist keine Grammatik hinterlegt. Unten kannst du Themen selbst wählen.</p>`)
+      + (rest.length ? `<details class="kamore"><summary class="small">Andere Themen</summary>${rest.map(b => `${gBandName(b) ? `<p class="small"><b>${esc(gBandName(b))}</b></p>` : ""}${chips(b)}`).join("")}</details>` : "");
     box.querySelectorAll("[data-gt]").forEach(b => b.onclick = () => { touched = true; const id = b.dataset.gt; sel.has(id) ? sel.delete(id) : sel.add(id); b.setAttribute("aria-pressed", sel.has(id)); });
   };
   $("#exPrev").onchange = () => { touched = false; draw(); };
