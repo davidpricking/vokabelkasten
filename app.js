@@ -379,7 +379,7 @@ function fmtMin(sec) {
 // ---------- Vorlesen und Spracheingabe ----------
 const canSpeak = "speechSynthesis" in window;
 // Grammatik-Kürzel in Klammern nicht vorlesen: „l'hôtel (m.)“, „acheter (qc)“, „rose (m./f. adj.)“, „poder (-ue-)“, „ver (irr.) (algo/a alguien)“
-const GRAM_ABBR = /\s*\((?:\s*(?:m\.\/f\.|m\.|f\.|pl\.|adj\.|adv\.|inv\.|fam\.|qn\/qc|qc\/qn|qn|qc|sth|sb|\+ inf\.|\+ Name|irr\.|-[a-zñ]+-?|col\.|pron\.|\+ sust\.|\+ Zeitraum|\+ Nomen|vor [^)]*|Uhrzeit|(?:(?:a|de|en|con) )?(?:algo|alguien)\b[^)]*)\s*)+\)/g;
+const GRAM_ABBR = /\s*\((?:\s*(?:m\.\/f\.|m\.|f\.|pl\.|adj\.|adv\.|inv\.|fam\.|qn\/qc|qc\/qn|qn|qc|sth|sb|\+ inf\.|\+ Name|irr\.|-[a-zñáéíóú]+-?|[a-zú]{1,2}-[a-zú]{1,2}|\+ (?:subj|ind)\.|\+ gerundio[^)]*|\+ Zahl|conj\.|lat\. am\.|argent\.|imperfecto de subjuntivo|contra [^)]*|hacer algo[^)]*|col\.|pron\.|\+ sust\.|\+ Zeitraum|\+ Nomen|vor [^)]*|Uhrzeit|(?:(?:a|de|en|con) )?(?:algo|alguien)\b[^)]*)\s*)+\)/g;
 function spoken(text) { return String(text).replace(GRAM_ABBR, "").trim(); }
 function say(text, lang = L().code) {
   if (!canSpeak || !lang) return;
@@ -2628,19 +2628,26 @@ function gData() { const d = GRAM[L().name]; if (d && d.books) gBuch(d); return 
 // Gewähltes Buch: gbuch an der Sprache ("ohne" = nach Themen). Ohne Wahl zählt das Buch, aus dem Wörter im Kasten liegen.
 function gBuchKey(d) {
   const g = L().gbuch; if (g === "ohne" || d.books.some(b => b.key === g)) return g;
-  const b = d.books.find(b => cardsL().some(c => String(c.book || "").startsWith(b.name))); return b ? b.key : "ohne";
+  const b = d.books.find(b => gBuchKarten(b).length); return b ? b.key : "ohne";
 }
+// Eigene Wörter aus diesem Buch; vor = gemeinsamer Anfang des Namens, wenn es mehrere Bände gibt
+function gBuchKarten(b) { return cardsL().filter(c => String(c.book || "").startsWith(b.vor || b.name)); }
 function gBuch(d) {
-  const key = gBuchKey(d); if (d.buch === key) return; d.buch = key;
-  const b = d.books.find(x => x.key === key), rest = new Set(d.topics), order = [];
+  const key = gBuchKey(d), buch = d.books.find(x => x.key === key);
+  // Einheiten ab Nummer 11 gehören zum zweiten Lernjahr. Sie zählen erst, wenn Wörter daraus im Kasten liegen, sonst stehen die Themen unten unter „Mehr üben“.
+  const zwei = buch && buch.units.some(u => u[0] > 10) ? new Set(gBuchKarten(buch).map(c => c.unit)) : new Set();
+  const jahr2 = !!buch && buch.units.some(u => u[0] > 10 && zwei.has(u[1]));
+  const stand = key + (jahr2 ? "+2" : ""); if (d.stand === stand) return; d.stand = stand; d.buch = key;
+  const b = buch && { units: buch.units.filter(u => u[0] <= 10 || jahr2) }, rest = new Set(d.topics), order = [];
   if (!b) { d.bands = d.groups.map(([id, label]) => ({ id, label })); d.topics.forEach(t => { t.band = t.grp; delete t.part; }); return; }
-  d.bands = b.units.map(([n, label]) => ({ id: `${key}-${n}`, group: b.name, label }));
+  d.bands = b.units.map(([n, label]) => ({ id: `${key}-${n}`, group: n > 10 ? "2. Lernjahr" : "1. Lernjahr", label }));
   b.units.forEach(([n, , u]) => Object.entries(typeof u === "string" ? { "": u } : u).forEach(([part, ids]) => ids.split(" ").forEach(id => {
     const t = d.topics.find(x => x.id === id); if (!t) return;
     t.band = `${key}-${n}`; if (part) t.part = part; else delete t.part; rest.delete(t); order.push(t);
   })));
-  d.bands.push({ id: "mehr", group: b.name, label: "Mehr üben" });   // Themen, die dieses Buch nicht nennt
-  rest.forEach(t => { t.band = "mehr"; delete t.part; order.push(t); });
+  // Themen, die dieses Buch nicht nennt
+  d.bands.push({ id: "mehr", group: "Mehr üben", label: "Weitere Themen" }, { id: "mehr2", group: "Mehr üben", label: "Themen aus dem 2. Lernjahr" });
+  rest.forEach(t => { t.band = t.jahr === 2 ? "mehr2" : "mehr"; delete t.part; order.push(t); });
   d.topics = order;
 }
 // Themen mit gen (grammatik-fr.js): Aufgaben entstehen aus den freigeschalteten Wörtern. Neu berechnet nur,
@@ -2691,7 +2698,7 @@ function gBandCards(id) {
   m = /^ap(\d)-(\d+)$/.exec(id || "");
   if (m) return cardsL().filter(c => c.book === `À plus! ${m[1]}` && c.unit === `Unité ${m[2]}`);
   const d = GRAM[L().name], b = d && d.books && d.books.find(x => String(id || "").startsWith(x.key + "-"));
-  if (b) { const u = b.units.find(x => `${b.key}-${x[0]}` === id); return cardsL().filter(c => String(c.book || "").startsWith(b.name) && c.unit === u[1]); }
+  if (b) { const u = b.units.find(x => `${b.key}-${x[0]}` === id); return u ? gBuchKarten(b).filter(c => c.unit === u[1]) : []; }
   return null;
 }
 // Name eines Abschnitts: Volet (À plus!), Part (Camden Town), Teil (Spanischbücher)
@@ -3275,6 +3282,7 @@ function renderGrammar() {
   const d = gData(), st = gStore();
   const state = {}; d.bands.forEach(b => state[b.id] = gTheme(b));
   const current = {}; d.bands.forEach(b => { if (b.group && state[b.id] === "reached" && d.topics.some(t => t.band === b.id)) current[b.group] = b.id; });
+  if (current["2. Lernjahr"]) delete current["1. Lernjahr"];   // nur die Einheit offen zeigen, bei der man gerade ist
   // Buch gewählt, aber keine Wörter daraus im Kasten: die erste Unidad ist offen
   if (d.books && d.bands[0].group && d.bands.every(b => state[b.id] === "none" || !state[b.id])) current[d.bands[0].group] = d.bands[0].id;
   let group = null;
@@ -3311,9 +3319,11 @@ function renderGrammar() {
       : `${head}<details class="panel gsoon"><summary><b>${esc(gBandName(b))}</b> <span class="muted small">· ${ts.length} ${ts.length === 1 ? "Thema" : "Themen"}, Übungen folgen</span></summary>
           ${b.note ? `<p class="muted small">${esc(b.note)}.</p>` : ""}<ul>${ts.map(li).join("")}</ul></details>`;
   }).join("");
+  // Reihenfolge wählen: Die App nennt von sich aus kein Schulbuch (Davids Regel), der Name kommt aus den eigenen Wörtern.
+  const folge = !d.books ? [] : d.books.map(b => [b.key, (gBuchKarten(b)[0] || {}).book]).filter(([k, n]) => n || k === d.buch).map(([k, n]) => [k, n ? `Wie in „${n.replace(/ \d+$/, "")}“` : "Wie bisher gewählt"]);
   app.replaceChildren(h(`
     <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><h2>Grammatik ${esc(L().name)}</h2></div>
-    ${d.books ? `<label class="small" for="gbuch">Mein Schulbuch</label><select id="gbuch">${[...d.books.map(b => [b.key, b.name]), ["ohne", "Kein Buch (nach Themen)"]].map(([k, n]) => `<option value="${k}"${k === d.buch ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""}
+    ${folge.length ? `<label class="small" for="gbuch">Reihenfolge der Themen</label><select id="gbuch">${[...folge, ["ohne", "Nach Themen"]].map(([k, n]) => `<option value="${k}"${k === d.buch ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>` : ""}
     ${bands}
     <p class="muted small">Grundlage: ${esc(d.source)}.</p>`));
   $("#back").onclick = renderHome;
