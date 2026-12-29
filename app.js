@@ -816,7 +816,7 @@ function bindBackup() {
 const EXAM = "\u0000exam", MOCK = "\u0000mock", PICK = "\u0000pick";
 // Probe-Klassenarbeit als Arbeitsbogen: klassenarbeit.js (Vorlage zum Umbauen steht dort)
 let kaInst = null;
-function KA() { return kaInst || (kaInst = window.KA_MAKE({ L, exam, examCards, cardsAll, gData, gStore, shuffle, clozeOf, tileTarget, canHear, say, check, gnorm, esc, $, h, toast, renderHome, startRound, MOCK, save, getApp: () => app })); }
+function KA() { return kaInst || (kaInst = window.KA_MAKE({ L, exam, examCards, cardsAll, gData, gStore, gBandName, shuffle, clozeOf, tileTarget, canHear, say, check, gnorm, esc, $, h, toast, renderHome, startRound, MOCK, save, getApp: () => app })); }
 function exam() { const l = L(), e = l.exam; if (e && e.date < today()) { delete l.exam; save(); return null; } return e || null; }
 function examDays() { const e = exam(); return e ? Math.round((e.date - today()) / DAY) : 0; }
 function examCards() { const e = exam(); if (!e) return []; const off = L().off || []; return cardsAll().filter(c => e.units.includes(c.unit) && !off.includes(c.unit)); }
@@ -2653,6 +2653,13 @@ function gBandCards(id) {
 }
 // Name eines Abschnitts: Volet (À plus!), Part (Camden Town), Teil (Spanischbücher)
 function gPart(p) { return /^V\d$/.test(p) ? `Volet ${p.slice(1)}` : (gData() || {}).books ? (p === "PP" ? "Einstieg" : `Teil ${p}`) : `Part ${p}`; }
+// Überschrift eines Grammatik-Bands (Davids Wunsch: kein fest eingebautes „Kapitel 2“). Der Name kommt aus den eigenen Wörtern:
+// der Kapitelname der Unit, zu der das Band gehört. Gibt es dazu noch keine Wörter, bleibt die Überschrift leer.
+function gBandName(b) {
+  if (!/^Kapitel \d+$/.test(b.label || "")) return b.label || "";
+  const cs = gBandCards(b.id);
+  return (cs && cs.length && cs[0].unit) || "";
+}
 function gUnlocked(t) {
   const cs = gBandCards(t.band); if (!cs) return true;
   if (!cs.length) return true;
@@ -3250,15 +3257,15 @@ function renderGrammar() {
       const folgt = d.books ? ts.filter(t => !ready.includes(t)) : [];
       const soon = folgt.length ? `<p class="gpart">Übungen folgen</p><ul>${folgt.map(li).join("")}</ul>` : "";
       const body = ts.length ? withParts(ready) + (rev.length ? `<p class="gpart">Wiederholung</p>${revHtml}` : "") + soon : revHtml;
-      return `${head}<details class="gband${state[b.id] === "later" ? " glater" : ""}" data-band="${b.id}"${open ? " open" : ""}><summary><b>${esc(b.label)}</b><span class="muted small">${info}</span></summary>
+      return `${head}<details class="gband${state[b.id] === "later" ? " glater" : ""}" data-band="${b.id}"${open ? " open" : ""}><summary><b>${esc(gBandName(b))}</b><span class="muted small">${info}</span></summary>
         ${b.note ? `<p class="muted small">${esc(b.note)}.</p>` : ""}<div class="gtopics">${body}</div></details>`;
     }
     const H = "h2";
     return ready.length
-      ? `${head}<section><div class="spread"><${H}>${esc(b.label)}</${H}><span class="muted small">${ready.filter(t => st[t.id]).length}/${ready.length}</span></div>
+      ? `${head}<section><div class="spread"><${H}>${esc(gBandName(b))}</${H}><span class="muted small">${ready.filter(t => st[t.id]).length}/${ready.length}</span></div>
           ${b.note ? `<p class="muted small">${esc(b.note)}.</p>` : ""}
           <div class="gtopics">${ready.map(t => item(t)).join("")}</div></section>`
-      : `${head}<details class="panel gsoon"><summary><b>${esc(b.label)}</b> <span class="muted small">· ${ts.length} ${ts.length === 1 ? "Thema" : "Themen"}, Übungen folgen</span></summary>
+      : `${head}<details class="panel gsoon"><summary><b>${esc(gBandName(b))}</b> <span class="muted small">· ${ts.length} ${ts.length === 1 ? "Thema" : "Themen"}, Übungen folgen</span></summary>
           ${b.note ? `<p class="muted small">${esc(b.note)}.</p>` : ""}<ul>${ts.map(li).join("")}</ul></details>`;
   }).join("");
   app.replaceChildren(h(`
@@ -3359,7 +3366,7 @@ function renderTopic(id) {
   const d = gData(), t = d.topics.find(x => x.id === id), band = d.bands.find(b => b.id === t.band);
   const r = gStore()[t.id];
   app.replaceChildren(h(`
-    <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><span class="eyebrow">${esc(band.label)} · Grammatik</span></div>
+    <div class="progress"><button class="iconbtn" id="back" aria-label="Zurück">${ICON.back}</button><span class="eyebrow">${gBandName(band) ? esc(gBandName(band)) + " · " : ""}Grammatik</span></div>
     <header><h1>${esc(t.t)}</h1><p class="muted">${esc(t.de)}</p></header>
     <section class="panel">${explainHtml(t)}</section>
     ${t.rez ? `<p class="muted small">Dieses Thema sollst du laut Bildungsplan vor allem erkennen. Die Aufgaben sind deshalb zum Auswählen.</p>` : ""}
