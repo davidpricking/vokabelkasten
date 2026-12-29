@@ -2677,6 +2677,12 @@ function gLevel(t, i) {
 function gTyped(task, t, i) {
   if (!task || gLevel(t, i) < 2) return task;
   const [type, q] = task;
+  // Englisch: ausgewählte Auswahlaufgaben mit ergänzter Grundform (grammatik-tippen.js)
+  const tp = isEn() && type === "pick" && window.GRAM_TIPPEN && window.GRAM_TIPPEN[q];
+  if (tp !== undefined && tp !== false && tp !== null && q in window.GRAM_TIPPEN) {
+    const [hint, ...alts] = Array.isArray(tp) ? tp : [tp];
+    return ["gap", hint ? `${q} (${hint})` : q, [task[2][0], ...alts].join("|"), task[3]];
+  }
   if (!q || !q.includes("___") || !/\([^)]*\)\s*$/.test(q)) return task;
   if (type === "gap" && task[4]) return ["gap", q, task[2], task[3]];
   if (type === "pick") return ["gap", q, task[2][0], task[3]];

@@ -19,7 +19,7 @@ Alles, was auf `main` landet, ist sofort live auf den Handys der Kinder. Darum g
 - `speicher.js`: Schema-Nummer des Spielstands (`SCHEMA`) und Prüfen/Reparieren von Sicherungen (`checkBackup`). Reine Funktionen, keine Oberfläche.
 - `lernlogik.js`: FSRS, Fächer, Fälligkeit. Reine Funktionen ohne Uhr, Zufall und DOM (Zeit wird übergeben). Unit-Tests in `tests/einheit.mjs`.
 - `app.js`: Oberfläche und alles andere (eine große IIFE). Mehrere Arbeitsstränge ändern sie: vor dem Start `main` holen, nur die nötigen Stellen anfassen.
-- `grammar.js`, `grammatik-78.js` (Englisch Klasse 7/8), `grammatik-9.js` (Englisch Klasse 9), `grammatik-fr.js`, `grammatik-es.js` (Spanisch, für mehrere Schulbücher), `grammatik-es2.js` (Spanisch 2. Lernjahr, ergänzt die Datei davor), `verbs.js`, `verbes-fr.js`, `verbes-es.js`, `sprachen.js`, `klassenarbeit.js`, `wortangaben.js`: Inhalte und Zusatzmodule.
+- `grammar.js`, `grammatik-78.js` (Englisch Klasse 7/8), `grammatik-9.js` (Englisch Klasse 9), `grammatik-tippen.js` (englische Aufgaben, die ab Stufe 2 getippt werden, mit Grundform), `grammatik-fr.js`, `grammatik-es.js` (Spanisch, für mehrere Schulbücher), `grammatik-es2.js` (Spanisch 2. Lernjahr, ergänzt die Datei davor), `verbs.js`, `verbes-fr.js`, `verbes-es.js`, `sprachen.js`, `klassenarbeit.js`, `wortangaben.js`: Inhalte und Zusatzmodule.
 - `welt/`: 3D-Welten (London, Paris, Barcelona), werden erst beim Öffnen geladen.
 - Entscheidungen mit Grund: `ENTSCHEIDUNGEN.md` (nummeriert, Nummern bleiben stabil).
 
