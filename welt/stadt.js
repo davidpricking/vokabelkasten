@@ -279,7 +279,15 @@ async function netzeLaden(city, cityUrl, marken) {
   await Promise.all([...new Set(marken.map(m => m.type))].filter(t => city.netze?.[t] && !NETZ[t]).map(async t => { try {
     const r = await fetch(new URL("modelle/" + city.netze[t], cityUrl)); if (!r.ok) throw r.status; const b = await r.arrayBuffer(), dv = new DataView(b), nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
     const lo = [0, 1, 2].map(i => dv.getFloat32(12 + i * 4, true)), hi = [0, 1, 2].map(i => dv.getFloat32(24 + i * 4, true)), q = new Uint16Array(b, 36, nv * 3), pos = new Float32Array(nv * 3); for (let i = 0; i < nv * 3; i++) pos[i] = lo[i % 3] + q[i] / 65535 * (hi[i % 3] - lo[i % 3]);
-    const at = Math.ceil((36 + nv * 6) / 4) * 4; NETZ[t] = { pos, idx: new Uint32Array(b, at, ni), farbe: new Uint8Array(b, at + ni * 4, nv * 3) }; } catch (e) { console.warn("Netz nicht geladen", t, e); } }));
+    const at = Math.ceil((36 + nv * 6) / 4) * 4; const en = at + ni * 4 + nv * 3; NETZ[t] = { pos, idx: new Uint32Array(b, at, ni), farbe: new Uint8Array(b, at + ni * 4, nv * 3), rumpf: b.byteLength >= en + 4 ? dv.getUint32(en, true) : ni };  } catch (e) { console.warn("Netz nicht geladen", t, e); } }));
+}
+// Feine Fassadenteile für die Nähe ("VKM3": Punkte und Bildlage 16 bit, Indizes, Richtungen 8 bit; dazu <name>.webp Farbe und <name>-n.webp Feinform)
+async function feinLaden(cityUrl, name) {
+  const u = e => new URL("modelle/" + name + e, cityUrl), r = await fetch(u(".vkm")); if (!r.ok) throw r.status; const b = await r.arrayBuffer(), dv = new DataView(b), nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
+  const lo = [0, 1, 2].map(i => dv.getFloat32(12 + i * 4, true)), hi = [0, 1, 2].map(i => dv.getFloat32(24 + i * 4, true)), q = new Uint16Array(b, 36, nv * 3), pos = new Float32Array(nv * 3); for (let i = 0; i < nv * 3; i++) pos[i] = lo[i % 3] + q[i] / 65535 * (hi[i % 3] - lo[i % 3]);
+  const at = Math.ceil((36 + nv * 10) / 4) * 4, g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(b, 36 + nv * 6, nv * 2), 2, true));
+  g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(b, at + ni * 4, nv * 3), 3, true)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(b, at, ni), 1));
+  const L = new THREE.TextureLoader(), [farbe, form] = await Promise.all([L.loadAsync(u(".webp").href), L.loadAsync(u("-n.webp").href)]); farbe.colorSpace = THREE.SRGBColorSpace; farbe.anisotropy = form.anisotropy = 4; return { g, farbe, form };
 }
 async function vorladen(cityUrl, state = {}) {
   const net = navigator.connection; if (!navigator.onLine || net?.saveData || net?.type === "cellular") return false;
@@ -2969,6 +2977,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const netz = t => { const n = NETZ[t]; if (!n) return null; const g = new THREE.BufferGeometry(), c = new Float32Array(n.farbe.length), f = new THREE.Color(); for (let i = 0; i < c.length; i += 3) { f.setRGB(n.farbe[i] / 255, n.farbe[i + 1] / 255, n.farbe[i + 2] / 255, THREE.SRGBColorSpace); c[i] = f.r; c[i + 1] = f.g; c[i + 2] = f.b; }
     g.setAttribute("position", new THREE.BufferAttribute(n.pos.slice(), 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(n.idx.slice(), 1)); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (!(Math.abs(N.getX(i)) + Math.abs(N.getY(i)) + Math.abs(N.getZ(i)) > 1e-6)) N.setXYZ(i, 0, 1, 0);   // entartete Dreiecke: sonst schwarze Punkte
     return g; };
+  netz.rumpf = t => NETZ[t]?.rumpf;
   if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz }));
   // Wahrzeichen in Vierteln, über denen noch Nebel liegt, sind nicht zu sehen: Dort steht nur ein leerer Platzhalter (David 23.12.: schneller laden).
   // Neue Viertel öffnen sich nur beim Öffnen der Welt (openD), darum fehlt später nichts; stilApi „alle“ baut sie nach.
@@ -4040,6 +4049,13 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (Math.abs(winkel(blick, richtung(a, b))) > Math.PI / 2) { [a, b] = [b, a]; f = 1 - f; }
     hideSheet(); geh.sprung = true; geh.ziel = 0; const wechsel = () => { $("#s-fade").classList.add("on"); setTimeout(() => { geh.sprung = false; if (!alive) return; if (!fly && !tour && !inRoom) gehenBei(a, b, f * L); $("#s-fade").classList.remove("on"); }, 380); };
     if (geh.an) wechsel(); else { cam.frei = true; flyTo(px, hAt(px, pz) + 2, pz, 75, .8, richtung(a, b) - Math.PI, 1.3, 0).then(wechsel); } }
+  // Feine Fassadenteile (userData.fein = { teile, r, netz, rumpf, stoff }): erst in der Nähe laden, dann statt der groben Dreiecke zeigen. Nicht im Sparmodus, nicht auf der Baustelle.
+  let feinT = 0;
+  function feinStep(dt) { if (lite || (feinT -= dt) > 0) return; feinT = .4;
+    for (const o of marks) { const f = o.userData.fein; if (!f) continue; const d = Math.hypot(camera.position.x - o.position.x, camera.position.z - o.position.z, (camera.position.y - o.position.y) * .6);
+      const nah = o.visible && o.userData.grow >= 1 && (!o.userData.site || o.userData.site.finished) && d < f.r * (f.an ? 1.15 : 1);
+      if (nah && !f.laedt && !navigator.connection?.saveData && (navigator.deviceMemory || 8) >= 4) { f.laedt = 1; (async () => { try { const L = []; for (const t of f.teile) { const x = await feinLaden(cityUrl, t); if (!alive) return; const m = new THREE.Mesh(x.g, f.stoff(x)); m.castShadow = m.receiveShadow = true; m.visible = false; m.raycast = () => {}; m.userData.siteOwn = 1; o.add(m); L.push(m); } f.netze = L; feinT = 0; } catch (e) { console.warn("Feine Fassade nicht geladen", e); f.netze = null; } })(); }
+      if (f.netze && nah !== !!f.an) { f.an = nah; f.netze.forEach(m => { m.visible = nah; }); f.netz.geometry.setDrawRange(0, nah ? f.rumpf : Infinity); } } }
   function gehenAn() { if (geh.an || geh.sprung || tour || fly || inRoom) return; const N = gehNetz(); if (!N.length) return;
     // Start: nächste Kreuzung (mind. 2 Straßen) beim Blickpunkt, Blick in die längste Straße von dort
     // Nie unter oder in einem Wahrzeichen (Wege laufen in OSM auch durch Sockel und Tunnel): von oben schauen, ob etwas darüber steht
@@ -4820,6 +4836,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (u.cabins) { const ph = clamp((Math.sin(T * .18) * 1.25 + 1) / 2, 0, 1); u.cabins.forEach((c, k) => { const path = u.paths[k], d = path.len * (6 + (path.len - 12) * ease(k ? ph : 1 - ph)) / path.len, p = at(path, d);
         c.position.set(p.x - u.base[0], hAt(p.x, p.z) + u.bed + .3 - u.base[1], p.z - u.base[2]); c.rotation.y = p.a; }); } });
     stepViewSwap(); const uhr = new Date(), STD = hourOverride ?? uhr.getHours() + uhr.getMinutes() / 60 + uhr.getSeconds() / 3600;
+    feinStep(dt);
     for (const o of marks) if (o.visible && o.userData.tick) o.userData.tick(T, NIGHT, STD);   // bewegte Teile an Wahrzeichen (Zeitball, Laser)
     baumLod(); ARTEN.zeit.value += dt;
     // Menschen
@@ -4937,7 +4954,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     alive = false; geschlossen = true; cancelAnimationFrame(raf); clearInterval(timeTimer); try { snd.ac?.close(); } catch (e) {}
     removeEventListener("resize", resize); document.removeEventListener("visibilitychange", onVis);
     if (tour) { W.seen = W.built.length; W.dSeen = openD(); W.built.forEach(w => W.tier[w.id] = tierNow(w)); marks.forEach(o => { if (markDone(o.userData.mk) && !W.mk.includes(o.userData.mk.name)) W.mk.push(o.userData.mk.name); }); api.save(); }
-    const free = s => s.traverse(o => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach(m => { m.map?.dispose?.(); m.dispose(); }); });
+    const free = s => s.traverse(o => { o.geometry?.dispose(); if (o.material) [].concat(o.material).forEach(m => { m.map?.dispose?.(); m.normalMap?.dispose(); m.dispose(); }); });
     free(scene); Object.values(rooms).forEach(r => { free(r.sc); r.anim.tex.forEach(t => t.dispose()); });
     dispose.forEach(t => t.dispose()); renderer.dispose(); renderer.forceContextLoss?.();
     el.remove(); if (keep !== true) api.onClose();
