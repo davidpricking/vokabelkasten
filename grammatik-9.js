@@ -5,15 +5,15 @@
 (() => {
   const E = window.GRAMMAR && window.GRAMMAR.Englisch; if (!E) return;
   const P = (satz, wahl, warum) => ["pick", satz, wahl, warum], O = (satz, warum) => ["order", satz, warum];
-  const group = "Klasse 9 · Camden Town";
+  const group = "Klasse 9";
 
   const bands = [
-    { id: "ct9-1", group, label: "Theme 1 · Who do you think you are?", review: ["tensemix", "modaltenses"] },
-    { id: "ct9-2", group, label: "Theme 2 · A diverse family", review: ["pastperfect", "pastperfectprog", "comparison", "comparesent"] },
-    { id: "ct9-3", group, label: "Theme 3 · Human rights" },
-    { id: "ct9-4", group, label: "Theme 4 · Go with the flow", review: ["if3", "passive1", "reported", "reportedq", "reportedc"] },
-    { id: "ct9-5", group, label: "Theme 5 · Great expectations", review: ["comparison", "comparesent", "bareinf"] },
-    { id: "ct9-6", group, label: "Theme 6 · British voices", review: ["relative", "relative2", "contact", "gerund", "gerundprep"] }
+    { id: "ct9-1", group, label: "Kapitel 1", review: ["tensemix", "modaltenses"] },
+    { id: "ct9-2", group, label: "Kapitel 2", review: ["pastperfect", "pastperfectprog", "comparison", "comparesent"] },
+    { id: "ct9-3", group, label: "Kapitel 3" },
+    { id: "ct9-4", group, label: "Kapitel 4", review: ["if3", "passive1", "reported", "reportedq", "reportedc"] },
+    { id: "ct9-5", group, label: "Kapitel 5", review: ["comparison", "comparesent", "bareinf"] },
+    { id: "ct9-6", group, label: "Kapitel 6", review: ["relative", "relative2", "contact", "gerund", "gerundprep"] }
   ];
 
   const topics = [

@@ -46,8 +46,8 @@
     if (f < minF) miss.push(`${minF - f} ${minF - f === 1 ? "weibliches" : "weibliche"}`);
     return miss.length ? `Noch ${miss.join(" und ")} Nomen aus deinen Wörtern nötig` : "";
   }
-  const unitBand = (u, label) => ({ id: `ap1-${u}`, group: "Klasse 6 · À plus! 1", label });
-  F.bands.unshift(unitBand(1, "Unité 1"), unitBand(2, "Unité 2"));
+  const unitBand = (u, label) => ({ id: `ap1-${u}`, group: "Klasse 6", label });
+  F.bands.unshift(unitBand(1, "Kapitel 1"), unitBand(2, "Kapitel 2"));
 
   const T = [];
   // ---------- le, la, l', les ----------
