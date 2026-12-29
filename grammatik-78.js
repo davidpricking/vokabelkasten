@@ -7,16 +7,16 @@
   const P = (satz, wahl, warum) => ["pick", satz, wahl, warum], O = (satz, warum) => ["order", satz, warum];
 
   const bands = [
-    { id: "ct7-1", group: "Klasse 7 · Camden Town", label: "Theme 1 · On the move", review: ["ppsp"] },
-    { id: "ct7-2", group: "Klasse 7 · Camden Town", label: "Theme 2 · Welcome to Wales!", review: ["if12"] },
-    { id: "ct7-3", group: "Klasse 7 · Camden Town", label: "Theme 3 · Famous Brits" },
-    { id: "ct7-4", group: "Klasse 7 · Camden Town", label: "Theme 4 · Friendships", review: ["posspron", "whquestions", "pastquestions"] },
-    { id: "ct7-5", group: "Klasse 7 · Camden Town", label: "Theme 5 · The school exchange", review: ["connectives", "if2", "adverbscomp", "modalsubst"] },
-    { id: "ct8-1", group: "Klasse 8 · Camden Town", label: "Theme 1 · Welcome to River High!" },
-    { id: "ct8-2", group: "Klasse 8 · Camden Town", label: "Theme 2 · Wyoming" },
-    { id: "ct8-3", group: "Klasse 8 · Camden Town", label: "Theme 3 · New York", review: ["comparison", "comparesent"] },
-    { id: "ct8-4", group: "Klasse 8 · Camden Town", label: "Theme 4 · The American South", review: ["if2", "passive1"] },
-    { id: "ct8-5", group: "Klasse 8 · Camden Town", label: "Theme 5 · California" }
+    { id: "ct7-1", group: "Klasse 7", label: "Kapitel 1", review: ["ppsp"] },
+    { id: "ct7-2", group: "Klasse 7", label: "Kapitel 2", review: ["if12"] },
+    { id: "ct7-3", group: "Klasse 7", label: "Kapitel 3" },
+    { id: "ct7-4", group: "Klasse 7", label: "Kapitel 4", review: ["posspron", "whquestions", "pastquestions"] },
+    { id: "ct7-5", group: "Klasse 7", label: "Kapitel 5", review: ["connectives", "if2", "adverbscomp", "modalsubst"] },
+    { id: "ct8-1", group: "Klasse 8", label: "Kapitel 1" },
+    { id: "ct8-2", group: "Klasse 8", label: "Kapitel 2" },
+    { id: "ct8-3", group: "Klasse 8", label: "Kapitel 3", review: ["comparison", "comparesent"] },
+    { id: "ct8-4", group: "Klasse 8", label: "Kapitel 4", review: ["if2", "passive1"] },
+    { id: "ct8-5", group: "Klasse 8", label: "Kapitel 5" }
   ];
 
   const topics = [
