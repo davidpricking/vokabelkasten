@@ -249,6 +249,8 @@ await test("KI-Antwort: Kasten im Buch, Bekanntes fällt weg, Neues bleibt", asy
   await page.fill("#paste", "# Unit 1\nto go ; gehen ; ; #allgemein ; @v irr past=went pp=gone\n!!! FERTIG 1");
   await page.click("#parse");
   await page.click("#save");
+  await page.waitForSelector("#impGo", { timeout: 5000 });
+  await page.click("#impGo");
   await page.waitForSelector("#add");
   await page.click("#add");
   await page.fill("#paste", "# Unit 2\n## A\nto see ; sehen, verstehen ; ; #allgemein ; @v\n## Kasten\nto go ; fahren, gehen ; ; #allgemein ; @v\nto see ; sehen ; ; #allgemein ; @v\nto swim ; schwimmen ; ; #sport ; @v\n!!! FERTIG 4");
@@ -256,6 +258,8 @@ await test("KI-Antwort: Kasten im Buch, Bekanntes fällt weg, Neues bleibt", asy
   const note = await page.textContent("#rnote");
   ok(/schon bekannt: to go, to see\./.test(note) && !/⚠️/.test(note), "Hinweis nennt die weggelassenen Wörter, Zählung stimmt");
   await page.click("#save");
+  await page.waitForSelector("#impGo", { timeout: 5000 });
+  await page.click("#impGo");
   await page.waitForSelector("#add");
   const s = await langState(page);
   ok(s.cards.filter(c => c.unit === "Unit 2").map(c => c.en).join(",") === "to see,to swim", "neues Verb aus dem Kasten ist dabei");
