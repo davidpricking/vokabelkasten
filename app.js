@@ -2408,18 +2408,19 @@ function renderImport(prefill) {
     const fallback = $("#unitName").value.trim() || "Neue Unit", groups = new Map();
     const multi = unitsOf(good).length > 1;
     good.forEach(r => { const u = multi && r.unit || fallback; if (!groups.has(u)) groups.set(u, []); groups.get(u).push(r); });
-    let added = 0, parted = false;
+    const done = []; let parted = false;
     const had = new Set(cardsAll().map(c => c.unit)), l = L();
     groups.forEach((list, unit) => {
       // Mehrere neue Units (z. B. ein ganzes Buch) warten erst einmal; gleich danach tippt man an, wie weit die Klasse ist
       if (groups.size > 1 && !had.has(unit)) { l.paused = l.paused || []; if (!l.paused.includes(unit)) l.paused.push(unit); }
-      added += addCards(unit, list);
+      const k = addCards(unit, list); done.push({ unit, added: k, known: list.length - k });
       if (list.some(r => r.part)) { parted = true; bookOrder(unit, list); }   // mit Abschnitten: Reihenfolge wie in der Liste, damit „Wie weit seid ihr?“ stimmt
     });
     save(); reset();
-    const where = groups.size > 1 ? ` in ${groups.size} Units` : "";
-    toast(added ? `${added} Vokabeln übernommen${where}` : parted ? "Schon in der Unit. Abschnitte sind jetzt ergänzt." : "Diese Vokabeln sind schon in der Unit");
-    if (groups.size > 1) renderPos([...groups.keys()][0]); else renderHome();
+    const added = done.reduce((n, u) => n + u.added, 0), many = groups.size > 1;
+    renderImported({ units: done, stored: !$("#saveWarn"), title: `<b>${added} ${added === 1 ? "neues Wort ist" : "neue Wörter sind"}</b> in deinem Kasten.`,
+      note: !added && parted ? "Die Abschnitte aus dem Buch sind jetzt ergänzt." : "",
+      next: many ? "Weiter: Wie weit seid ihr?" : "Weiter", go: () => many ? renderPos(done[0].unit) : renderHome() });
   };
   if (rows.length) renderReview();
 }
@@ -2446,6 +2447,39 @@ function addCards(unit, list, book) {
   if (book) { dropSample(S, L()); ordCache = null; }
   dayLog().added += added;
   return added;
+}
+// Rückmeldung nach jedem Import: Balken und eine Zeile je Kapitel, dann die Summe. units: [{ book, unit, added, known }], known fehlt beim Einspielen.
+// Gespeichert ist vorher schon alles. Der Balken zählt nur durch, was angekommen ist: Wer die App mittendrin schließt, verliert nichts.
+function renderImported({ units, title, note, next, go, stored = true }) {
+  const sum = k => units.reduce((n, u) => n + (u[k] || 0), 0), added = sum("added"), known = sum("known"), all = Math.max(1, added + known);
+  const books = [...new Set(units.map(u => u.book || ""))], w = n => `${n} ${n === 1 ? "Wort" : "Wörter"}`;
+  const line = u => u.known == null ? w(u.added) : !u.added ? "nichts Neues" : `${u.added} neu${u.known ? `, ${u.known} schon da` : ""}`;
+  app.replaceChildren(h(`<div class="welcome imported"><h1 id="impTitle">Wörter kommen an …</h1>
+    <div class="bar" role="progressbar" aria-label="Import" aria-valuemin="0" aria-valuemax="100"><i style="width:0%"></i></div>
+    <p id="impCount" class="impcount" aria-live="off">0 von ${w(added + known)}</p>
+    <div id="impEnd" role="status"></div>
+    <section class="panel">${books.map(b => `${b || books.length > 1 ? `<h3>${esc(b || "Eigene Wörter")}</h3>` : ""}
+      <ul class="implist">${units.map((u, i) => (u.book || "") === b ? `<li data-imp="${i}"><span>${esc(u.unit || "Ohne Kapitel")}</span><b>${line(u)}</b></li>` : "").join("")}</ul>`).join("")}</section></div>`));
+  window.scrollTo(0, 0);
+  const li = books.flatMap(b => units.map((u, i) => (u.book || "") === b ? i : -1).filter(i => i >= 0)), bar = $(".imported .bar"), step = Math.min(140, 1600 / units.length);
+  let k = 0, seen = 0;
+  const end = () => {
+    $("#impTitle").textContent = !stored ? "Nicht gespeichert" : added ? "Geschafft! 🎉" : "Alles schon da";
+    $("#impCount").hidden = true;
+    $("#impEnd").replaceChildren(h(`<p>${!stored ? "Der Speicher auf diesem Gerät ist voll. Die neuen Wörter sind weg, sobald du die App schließt." : added ? title : "Diese Wörter waren schon in deinem Kasten. Es kam nichts Neues dazu."}${stored && added && known ? ` ${w(known)} ${known === 1 ? "war" : "waren"} schon da.` : ""}</p>${note && stored ? `<p>${note}</p>` : ""}
+      <button class="btn wide" id="impGo">${esc(next)}</button>`));
+    $("#impGo").onclick = go;
+  };
+  const tick = () => {
+    if (!bar.isConnected) return;
+    const u = units[li[k++]]; seen += u.added + (u.known || 0);
+    const pct = Math.round(k === li.length ? 100 : seen / all * 100);
+    bar.firstElementChild.style.width = pct + "%"; bar.setAttribute("aria-valuenow", pct);
+    $("#impCount").textContent = `${seen} von ${w(added + known)}`;
+    $(`[data-imp="${li[k - 1]}"]`).classList.add("on");
+    setTimeout(k < li.length ? tick : () => { if (bar.isConnected) end(); }, k < li.length ? step : 350);
+  };
+  if (units.length) setTimeout(tick, step); else end();
 }
 // Karten einer Unit in die Reihenfolge des Buchs bringen (wichtig für „Wir sind bei … bis Wort“), andere Karten bleiben, wo sie sind
 function bookOrder(unit, rows) {
@@ -2477,17 +2511,18 @@ function renderBook(p) {
   // Es kommt immer die ganze Unit. Neue Units stehen auf „nur fett“ (Lernwortschatz im Buch), umschalten geht auf der Startseite.
   $("#back").onclick = () => renderHome();
   $("#save").onclick = () => {
-    const lang = L(); let added = 0;
+    const lang = L(), done = [];
     lang.paused = lang.paused || []; const fat = new Set(lang.fat || []);
     // Es kommen immer alle Wörter in den Kasten; „nur fett“ blendet die übrigen aus und lässt sich auf der Startseite umschalten.
-    p.units.forEach(u => { const hadNf = cardsAll().some(c => c.unit === u.name && c.nf), k = addCards(u.name, u.rows, p.title); added += k;
+    p.units.forEach(u => { const hadNf = cardsAll().some(c => c.unit === u.name && c.nf), k = addCards(u.name, u.rows, p.title); done.push({ book: p.title, unit: u.name, added: k, known: u.rows.length - k });
       if (k && have.has(u.name)) bookOrder(u.name, u.rows);
       if (!hadNf && u.rows.some(r => r.nf)) fat.add(u.name);   // neu dazugekommene nicht fette Wörter starten ausgeblendet
       if (!have.has(u.name)) lang.paused.push(u.name); });
     lang.fat = [...fat];
     save();
-    toast(added ? `${added} Vokabeln übernommen` : "Diese Vokabeln sind schon in deinem Kasten");
-    renderPos(p.units[0].name);
+    const added = done.reduce((n, u) => n + u.added, 0);
+    renderImported({ units: done, stored: !$("#saveWarn"), title: `<b>${added} ${added === 1 ? "neues Wort ist" : "neue Wörter sind"}</b> in deinem Kasten.`,
+      next: "Weiter: Wie weit seid ihr?", go: () => renderPos(p.units[0].name) });
   };
   window.scrollTo(0, 0);
 }
@@ -3824,11 +3859,15 @@ function confirmRestore(chk) {
       LANG_ID = null;   // ab jetzt nichts mehr speichern, sonst überschreibt der alte Stand die eingespielte Sicherung vor dem Neuladen
       history.replaceState(null, "", location.pathname + location.search + "#l=" + encodeURIComponent(next));
       // Klare Meldung statt stillem Neuladen. Gespeichert ist schon alles, auch wenn man die App hier schließt.
-      app.replaceChildren(h(`<div class="welcome"><h1>Geschafft! 🎉</h1>
-        <section class="panel"><p><b>${a.words} Wörter</b> sind jetzt auf diesem Gerät.</p>
-        ${parts.some(x => x.s.langs.some(l => (l.paused || []).length && !l.pos)) && !a.inBox ? "<p>Es kommt noch kein Wort dran. Tippe gleich bei <b>„Wir sind bei“</b> auf <b>„einstellen“</b> und wähle, wo ihr im Buch seid.</p>" : ""}
-        <button class="btn wide" id="rsDone">Los geht’s</button></section></div>`));
-      $("#rsDone").onclick = () => location.reload(); window.scrollTo(0, 0);
+      const units = new Map();
+      parts.forEach(x => x.s.cards.forEach(c => {
+        const book = [parts.length > 1 ? x.app.name : "", c.book || ""].filter(Boolean).join(" · "), key = book + "|" + (c.unit || "");
+        if (!units.has(key)) units.set(key, { book, unit: c.unit || "", added: 0 });
+        units.get(key).added++;
+      }));
+      renderImported({ units: [...units.values()], title: `<b>${a.words} ${a.words === 1 ? "Wort ist" : "Wörter sind"}</b> jetzt auf diesem Gerät.`,
+        note: parts.some(x => x.s.langs.some(l => (l.paused || []).length && !l.pos)) && !a.inBox ? "Es kommt noch kein Wort dran. Tippe gleich bei <b>„Wir sind bei“</b> auf <b>„einstellen“</b> und wähle, wo ihr im Buch seid." : "",
+        next: "Los geht’s", go: () => location.reload() });
     } catch (err) { renderSettings("Diese Datei ist keine Sicherung des Vokabelkastens."); }
   };
 }

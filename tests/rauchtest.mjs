@@ -132,7 +132,7 @@ await test("Sicherung einspielen: prüfen, nachfragen, vorher sichern", async ({
   await page.click("#rsYes");
   ok(!!(await dl), "jetziger Stand wird vorher als Datei gesichert");
   ok(/30 Wörter/.test(await page.textContent("#app")), "klare Meldung nach dem Einspielen");
-  await page.click("#rsDone");
+  await page.click("#impGo");
   await page.waitForSelector("#go, .hero", { timeout: 8000 });
   await page.waitForTimeout(300);
   const s = JSON.parse((await store(page))["vokabelkasten.sprache.en"] || "null");
@@ -151,15 +151,15 @@ await test("iPhone: Einspielen bleibt in der App, Gelerntes wird vorher geteilt"
   const file = (level, n) => ({ name: "s.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ schema: 2, name: "Testkind", onboarded: true, cards: [...Array(n)].map((_, i) => ({ id: "k" + i, en: "word" + i, de: "Wort " + i, unit: "Unit 1", level, due: 0 })), log: {}, xp: 0 })) });
   const load = async f => { await page.click("#settings"); await page.setInputFiles("#importFile", f); await page.waitForSelector("#rsYes", { timeout: 3000 }); };
   await load(file(2, 30));
-  await page.click("#rsYes"); await page.waitForSelector("#rsDone", { timeout: 3000 });
+  await page.click("#rsYes"); await page.waitForSelector("#impGo", { timeout: 3000 });
   ok(downloads === 0 && await page.evaluate(() => window.geteilt) === 0, "nichts gelernt: keine Kopie, kein Download");
-  await page.click("#rsDone"); await page.waitForSelector("#go, .hero", { timeout: 8000 });
+  await page.click("#impGo"); await page.waitForSelector("#go, .hero", { timeout: 8000 });
   await load(file(0, 40));
   await page.evaluate(() => { window.abbruch = true; });
   await page.click("#rsYes"); await page.waitForSelector("#rsNote:not([hidden])", { timeout: 3000 });
   ok((await langState(page)).cards.length === 30, "Teilen abgebrochen: Lernstand bleibt unverändert");
   await page.evaluate(() => { window.abbruch = false; });
-  await page.click("#rsYes"); await page.waitForSelector("#rsDone", { timeout: 3000 });
+  await page.click("#rsYes"); await page.waitForSelector("#impGo", { timeout: 3000 });
   ok(await page.evaluate(() => window.geteilt) === 1 && downloads === 0, "Lernstand wird geteilt, dann erst eingespielt");
   ok((await langState(page)).cards.length === 40, "neuer Stand ist gespeichert");
 });
@@ -216,6 +216,11 @@ await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }
   ok(/4 Wörter in 2 Units/.test(await page.textContent("#rcount")), "4 Wörter in 2 Units erkannt");
   ok(!/⚠️/.test(await page.textContent("#rnote")), "Zählung des Chats stimmt");
   await page.click("#save");
+  ok((await langState(page)).cards.some(c => c.en === "bread"), "gespeichert, bevor der Balken fertig ist");
+  await page.waitForSelector("#impGo", { timeout: 5000 });
+  const zeilen = () => page.$$eval(".implist li", l => l.map(x => x.innerText.replace(/\s+/g, " ").trim()).join("|"));
+  ok(/^Unit 1 2 neu\|Unit 2 2 neu$/.test(await zeilen()) && /4 neue Wörter/.test(await page.textContent("#impEnd")), "Übersicht zeigt jedes Kapitel mit Anzahl");
+  await page.click("#impGo");
   await page.waitForSelector(".posunit", { timeout: 3000 });
   ok(/Wie weit seid ihr/.test(await page.textContent("#app")), "danach: „Wie weit seid ihr?“");
   const s = await langState(page);
@@ -224,6 +229,13 @@ await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }
   ok(s.cards.find(c => c.en === "lion").part === "A", "Abschnitt übernommen");
   const paused = (s.langs || []).flatMap(l => l.paused || []);
   ok(paused.includes("Unit 1") && paused.includes("Unit 2"), "neue Units warten, bis man den Stand antippt");
+  // Zweites Mal: Bekanntes wird als „schon da“ gezählt
+  const nochmal = async t => { await page.click("#back"); await page.click("#add"); await page.fill("#paste", t); await page.click("#parse"); await page.click("#save"); await page.waitForSelector("#impGo", { timeout: 5000 }); };
+  await nochmal("# Unit 1\nlion ; Löwe\n# Unit 2\napple ; Apfel\npear ; Birne");
+  ok(/^Unit 1 nichts Neues\|Unit 2 1 neu, 1 schon da$/.test(await zeilen()), "Übersicht trennt Neues und schon Bekanntes");
+  await page.click("#impGo"); await page.waitForSelector(".posunit", { timeout: 3000 });
+  await nochmal("# Unit 1\nlion ; Löwe\n# Unit 2\napple ; Apfel");
+  ok(/Alles schon da/.test(await page.textContent("#impTitle")), "nichts Neues: klare Meldung statt „Geschafft“");
 });
 
 await test("Spanisch: Grammatik passt sich dem Schulbuch an, Lernstand bleibt", async ({ page }) => {
