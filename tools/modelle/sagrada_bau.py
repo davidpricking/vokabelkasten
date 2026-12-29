@@ -22,9 +22,88 @@ def glas(seite, hell=.75):
     return lambda u, z: pal[int(zufall(round(u, 1), round(z, 1)) * len(pal))] * hell
 
 # ---------- Glockentürme: zwölf Rippen, dazwischen schräge Schallbretter in Spiralen, bunte Spitze ----------
-SPITZE = np.load(os.path.join(TEILE, 'spitze.npz')); SPITZE = (SPITZE['V'], SPITZE['F'], SPITZE['C'])     # Höhe 1, Mitte 0
+SCHRIFT = {'H': [(0, 0, 0, 1), (1, 0, 1, 1), (0, .5, 1, .5)], 'O': [(0, .1, 0, .9), (1, .1, 1, .9), (.05, 0, .95, 0), (.05, 1, .95, 1)], 'S': [(0, 0, .9, 0), (1, .08, 1, .45), (.1, .5, .9, .5), (0, .55, 0, .92), (.1, 1, 1, 1)],
+ 'A': [(0, 0, 0, .9), (1, 0, 1, .9), (.05, 1, .95, 1), (0, .45, 1, .45)], 'N': [(0, 0, 0, 1), (1, 0, 1, 1), (0, 1, 1, 0)], 'E': [(0, 0, 0, 1), (0, 0, 1, 0), (0, .5, .8, .5), (0, 1, 1, 1)], 'X': [(0, 0, 1, 1), (0, 1, 1, 0)],
+ 'C': [(0, .08, 0, .92), (.05, 0, 1, 0), (.05, 1, 1, 1)], 'L': [(0, 0, 0, 1), (0, 0, 1, 0)], 'I': [(.5, 0, .5, 1)], 'U': [(0, .08, 0, 1), (1, .08, 1, 1), (.05, 0, .95, 0)], 'T': [(.5, 0, .5, 1), (0, 1, 1, 1)]}   # Striche (u0, v0, u1, v1) je Buchstabe
+def wort(P, text, b, h, dick, farbe):
+    """Buchstaben untereinander; P(u, v) liefert den Punkt auf der Tafel, v zählt von oben"""
+    for i, c in enumerate(text):
+        for u0, v0, u1, v1 in SCHRIFT[c]:
+            p, q = np.array([(u0 - .5) * b, (i + .5 - (v0 - .5) * .74) * h]), np.array([(u1 - .5) * b, (i + .5 - (v1 - .5) * .74) * h]); d = q - p; L = np.linalg.norm(d); d /= L; k = np.array([-d[1], d[0]]) * dick / 2; p, q = p - d * dick / 2, q + d * dick / 2
+            E = [P(*x) for x in (p - k, q - k, q + k, p + k)]; g.dazu(E, [[0, 2, 1], [0, 3, 2]], farbe)
+ROSA, ORANGE, WEIN, SCHIEFER, SCHWARZ = map(H, ('#E58E86', '#E9854A', '#A5303C', '#8D8580', '#2B2725'))
+def turmspitze(x, y, z, w, bunt, r0=2.35):
+    """Spitze aus venezianischem Glasmosaik nach Fotos: Sternkranz, sechs Tafeln mit Hosanna / Excelsis, Zackenhelm, Ring mit runden Öffnungen, Bischofsschild mit Kreuz und Kugeln (25 m)"""
+    E = lambda a, r, h: np.array([x + r * math.cos(w + a), y + r * math.sin(w + a), z + h]); t6 = pi / 3; f1, f2 = ((ROSA, H('#F1C4B4')) if bunt else (ORANGE, ROSA))
+    R = lambda h: float(np.interp(h, (0, .8, 9, 12, 14.4, 15, 16.6, 17.2, 20.4), (r0, r0, 1.42, 1.1, .98, 1.14, 1.12, .82, .56)))
+    for k in range(12): p = E(k * pi / 6, r0 + .22, .35); c = (WEIN, H('#5E9CC2'), GOLD, GRUEN)[k % 4]; g.kugel(*p, .36, c, 7, 4); [g.stab(p, p + (E(k * pi / 6 + .001, r0 + .23, .35) - E(k * pi / 6, r0 + .22, .35)) * 0 + (np.cross([math.cos(w + k * pi / 6), math.sin(w + k * pi / 6), 0], [0, 0, 1]) * math.cos(j * 1.2566) + np.array([0, 0, 1]) * math.sin(j * 1.2566)) * .52, .16, .03, 4, WEISS) for j in range(5)]
+    pal = [H(c) for c in (('#C98F86', '#B9A48E', '#D9B7A6', '#A9A48F') if bunt else ('#B7B59A', '#9FAF93', '#CFC3A6', '#C08E7C'))]
+    for k in range(6):                                                                                  # Sechseck-Kegel, Fischgrätmosaik in den Feldern
+        a0, a1 = (k - .5) * t6, (k + .5) * t6; Q = lambda u, h: E(a0, R(h), h) * (1 - u) + E(a1, R(h), h) * u
+        for j in range(13):
+            for i in range(4):
+                h0, h1 = .8 + 8.2 * j / 13, .8 + 8.2 * (j + 1) / 13; z0, z1 = ((.26, 0) if i % 2 else (0, .26)); u0, u1 = i / 4, (i + 1) / 4; F = lambda u, h, e: Q(u, max(.8, min(9, h + e))); g.viereck(F(u0, h0, z0), F(u1, h0, z1), F(u1, h1, z1), F(u0, h1, z0), pal[(j + (i // 2) * 2) % 4])
+        m = k * t6 + t6 / 2; bb = lambda h: .5 if h < 4 else .44; c, s_ = math.cos(w + m), math.sin(w + m); quer = np.array([-s_, c, 0])   # Tafel auf der Kante mit Schriftzug, unten dicker
+        T = lambda u, v, d=.34: E(m, R(9 - v) + d + .1 * v / 8, 9 - v) + quer * u
+        for (u0, d0), (u1, d1) in (((-.5, -.3), (-.5, .3)), ((-.5, .3), (.5, .3)), ((.5, .3), (.5, -.3))): g.viereck(T(u0, 7.9, d0), T(u1, 7.9, d1), T(u1, -.5, d1), T(u0, -.5, d0), SCHIEFER * 1.1)
+        g.viereck(T(-.5, -.5, .3), T(.5, -.5, .3), T(.5, -.5, -.3), T(-.5, -.5, -.3), WEISS); wort(T, 'HOSANNA' if k % 2 else 'EXCELSIS', .56, 7.5 / (7 if k % 2 else 8), .17, WEISS)
+        # Zackenhelm: weiße Dreiecke über den Kanten, dazwischen Wein und Schiefer
+        b0, b1 = m - t6 / 2, m + t6 / 2; A, B, C = E(b0, R(9) + .16, 9), E(b1, R(9) + .16, 9), E(m, R(12) + .1, 12.2); M0 = E(m, R(9) + .2, 9); D0, D1 = E(b0, R(12) + .1, 12.2), E(b1, R(12) + .1, 12.2)
+        g.dreieck(A, M0, D0, SCHWARZ * 1.6); g.dreieck(M0, C, D0, WEISS); g.dreieck(M0, D1, C, WEISS); g.dreieck(M0, B, D1, SCHWARZ * 1.6)
+        A2, B2, C2 = E(b0, 1.3, 10.9), E(b1, 1.3, 10.9), E(m, 1.2, 12.3); U0, U1 = E(b0, 1.1, 14.4), E(b1, 1.1, 14.4); g.viereck(D0, C, E(m, 1.05, 14.4), U0, WEISS); g.viereck(C, D1, U1, E(m, 1.05, 14.4), WEISS); P0 = E(b0 + .12, 1.32, 12.5); g.dreieck(P0, E(b1 - .12, 1.32, 12.5), E(m, 1.2, 13.9), f1 * .95 if k % 2 else WEIN)
+        for j in range(9): t = j / 8; g.dreh(*(M0 * (1 - t) + D0 * t)[:2], [(.02, M0[2] * (1 - t) + D0[2] * t - .11), (.12, M0[2] * (1 - t) + D0[2] * t), (.02, M0[2] * (1 - t) + D0[2] * t + .11)], 4, SCHWARZ, w + m, deckel=False); g.dreh(*(M0 * (1 - t) + D1 * t)[:2], [(.02, M0[2] * (1 - t) + D1[2] * t - .11), (.12, M0[2] * (1 - t) + D1[2] * t), (.02, M0[2] * (1 - t) + D1[2] * t + .11)], 4, SCHWARZ, w + m, deckel=False)
+        for j in range(14): h = 12.4 + j * .56; p = E(b0, R(h) + .1, h); g.dreh(p[0], p[1], [(.02, p[2] - .1), (.11, p[2]), (.02, p[2] + .1)], 4, SCHWARZ, w + b0, deckel=False)
+    g.dreh(x, y, [(1.0, z + 14.2), (1.3, z + 14.7), (1.36, z + 15.6), (1.28, z + 16.5), (.86, z + 17.1)], 18, f1, w); 
+    for k in range(18): p = E(k * pi / 9, 1.37, 14.6 + .1 * (k % 2)); g.kugel(*p, .15, f2 if k % 2 else WEIN, 5, 3); p = E(k * pi / 9, 1.3, 16.65); g.kugel(*p, .13, WEIN if k % 2 else f2, 5, 3)
+    for k in range(4):                                                                                  # runde Öffnungen, golden gefasst
+        a = pi / 4 + k * pi / 2; n = np.array([math.cos(w + a), math.sin(w + a), 0]); q = np.array([-n[1], n[0], 0]); M = E(a, 1.36, 15.6); K = lambda r, d: [M + n * d + (q * math.cos(j * pi / 6) + np.array([0, 0, 1]) * math.sin(j * pi / 6)) * r for j in range(12)]; A, B = K(.62, .06), K(.46, .2)
+        for j in range(12): g.viereck(A[j], A[(j + 1) % 12], B[(j + 1) % 12], B[j], GOLD)
+        g.dazu(K(.47, .12) + [M + n * .12], [[j, (j + 1) % 12, 12] for j in range(12)], GOLD * 1.05 if k == 0 else SCHWARZ)
+    for k in range(6):                                                                                  # Hals mit schrägen Farbstreifen
+        a0, a1 = (k - .5) * t6, (k + .5) * t6
+        for j in range(8): h0, h1 = 16.9 + .44 * j, 16.9 + .44 * (j + 1); g.viereck(E(a0, R(h0), h0), E(a1, R(h0), h0 + .3), E(a1, R(h1), h1 + .3), E(a0, R(h1), h1), WEISS if (j + k) % 2 else (f1 if j % 4 < 2 else f2))
+    g.dreh(x, y, [(.56, z + 20.3), (.8, z + 20.7), (.62, z + 21.3), (.5, z + 21.9)], 10, GOLD, w)
+    n = np.array([math.cos(w), math.sin(w), 0]); q = np.array([-n[1], n[0], 0]); e = np.array([0, 0, 1.]); M = np.array([x, y, z + 23.0]); K = lambda r, d, m=24: [M + n * d + (q * math.cos(j * 2 * pi / m) + e * math.sin(j * 2 * pi / m)) * r for j in range(m)]
+    for sg in (1, -1):                                                                                  # Schild: auf beiden Seiten rot mit goldenem Kreuz aus vier Trichtern
+        R0, R1 = K(1.62, .0), K(1.5, .3 * sg)
+        for j in range(24): (g.viereck(R0[j], R0[(j + 1) % 24], R1[(j + 1) % 24], R1[j], WEIN) if sg > 0 else g.viereck(R0[(j + 1) % 24], R0[j], R1[j], R1[(j + 1) % 24], WEIN))
+        g.dazu(R1 + [M + n * .36 * sg], [[j, (j + 1) % 24, 24][::sg] for j in range(24)], WEIN * 1.08)
+        for j in range(4):
+            d = q * math.cos(j * pi / 2) + e * math.sin(j * pi / 2); v = np.cross(n * sg, d); O = lambda l, b, h: M + d * l + v * b + n * sg * h; A = [O(.25, -.16, .44), O(1.36, -.46, .4), O(1.36, .46, .4), O(.25, .16, .44)]; I = [O(.3, 0, .5), O(1.3, -.2, .62), O(1.3, .2, .62)]
+            g.dazu(A + I, [[0, 1, 5], [0, 5, 4], [4, 5, 6], [4, 6, 3], [6, 2, 3], [1, 2, 6], [1, 6, 5]], GOLD * 1.08); g.viereck(O(.2, -.1, .64), O(1.0, -.05, .64), O(1.0, .05, .64), O(.2, .1, .64), GOLD * .6)
+        g.stab(M + n * sg * .3 - e * 1.9, M + n * sg * .56 + e * .1, .3, .2, 6, WEISS)
+    for j in range(15): a = pi / 2 + 2 * pi * j / 15; r = .36 if j == 0 else .3 if j % 2 else .24; g.kugel(*(M + (q * math.cos(a) + e * math.sin(a)) * (1.72 + r * .55)), r, WEISS, 8, 5)
+    g.dreh(x + n[0] * .1, y + n[1] * .1, [(.52, z + 20.9), (.6, z + 21.4), (.3, z + 22)], 6, WEIN, w)
+def falten(x, y, z, h, farbe, w=0, arm=.3, samen=0., haupt=1, eckig=False, beug=0.):
+    """stehende Gewandfigur: Kleid mit Falten, Standbein, umgelegter Mantel, Ärmel, Hände, Kopf mit Haar, Bart oder Tuch (haupt 1, 2, 3); eckig = harte Kanten wie bei Subirachs"""
+    c, s = math.cos(w), math.sin(w); sw = lambda t: .035 * math.sin(2.6 * t + samen); D = lambda p: np.array([x + h * (c * (p[0] + beug * p[2] ** 2) - s * (p[1] + sw(p[2]))), y + h * (s * (p[0] + beug * p[2] ** 2) + c * (p[1] + sw(p[2]))), z + h * p[2]]); n = 9 if eckig else 22
+    def netz(P, nn, C, zu=True):
+        P = np.array(P).reshape(-1, nn, 3); C = np.broadcast_to(np.asarray(C, float), (P.size // 3, 3)).reshape(-1, nn, 3); m = len(P) - 1; F = [f for i in range(m) for k in range(nn if zu else nn - 1) for f in ([i * nn + k, i * nn + (k + 1) % nn, (i + 1) * nn + (k + 1) % nn], [i * nn + k, (i + 1) * nn + (k + 1) % nn, (i + 1) * nn + k])]
+        P, C = P.reshape(-1, 3), C.reshape(-1, 3)
+        if eckig: F = np.array(F); P, C, F = P[F].reshape(-1, 3), C[F].reshape(-1, 3), np.arange(F.size).reshape(-1, 3)
+        g.dazu(P, F, C)
+    PR = [(0, .145, .165), (.03, .145, .175), (.14, .125, .155), (.27, .112, .14), (.42, .108, .13), (.55, .1, .128), (.66, .108, .145), (.74, .1, .158), (.785, .08, .135), (.815, .05, .075), (.835, .04, .046), (.87, .037, .042)]; V, C = [], []
+    for t, a, b in PR:
+        fa = max(0, 1 - t / .76) ** .55
+        for k in range(n): q = 2 * pi * k / n; r = 1 + (.03 if eckig else 1) * fa * (.13 * math.sin(7 * q + samen + 3 * t) + .07 * math.sin(11 * q + 2 * samen - 5 * t)); knie = .035 * math.exp(-((t - .33) / .13) ** 2) * max(0, math.cos(q - .6 * math.cos(samen * 5))); V.append(D((a * r * math.cos(q) + knie, b * r * math.sin(q), t))); C.append(farbe * (.76 + .26 * min(1, max(0, (r - .86) * 3.4))))
+    netz(V, n, C)
+    if not eckig or haupt == 3:                                                                         # Mantel: offene Schale um Rücken und Schultern, vorn schräg gerafft
+        V, C, m, sg = [], [], 17, 1 if math.sin(samen * 9) > 0 else -1
+        for i in range(8):
+            t = .1 + .69 * i / 7; a, b = (float(np.interp(t, [p[0] for p in PR], [p[e] for p in PR])) for e in (1, 2)); auf = .55 + .75 * (1 - i / 7)
+            for k in range(m): q = pi + (k / (m - 1) * 2 - 1) * (pi - auf * (1 if (k > m / 2) == (sg > 0) else .35)); f = 1.13 + .07 * math.sin(6 * q + 4 * t + samen) * (1 - t) + .05 * (1 - t); V.append(D((a * f * math.cos(q), b * f * math.sin(q), t + .05 * math.cos(q) * (1 - t)))); C.append(farbe * (.84 + .1 * math.sin(6 * q + 4 * t + samen)))
+        netz(V, m, C, False); netz([v for i in range(8) for v in V[i * m:(i + 1) * m][::-1]], m, farbe * .55, False)
+    kn = .02 * math.sin(samen); K = lambda dx, dy, dz, a, b, e, f, nn=10, m=7: netz([D((dx + a * math.sin(pi * i / m) * math.cos(2 * pi * k / nn), dy + b * math.sin(pi * i / m) * math.sin(2 * pi * k / nn), dz - e * math.cos(pi * i / m))) for i in range(m + 1) for k in range(nn)], nn, f)
+    e = dict(nn=5, m=4) if eckig else {}
+    K(.016, kn, .912, .058, .05, .074, farbe * 1.05, **e); K(.072, kn, .908, .012, .011, .022, farbe * 1.05, 5, 4)      # Gesicht, Nase
+    if haupt == 3: K(-.016, kn, .915, .078, .076, .1, farbe * .92, **e)                                   # Kopftuch
+    else: K(-.016, kn, .93, .066, .064, .074, farbe * .8, **e)
+    if haupt == 2: K(.052, kn, .862, .034, .036, .052, farbe * .86, **e)
+    for sg in (1, -1):
+        ho = arm if sg > 0 else arm * .4 + .05; a, b, e = D((0, .145 * sg, .745)), D((.06, .18 * sg, .58 + ho * .12)), D((.17, .05 * sg, .6 + ho * .3)); k = 5 if eckig else 8; g.stab(a, b, .056 * h, .054 * h, k, farbe * .97, glatt=not eckig); g.stab(b, e, .056 * h, .046 * h, k, farbe, glatt=not eckig); g.stab(e, e + (e - b) * .3, .024 * h, .014 * h, 5, farbe * 1.07)
+        if not eckig: g.stab((b + e) / 2, (b + e) / 2 + (0, 0, -.17 * h), .052 * h, .01 * h, 6, farbe * .9)
 def glockenturm(x, y, hoch, stein, rippe, fuss=0, dreh=0):
-    hs = 25.; z1 = hoch - hs; R = lambda z: 3.75 - .1 * max(0, z - 20) / 20 if z < 40 else 3.65 - 1.75 * ((z - 40) / (z1 - 40)) ** 1.7   # Umriss: unten gerade, oben paraboloid
+    hs = 25.; z1 = hoch - hs; R = lambda z: 3.75 - .1 * max(0, z - 20) / 20 if z < 40 else 3.65 - 1.45 * ((z - 40) / (z1 - 40)) ** 1.7   # Umriss: unten gerade, oben paraboloid
     zs = [fuss, 14, 26, 34, 42, 50, 58, 66, 74, *([82] if z1 > 84 else []), z1]
     g.dreh(x, y, [(R(z) - .62, z) for z in zs], 12, INNEN, pi / 12 + dreh)
     g.dreh(x, y, [(R(fuss) + .05, fuss), (R(24) + .05, 24), (R(24) - .6, 24.4)], 12, stein, pi / 12 + dreh, glatt=False, deckel=False)
@@ -42,7 +121,7 @@ def glockenturm(x, y, hoch, stein, rippe, fuss=0, dreh=0):
             g.viereck(A, B, C, D, stein); g.viereck(A - e * .22, B - e * .22, B, A, stein * 1.04); z += 1.7 if z < 60 else 1.45
     for z in (24, 46, 62, z1 - .7): g.dreh(x, y, [(R(z) - .1, z - .3), (R(z) + .42, z), (R(z) + .42, z + .45), (R(z) - .1, z + .75)], 24, stein * 1.03, deckel=False)
     g.dreh(x, y, [(R(z1), z1), (1.6, z1 + 1.2)], 12, stein)
-    g.netz(SPITZE, lambda V: V * hs * np.array([1.05, 1.05, 1]) @ np.array([[math.cos(dreh), math.sin(dreh), 0], [-math.sin(dreh), math.cos(dreh), 0], [0, 0, 1]]) + [x, y, z1 + .2])
+    turmspitze(x, y, z1 + .3, dreh, hoch > 100 if x > 0 else hoch < 110, R(z1) + .3)
 GT = [(33.9, -15.3, 98), (33.9, -8.0, 107), (33.9, 7.4, 107), (33.9, 14.9, 98)]; PT = [(-35.8, -14.3, 107), (-35.8, -7.2, 112), (-35.8, 6.9, 112), (-35.8, 14.1, 107)]
 for i, (x, y, h) in enumerate(GT): glockenturm(x, y, h, ALT * 1.04, ALT2 * 1.02, dreh=pi / 2 * (0 if i < 2 else 2))
 for i, (x, y, h) in enumerate(PT): glockenturm(x, y, h, PASS, NEU2, dreh=pi / 2 * (0 if i < 2 else 2))
@@ -121,16 +200,36 @@ def giebelwand(a, b, z0, traufe, spitze, oeffn, stein, gl, obst=None, gr=.9):
 def dachkeil(a, b, tiefe, traufe, spitze, farbe):                                                      # Satteldach hinter einem Giebel
     a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); n = np.array([d[1], -d[0]]) * -tiefe; m = (a + b) / 2
     A, B, M = (*a, traufe), (*b, traufe), (*m, spitze); A2, B2, M2 = (*(a + n), traufe), (*(b + n), traufe), (*(m + n), spitze); g.viereck(A, M, M2, A2, farbe); g.viereck(M, B, B2, M2, farbe)
+BLAUGLAS = lambda u, z: H('#2F7FA6') * (.75 + .4 * zufall(round(u, 1), round(z, 1)))                      # von außen wirken die Fenster der Morgenseite blau
 J = 7.5; YJ = [-54 + J * k for k in range(6)]
-gross = lambda L: [lanzette(L / 2 - 1.55, 4.5, 1.5, 6.2), lanzette(L / 2 + 1.55, 4.5, 1.5, 6.2), oval(L / 2, 12.2, .95, .95, 10)] + rosette(L / 2, 25.2, 2.3, 10) + [lanzette(L / 2 + q, 15, 1.15, 6.6) for q in (-1.9, 0, 1.9)] + [oval(L / 2, 30.6, .7, 1.1, 8)]
-hochsch = lambda L: rosette(L / 2, 53.6, 2.5, 12) + [lanzette(L / 2 + q, 46.6, 1.0, 3.6) for q in (-1.7, 0, 1.7)] + [oval(L / 2, 59.4, .75, 1.3, 8)]
+klein = lambda L, z, q, r=.34: [oval(L / 2 + k * q, z, r, r, 8) for k in (-1, 1)]
+gross = lambda L: [lanzette(L / 2 - 1.55, 3.6, 1.5, 6.2), lanzette(L / 2 + 1.55, 3.6, 1.5, 6.2)] + [lanzette(L / 2 + q, 13.6, .74, 3.7) for q in (-2.75, -1.45, 1.45, 2.75)] + [oval(L / 2, 23.4, 1.15, 2.0, 16)] + klein(L, 20.4, 2.35) + klein(L, 25.8, 2.0, .28) + [oval(L / 2, 31.4, .5, .9, 8)]
+hochsch = lambda L: [oval(L / 2, 51.6, 1.25, 2.2, 16)] + klein(L, 47.2, 2.45, .4) + [lanzette(L / 2 + q, 39.6, 1.0, 3.8) for q in (-.95, .95)] + [[(L / 2 - .85, 60.2), (L / 2 + .85, 60.2), (L / 2, 65.2)]]
+def flaeche(a, b):                                                                                      # Wandkoordinaten: P(u, z, vor)
+    a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); n = np.array([d[1], -d[0]]); return lambda u, z, t=0: np.array([*(a + d * u + n * t), z])
+def bluete(P, u, z, a, b, n, lang, dick, farbe):
+    """steinerne Blütenblätter rings um ein ovales Fenster: je Blatt ein Keil mit Grat"""
+    for ring, (l, m, dr) in enumerate(((lang, n, 0), (lang * .6, n, .5))):
+        for k in range(m):
+            w = pi / 2 + 2 * pi * (k + dr) / m; dw = pi / m * (1.02 if ring == 0 else .8); K = lambda ww, f, t: P(u + (a + f) * math.cos(ww), z + (b + f) * math.sin(ww), t); L = l * (1 + .22 * math.sin(w)); I0, I1, S0, S1, G, T = K(w - dw, .06, .1), K(w + dw, .06, .1), K(w - dw * .8, L * .72, .03), K(w + dw * .8, L * .72, .03), K(w, L * .55, dick * (1 - .3 * ring)), K(w, L, dick * .5)
+            g.dazu([I0, I1, S0, S1, G, T], [[0, 4, 1], [0, 2, 4], [2, 5, 4], [4, 5, 3], [4, 3, 1]], farbe * (1.03 if ring == 0 else .93))
+def gewunden(x, y, z0, z1, r, farbe, n=12, m=22, gang=3):                                              # gedrehte Säule mit Kapitell
+    V = [(x + r * (1 + .26 * math.cos(3 * (2 * pi * k / n) - gang * 2 * pi * i / m)) * math.cos(2 * pi * k / n), y + r * (1 + .26 * math.cos(3 * (2 * pi * k / n) - gang * 2 * pi * i / m)) * math.sin(2 * pi * k / n), z0 + (z1 - z0) * i / m) for i in range(m + 1) for k in range(n)]
+    g.dazu(V, [f for i in range(m) for k in range(n) for f in ([i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n], [i * n + k, (i + 1) * n + (k + 1) % n, (i + 1) * n + k])], farbe); g.dreh(x, y, [(r, z0 - .1), (r * 1.7, z0 + .3), (r * 1.1, z0 + .8)], 8, farbe); g.dreh(x, y, [(r * 1.05, z1 - 1), (r * 1.8, z1 - .1), (r * 1.8, z1 + .3)], 8, farbe)
+def sprossen(P, u, z, a, b, farbe):
+    for q in (-.36, .36): g.stab(P(u + q * a, z - b * .92, -.38), P(u + q * a, z + b * .92, -.38), .05, .05, 4, farbe)
+    for q in (-.5, 0, .5): g.stab(P(u - a * .86, z + q * b, -.38), P(u + a * .86, z + q * b, -.38), .05, .05, 4, farbe)
 for sg in (1, -1):
     for k in range(5):
         y0, y1 = YJ[k], YJ[k + 1]; xa = 22.5 * sg; a, b = ((xa, y0), (xa, y1)) if sg > 0 else ((xa, y1), (xa, y0)); a2 = [(p[0], p[1]) for p in (a, b)]
-        giebelwand(a2[0], a2[1], 0, 30, 35.5, gross, NEU, glas(sg), k + (0 if sg > 0 else 3)); dachkeil(a2[0], a2[1], 9.5, 30, 35.5, NEU * .93)
-        xh = 9.2 * sg; a3 = ((xh, y0), (xh, y1)) if sg > 0 else ((xh, y1), (xh, y0)); giebelwand(a3[0], a3[1], 34, 58, 64, hochsch, NEU, glas(sg)); dachkeil(a3[0], a3[1], 9.2, 58, 64, NEU * .95)
+        giebelwand(a2[0], a2[1], 0, 30, 37.5, gross, NEU, BLAUGLAS if sg > 0 else glas(sg), k + (0 if sg > 0 else 3)); dachkeil(a2[0], a2[1], 9.5, 30, 37.5, NEU * .93); P = flaeche(*a2); bluete(P, J / 2, 23.4, 1.15, 2.0, 12, 1.9, .5, NEU * 1.03); sprossen(P, J / 2, 23.4, 1.15, 2.0, NEU2)
+        p = P(J / 2, 13.1, .75); falten(*p, 3.6, NEU * 1.04, 0 if sg > 0 else pi, zufall(k, sg), k * 2.1 + sg, 1 + k % 2); g.dreh(p[0], p[1], [(.2, 11.9), (.75, 12.9), (.75, 13.15)], 8, NEU2); q = P(J / 2, 18, .5); g.dreh(q[0], q[1], [(.85, 17.1), (.6, 17.7), (.1, 18.9)], 6, NEU2, glatt=False)      # Heiliger mit Baldachin
+        for e in (-1, 1):
+            for t in (.12, .32, .52, .72): g.kugel(*P(J / 2 + e * J / 2 * (1 - t), 29.7 + 7.8 * t, .5), .42, NEU * .97, 6, 4)      # Knollen auf den Giebelkanten
+        for u in np.arange(.5, J, .93): g.dreh(*P(u, 12.1, .06)[:2], [(.02, 11.85), (.2, 12.1), (.02, 12.35)], 6, H('#5A5A55'), deckel=False)
+        xh = 9.2 * sg; a3 = ((xh, y0), (xh, y1)) if sg > 0 else ((xh, y1), (xh, y0)); giebelwand(a3[0], a3[1], 34, 56, 68.5, hochsch, NEU, BLAUGLAS if sg > 0 else glas(sg)); dachkeil(a3[0], a3[1], 9.2, 56, 68.5, NEU * .95); P = flaeche(*a3); bluete(P, J / 2, 51.6, 1.25, 2.2, 14, 2.3, .7, NEU * 1.06); sprossen(P, J / 2, 51.6, 1.25, 2.2, NEU2)
         for yy in ([y0] if k else [y0 + .2]) + ([y1 - .2] if k == 4 else []):                          # Strebepfeiler mit Fialen, Strebebögen
-            g.kasten(xa + .5 * sg, yy, 0, 1.7, 1.1, 33, NEU2, keil=.8); g.dreh(xa + .5 * sg, yy, [(.75, 33), (.5, 36), (.75, 36.6), (.08, 41)], 6, NEU, glatt=False)
+            g.kasten(xa + .5 * sg, yy, 0, 1.7, 1.1, 11.6, NEU2, keil=.95); gewunden(xa + .75 * sg, yy, 11.6, 30.4, .55, NEU2); g.dreh(xa + .5 * sg, yy, [(.75, 30.6), (.5, 34), (.75, 34.6), (.08, 40)], 6, NEU, glatt=False)
             P = [(xa - .4 * sg, 31.5), (17 * sg, 38), (12.5 * sg, 42.5), (9.4 * sg, 45)]
             for (p0, z0), (p1, z1) in zip(P, P[1:]): g.stab((p0, yy, z0), (p1, yy, z1), .5, .5, 5, NEU2)
             g.stab((9.35 * sg, yy, 34), (9.35 * sg, yy, 60), .55, .4, 6, NEU2); g.dreh(9.35 * sg, yy, [(.5, 60), (.65, 61), (.05, 65)], 6, NEU, glatt=False)
@@ -200,22 +299,31 @@ def tropfstein(y0, y1, z0, ztrauf, zspitz, x, tief, ny, nz, farbe, samen, loch=N
             if loch and loch(mi[1], mi[2]): continue
             F += [[a, a + 1, a + ny + 2], [a, a + ny + 2, a + ny + 1]]
     g.dazu(V, F, C)
-def figur(x, y, z, h, farbe, w=0, arm=0):                                                               # Gewandfigur mit Kopf, Blick nach w
-    c, s = math.cos(w), math.sin(w); g.dreh(x, y, [(.23 * h, z), (.17 * h, z + .45 * h), (.2 * h, z + .72 * h), (.07 * h, z + .83 * h)], 7, farbe, w, rx=.85); g.kugel(x + c * .03 * h, y + s * .03 * h, z + .91 * h, .085 * h, farbe * 1.04, 7, 5)
-    for sg in (1, -1): g.stab((x - s * .17 * h * sg, y + c * .17 * h * sg, z + .72 * h), (x + c * .2 * h - s * .1 * h * sg, y + s * .2 * h + c * .1 * h * sg, z + (.52 + arm * .3) * h), .05 * h, .035 * h, 5, farbe)
-S = np.load(os.path.join(TEILE, 'portal.npz')); g.netz((S['V'], S['F'], S['C']))                        # Portal der Liebe, schon in Kirchen-Koordinaten
+figur = lambda x, y, z, h, farbe, w=0, arm=0: falten(x, y, z, h, farbe, w, arm, 1.7 * y + z, 1 + int(z) % 2)
+S = np.load(os.path.join(TEILE, 'portal.npz')); g.fern = True; g.netz((S['V'], S['F'], S['C'])); g.fern = False                        # Portal der Liebe, schon in Kirchen-Koordinaten
 XG = 36.4
 g.wand((XG - 2.2, -19.5), (XG - 2.2, 19.5), [(0, 0), (39, 0), (39, 22), (30, 33), (19.5, 46), (9, 33), (0, 22)], [rechteck(16.7, 22.3, .1, 6.6)], ALT * .9, H('#3E4A3C'), 1.6)
-for sg, samen in ((1, 1.7), (-1, 4.2)):                                                                 # Portal des Glaubens und Portal der Hoffnung
-    ym = 13.4 * sg; tropfstein(ym - 5.2, ym + 5.2, 0, 15, 29, XG + 1.35, 2.4, 34, 62, ALT, samen, lambda y, z: abs(y - ym) < 1.95 * (1 if z < 5.6 else max(0, 1 - (z - 5.6) / 3.2)) and z < 8.8)
-    g.wand((XG + 1.42, ym - 2.6), (XG + 1.42, ym + 2.6), lanzette(2.6, 0, 5, 9.4), [rechteck(1.0, 2.35, .1, 4.8), rechteck(2.85, 4.2, .1, 4.8)] + rosette(2.6, 6.6, .95, 8), ALT * .92, H('#39463A'), .06)
-    for q, z, h in ((-3.3, 6, 2.6), (3.3, 6, 2.6), (-1.1, 9.6, 2.5), (1.1, 9.6, 2.5), (0, 13.6, 2.4), (-2.6, 11.2, 2), (2.6, 11.2, 2), (0, 18.2, 2)): figur(XG + 3.5, ym + q, z, h, NEU * .98, 0, zufall(q, z)); g.dreh(XG + 3.4, ym + q, [(.3, z - .8), (.75, z - .1), (.75, z)], 7, ALT)
-    for q in (-2.7, 2.7): g.stab((XG + 3.2, ym + q, 0), (XG + 3.2, ym + q, 6.2), .42, .36, 8, ALT2, ((.06, .55), (.12, .4), (.92, .4), (.97, .6)))
-    g.dreh(XG - .2, ym, [(.8, 28), (.5, 30.5), (1.1, 31.5), (.1, 34)], 7, NEU, glatt=False)
-tropfstein(-7.8, 7.8, 22.6, 27, 42, XG + 1.2, 2.6, 44, 52, ALT, 2.9)
+RL = np.load(os.path.join(TEILE, 'seiten.npz'))                                                         # Seitenportale und Giebel aus sagrada_relief.py: hier grob, in der Nähe fein
+g.fern = True
+for k in range(3): g.netz((RL[f'V{k}'] - [.06, 0, 0], RL[f'F{k}'], RL[f'C{k}']))
+for GP in (np.load(os.path.join(TEILE, n)) for n in ('gruppen.npz', 'passion.npz')):                        # Figurengruppen beider Fassaden aus sagrada_gruppen.py
+  for k in range(len(GP.files) // 3): g.netz((GP[f'V{k}'], GP[f'F{k}'], GP[f'C{k}']))
+g.fern = False
+def vorn(k, y, z):                                                                                      # vorderster Punkt des Reliefs an einer Stelle
+    h, o = RL[f'h{k}'], RL[f'o{k}']; i, j = int((y - o[0]) / .1), int((z - o[1]) / .1); return 37.4 + float(h[min(max(j, 0), len(h) - 1), min(max(i, 0), h.shape[1] - 1)])
+FS = H('#F2D6A2'); GRUENSPAN = H('#4F8E78')
+def posaune(x, y, z, r):                                                                                # Engel mit langer Bronzeposaune
+    falten(x, y, z, 2.7, FS, .5 * r, .9, y); fluegel(x - .1, y, z + 1.9, pi, 1.3, FS * .97); g.stab((x + .25, y + .1 * r, z + 2.42), (x + 1.6, y + 3.0 * r, z + 2.9), .045, .06, 6, GRUENSPAN); g.stab((x + 1.6, y + 3.0 * r, z + 2.9), (x + 1.78, y + 3.35 * r, z + 2.95), .07, .22, 8, GRUENSPAN)
+def sockel(k, y, z, b=.55): x = vorn(k, y, z) ; g.dreh(x + .1, y, [(.06, z - .75), (.2, z - .6), (.24, z - .42), (b * .8, z - .2), (b, z - .12), (b, z)], 12, ALT * .96); return x + .15
+for ym in (-13.4, 13.4): g.wand((XG + 1.5, ym - 2.3), (XG + 1.5, ym + 2.3), lanzette(2.3, 0, 4.6, 6.0), [rechteck(.75, 2.2, .1, 3.5), rechteck(2.4, 3.85, .1, 3.5)] + rosette(2.3, 4.4, .6, 8), ALT * .85, H('#4F7052'), .06)      # Türen, grün wie das bronzene Efeulaub
+# zwei stehende Heilige je Seitenportal; die Gruppen selbst sind Reliefs nach Fotos
+for k, ym in ((0, -13.4), (1, 13.4)):
+    for q, z in ((-2.75, 9.9), (2.75, 9.9)): falten(sockel(k, ym + q, z), ym + q, z, 2.3, FS, -.3 * np.sign(q), .45, q + k, 2 if q < 0 else 3)
+# Giebel: vor der Krönung Marias (Relief nach Foto) ein Engelchor; an den Seiten Engel mit Posaunen
 for sg in (1, -1):
-    for k in range(4): figur(XG + 3.3, sg * (1.9 + .3 * k), 26.5 + 0 * k + k * 2.2, 1.7, NEU, 0, 1)      # Engelchor
-figur(XG + 3.4, -.8, 31.5, 2.6, NEU, .5); figur(XG + 3.4, .9, 31.5, 2.5, NEU, -.5)                      # Krönung Marias
+    for y, z in ((1.6, 24.0), (3.0, 24.5), (4.4, 25.0)): falten(sockel(2, sg * y, z, .5), sg * y, z, 1.8, FS, -.25 * sg, .8, y * sg)
+    posaune(sockel(2, sg * 6.3, 26.2, .6) + .1, sg * 6.3, 26.2, sg); posaune(sockel(0 if sg < 0 else 1, sg * 9.3, 14.6, .6) + .1, sg * 9.3, 14.6, -sg)
+for sg in (1, -1): g.dreh(XG - .2, 13.4 * sg, [(.8, 28), (.5, 30.5), (1.1, 31.5), (.1, 34)], 7, NEU, glatt=False)
 g.dreh(XG + .6, 0, [(1.1, 40), (1.5, 41), (1.9, 42), (.9, 43)], 9, NEU)                                 # Pelikan-Sockel, darüber die Zypresse mit Tauben und rotem Tau-Kreuz
 def zypresse(x, y, z, h, r, n, m):
     V, C = [], []
@@ -229,7 +337,13 @@ g.kasten(XG + .6, 0, 56, .5, .5, 2.6, ROT); g.kasten(XG + .6, 0, 58.2, .5, 2.6, 
 for z in (47, 53): g.wand((XG - 3, -5), (XG - 3, 5), [(0, z - .5), (10, z - .5), (10, z + 1.4), (5, z + 2.6), (0, z + 1.4)], [oval(2 + 2 * i, z + .4, .55, .55, 8) for i in range(4)], ALT, None, .8)   # Brücken zwischen den Türmen
 
 # ---------- Passionsfassade: sechs schräge Stützen wie Sehnen, Vordach, achtzehn Knochensäulen, Giebel ----------
-XP = -36.; g.wand((XP - .2, 19), (XP - .2, -19), [(0, 0), (38, 0), (38, 30), (24, 40), (19, 44), (14, 40), (0, 30)], [rechteck(16.2, 18.6, .1, 6.4), rechteck(19.4, 21.8, .1, 6.4), rechteck(6.4, 9.2, .1, 5.6), rechteck(28.8, 31.6, .1, 5.6)] + rosette(19, 16, 2.6, 12) + [oval(19 + s, 24, 1, 2.2, 8) for s in (-9, -5.5, 5.5, 9)], PASS, lambda u, z: H('#6E6350') if z < 7 else WARM[int(u) % 6] * .7, 1.1)
+XP = -36.; g.wand((XP - .2, 19), (XP - .2, -19), [(0, 0), (38, 0), (38, 30), (24, 40), (19, 44), (14, 40), (0, 30)], [rechteck(16.2, 18.6, .1, 6.4), rechteck(19.4, 21.8, .1, 6.4), rechteck(6.4, 9.2, .1, 5.6), rechteck(28.8, 31.6, .1, 5.6)] + [oval(19 + s, 24, 1, 2.2, 8) for s in (-9, -5.5, 5.5, 9)], PASS, lambda u, z: H('#6E6350') if z < 7 else WARM[int(u) % 6] * .7, 1.1)
+BRONZE = H('#6B5C40')                                                                                   # Bronzetüren mit Zeilen wie aus einem aufgeschlagenen Buch
+for u0, u1, h in ((16.2, 18.6, 6.4), (19.4, 21.8, 6.4), (6.4, 9.2, 5.6), (28.8, 31.6, 5.6)):
+    y0, y1 = 19 - u0, 19 - u1; g.wand((XP - .1, y0), (XP - .1, y1), rechteck(0, u1 - u0, .1, h), [], BRONZE)
+    for k in range(int((h - .5) / .27)):
+        a = y0 - .15
+        while a > y1 + .3: l = .16 + .4 * zufall(k, a, u0); b = max(a - l, y1 + .15); g.kasten(XP - .12, (a + b) / 2, .35 + k * .27, .07, a - b, .15, BRONZE * (1.55 if zufall(a, k) > .93 else 1.2)); a = b - .09
 VD = [(-3.4, 17.6), (-8.5, 18.8), (-13.5, 22.5)]
 for y0, y1 in ((-2.6, -5.0), (2.6, 5.0), (-7.4, -11.2), (7.4, 11.2), (-12.2, -17.6), (12.2, 17.6)):
     ax2 = XP - 11.2 + abs(y1) * .16; g.stab((ax2, y1, 0), (XP - 5.2, y0, 17.6 - abs(y0) * .12), 1.05, .8, 9, PASS, ((.08, .72), (.5, .56), (.9, .62)))
@@ -242,13 +356,11 @@ for k in range(18):                                                             
 prisma(-15.2, 15.2, XP - 7, XP + .5, 25.6, 27.2, 38.4, PASS * 1.02)
 for k in range(17): y = -13.6 + 1.7 * k; z = 27.2 + 11.2 * (1 - abs(y) / 15.2); g.stab((XP - 6.6, y, z - .2), (XP - 6.9, y, z + 1.9 + .9 * (1 - abs(y) / 15)), .45, .08, 5, PASS * 1.05, ((.5, .5),))
 g.kasten(XP - 3.4, 0, 38.2, .7, .9, 7.4, KREUZ); g.kasten(XP - 3.4, 0, 42.4, .7, 5, .9, KREUZ)              # Kreuz auf dem Giebel
-def kantig(x, y, z, h, farbe, w=pi, geb=0):                                                             # Figuren von Subirachs: harte Kanten, eckige Köpfe
-    c, s = math.cos(w), math.sin(w); g.kasten(x, y, z, .34 * h, .42 * h, .5 * h, farbe, w, .82); g.kasten(x + c * geb * h, y + s * geb * h, z + .48 * h, .3 * h, .46 * h, .32 * h, farbe * 1.03, w, .7); g.kasten(x + c * geb * 1.6 * h, y + s * geb * 1.6 * h, z + .8 * h, .17 * h, .16 * h, .2 * h, farbe * 1.06, w, .85)
-    for sg in (1, -1): g.stab((x - s * .23 * h * sg, y + c * .23 * h * sg, z + .74 * h), (x + c * .16 * h - s * .2 * h * sg, y + s * .16 * h + c * .2 * h * sg, z + .4 * h), .06 * h, .05 * h, 4, farbe, glatt=False)
-FP = H('#C8BBA0'); xf = XP - 1.9
-for y, z, h, geb in ((-10.4, 1.2, 2.3, 0), (-9.4, 1.2, 2.2, .06), (-11.6, 1.2, 2.2, 0), (0, .9, 2.6, .08), (9.6, 1.2, 2.3, .05), (10.8, 1.2, 2.3, 0), (12, 1.2, 2.1, .1), (-6, 7.6, 2.2, 0), (-4.8, 7.6, 2.2, .05), (-7.2, 7.6, 2.2, 0), (-1.3, 7.8, 2.3, .08), (0, 7.8, 2.6, 0), (1.3, 7.8, 2.3, .05), (6, 7.6, 2.2, .07), (7.3, 7.6, 2.2, 0), (8.6, 7.6, 2.2, 0), (-3, 11.9, 2, .1), (3, 11.9, 2, .06), (4.4, 11.9, 2, 0)): kantig(xf - (3.4 if abs(y) > 4.5 else 0), y, z, h, FP, pi, geb)
-for y, b, z in ((-10.5, 5, .7), (10.8, 5, .7), (-6, 5, 7.1), (0, 4.6, 7.3), (7.3, 5, 7.1), (3.6, 4, 11.4), (-3, 2.6, 11.4)): g.kasten(xf + .4 - (3.4 if abs(y) > 4.5 else 0), y, z, 2.4, b, .5, PASS * .97)
-g.stab((xf, 0, 12.4), (xf, 0, 15.6), .22, .22, 4, H('#6A4A38')); g.stab((xf, -1.6, 14.7), (xf, 1.6, 14.7), .2, .2, 4, H('#6A4A38')); g.stab((xf - .3, 0, 12.6), (xf - .3, 0, 14.8), .26, .34, 6, FP * 1.06); g.kugel(xf - .4, 0, 15.1, .28, FP * 1.08, 6, 4); g.stab((xf - .3, -1.4, 14.7), (xf - .3, 1.4, 14.7), .12, .12, 5, FP * 1.06)   # Kreuzigung
+# Figurengruppen von Subirachs: Reliefs aus passion.npz auf Steinplatten vor den Türmen; Mitte, Breite, unten, oben
+for y, b, z0, z1 in ((14.2, 5.0, .7, 5.6), (7.1, 5.0, .7, 5.6), (-7.1, 5.0, .7, 5.6), (-14.2, 5.0, .7, 5.6), (7.1, 4.8, 7.1, 15), (-7.1, 4.8, 12.0, 16)):
+    g.kasten(-38.4, y, z0, 2.42, b, z1 - z0, PASS); g.kasten(-39.2, y, z0 - .42, 3.0, b + .5, .46, PASS * .95)
+for x, b, z, t in ((-38.1, 9.0, 6.75, 4.4), (-36.9, 5.3, 11.55, 2.8)): g.kasten(x, 0, z, t, b, .5, PASS * .97)
+g.stab((-40.45, .22, 1.5), (-40.45, .22, 5.55), .2, .2, 10, PASS); g.kasten(-40.6, 0, .6, 1.8, 2.3, .5, PASS); g.kasten(-40.6, 0, 1.1, 1.3, 1.8, .42, PASS)      # Geißelsäule: Rückseite und Stufen
 g.kasten(XP + 1.4, 0, 58, 1.6, 11, 1.2, PASS); figur(XP + .5, 0, 59.2, 4.4, GOLD, pi, 0)                 # Brücke mit dem goldenen Auferstandenen
 for sg in (1, -1): g.kasten(XP + .8, sg * 10.6, 40, 3, 1.2, 2, PASS)
 
@@ -256,4 +368,4 @@ for sg in (1, -1): g.kasten(XP + .8, sg * 10.6, 40, 3, 1.2, 2, PASS)
 PL = H('#CBBFA8')
 for x, y, a, b, h in ((41, 0, 9, 42, .12), (41, 0, 6, 20, .3), (-45, 0, 14, 40, .35), (-42, 0, 8, 34, .7)): g.kasten(x, y, -4, a, b, 4 + h, PL)
 g.kasten(0, 0, -6, 74, 106, 6.04, PL * .97); g.kasten(-32, 42.7, -6.1, 26, 26, 6.17, PL * .97)
-V, F, C = g.fertig(); np.savez_compressed(AUS, V=V, F=F, C=np.clip(C, 0, 255)); print(len(V), 'Punkte', len(F), 'Dreiecke', V.min(0).round(1), V.max(0).round(1))
+V, F, C, M = g.fertig(); np.savez_compressed(AUS, V=V, F=F, C=np.clip(C, 0, 255), M=M); print(len(V), 'Punkte', len(F), 'Dreiecke', V.min(0).round(1), V.max(0).round(1))

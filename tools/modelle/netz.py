@@ -9,11 +9,11 @@ def zufall(*a):
     s = sum((i + 1) * 12.9898 * float(v) for i, v in enumerate(a)); return (math.sin(s) * 43758.5453) % 1
 
 class Netz:
-    def __init__(self): self.V, self.F, self.C, self.n = [], [], [], 0
+    def __init__(self): self.V, self.F, self.C, self.n, self.fern, self.M = [], [], [], 0, False, []      # fern = True: diese Teile ersetzt in der Nähe ein feines Netz
     def dazu(self, V, F, c):
         V = np.asarray(V, float).reshape(-1, 3); F = np.asarray(F, int).reshape(-1, 3); c = np.asarray(c, float)
-        self.V.append(V); self.F.append(F + self.n); self.C.append(np.broadcast_to(c, (len(V), 3)).copy()); self.n += len(V)
-    def fertig(self): return np.concatenate(self.V), np.concatenate(self.F), np.concatenate(self.C)
+        self.V.append(V); self.F.append(F + self.n); self.C.append(np.broadcast_to(c, (len(V), 3)).copy()); self.M.append(np.full(len(F), self.fern)); self.n += len(V)
+    def fertig(self): return np.concatenate(self.V), np.concatenate(self.F), np.concatenate(self.C), np.concatenate(self.M)
     def netz(self, andere, f=lambda V: V):
         V, F, C = andere; self.dazu(f(V), F, C)
 
