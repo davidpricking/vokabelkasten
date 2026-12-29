@@ -893,7 +893,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       while (t < L && c.y + d.y * t > hAt(clamp(c.x + d.x * t, -EXTW, EXTW), clamp(c.z + d.z * t, -EXTW, EXTW))) t += Math.max(4, t * .04);
       t = Math.min(t, L); if (t > 450) return;       // von weit oben sieht man den Unterschied nicht
       const q = Math.max(t * .8, t - 110); mx = c.x + d.x * q; mz = c.z + d.z * q; }
-    const span = geh.an ? 104 : 320, G = span / 8, cx = Math.round(mx / G) * G, cz = Math.round(mz / G) * G; if (span === NAH.span && Math.abs(cx - NAH.cx) < G * 1.5 && Math.abs(cz - NAH.cz) < G * 1.5) return;
+    const span = geh.an || cam.dist < 40 ? 104 : 320, G = span / 8, cx = Math.round(mx / G) * G, cz = Math.round(mz / G) * G; if (span === NAH.span && Math.abs(cx - NAH.cx) < G * 1.5 && Math.abs(cz - NAH.cz) < G * 1.5) return;
     NAH.span = span; NAH.cx = cx; NAH.cz = cz; const x0 = cx - NAH.span / 2, z0 = cz - NAH.span / 2;
     const t0 = performance.now(); paintGround(NAH.g, NAH.n, x0, z0, NAH.span); NAH.tex.needsUpdate = true; paintMask(x0, z0, NAH.span); NAH.mtex.needsUpdate = true; NAH.rect.value.set(x0, z0, NAH.span); NAH.ms = performance.now() - t0; }
   if (DF) {      // feines Geländenetz über dem Hügel; das grobe Netz darunter wird dort etwas abgesenkt
@@ -1139,7 +1139,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (const [dx, dz] of [[.35, .1], [-.3, -.2], [.05, .38]]) { const b = new THREE.CylinderGeometry(.06, .12, .55, 5).toNonIndexed(); b.rotateZ(-dx * 1.4); b.rotateX(dz * 1.4); b.translate(dx * .4, 1.0, dz * .4);
       const ba = b.attributes.position; for (let i = 0; i < ba.count; i++) { ast.push(ba.getX(i), ba.getY(i), ba.getZ(i)); Cc.push(.6, .57, .48); } }
     const P = [...a.array, ...ast], G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); G.computeVertexNormals(); return G; }
-  treePts.forEach(([x, z]) => kreis(x, z, .35));
+  const KRONEN = Raster(); treePts.forEach(([x, z, th], i) => { kreis(x, z, .35); const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, r = s * .85; KRONEN.rein(x - r, z - r, x + r, z + r, { x, z, y: hAt(x, z) + s * 1.75, r }); });
   const treeI = new THREE.InstancedMesh(blattKrone(krone().scale(.8, .8, .8), lite ? 14 : 22, .5), kronMat(), Math.max(1, treePts.length));
   const trunkI = new THREE.InstancedMesh(stamm(), new THREE.MeshLambertMaterial({ color: "#B4A88F", vertexColors: true }), Math.max(1, treePts.length));
   treePts.forEach(([x, z, th], i) => { const s = th ? clamp(th / 2.75, 1.4, 7.5) : 2.6 + hash(i) * 2.2, y = hAt(x, z); _m.compose(_v.set(x, y + s * 1.6, z), _q.setFromAxisAngle(BAUMUP, hash(i * 3.1) * 6.28), _s.set(s, s * 1.15, s)); treeI.setMatrixAt(i, _m); treeI.setColorAt(i, C(["#4F8A3C", "#5C9A44", "#3F7A35", "#6AA04E"][i % 4]));
@@ -3923,14 +3923,53 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   let fly = null, runde = null, preP = null;
   // Kamera nie unter die Straße (David 22.12.): mindestens 1 m über dem Boden an ihrem Ort (Brücken zählen als Boden)
   // Weiter Blick (David 24.12.): weit weg oder flach über der Stadt wird das Bild breiter, sonst sieht man hochkant nur einen schmalen Streifen
-  const DMAX = lite ? 1300 : 2000, FLACH = d => Math.max(1.32, Math.min(1.5, Math.acos(Math.min(1, 45 / d))));   // Sparmodus lädt ferne Häuser nur bis 1800 m; flach nur, solange die Kamera 45 m über der Stadt bleibt
+  const DMAX = lite ? 1300 : 2000, FLACH = d => d < 60 ? lerp(1.53, 1.32, THREE.MathUtils.smoothstep(d, 25, 60)) : Math.max(1.32, Math.min(1.5, Math.acos(Math.min(1, 45 / d))));   // Sparmodus lädt ferne Häuser nur bis 1800 m; flach nur, solange die Kamera 45 m über der Stadt bleibt
   const weitBlick = () => { if (runde || STIL.nb) return 42; const w = Math.max(THREE.MathUtils.smoothstep(cam.dist, 900, 1900), THREE.MathUtils.smoothstep(cam.pol, 1.2, 1.45), Math.min(1, cam.hoch * 5)); return 42 + w * (camera.aspect < 1 ? 16 : 6); };
   // Himmelsverlauf am echten Horizont ausrichten statt am Bildschirm: unten Dunstfarbe, 35° darüber die volle Himmelsfarbe
   const HIMMEL = { top: "", hor: "", o: null, u: null }, _blick = new THREE.Vector3();
   function himmelsVerlauf(neu) { const n = Math.asin(clamp(camera.getWorldDirection(_blick).y, -1, 1)), t = 2 * Math.tan(camera.fov * Math.PI / 360), wo = g => clamp(Math.round((.5 + Math.tan(clamp(n - g, -1.4, 1.4)) / t - (runde?.unten || 0)) * 100), -400, 400), u = wo(0), o = Math.min(wo(.61), u - 5);
     if (!neu && u === HIMMEL.u && o === HIMMEL.o) return; HIMMEL.u = u; HIMMEL.o = o; el.style.background = `linear-gradient(#${HIMMEL.top} ${o}%,#${HIMMEL.hor} ${u}%)`; }
-  function placeCam() { const s = Math.sin(cam.pol), px = cam.tx + cam.dist * s * Math.sin(cam.az), pz = cam.tz + cam.dist * s * Math.cos(cam.az);
-    camera.position.set(px, Math.max(cam.ty + cam.dist * Math.cos(cam.pol), hAt(clamp(px, -EXTW, EXTW), clamp(pz, -EXTW, EXTW)) + 1), pz); camera.lookAt(cam.tx, cam.ty, cam.tz); if (cam.hoch) camera.rotateX(cam.hoch);
+  // Tief fliegen (David 29.12.2026: „auf vielleicht 1 m mit ausweichen von Gegenständen, Häusern“): unter 60 m Abstand sinkt der Blickpunkt bis auf 80 cm über den Boden, die Kamera auf etwa 1 m.
+  // Steht zwischen Blickpunkt und Kamera etwas im Weg, schaut sie steiler von oben. Beim Schieben gleitet sie an Wänden entlang, vor einer Wand steigt sie auf und sinkt dahinter wieder.
+  const TIEF = { w: 0, auf: 0, pol: 0, arm: 0, t: 0, key: "", halt: 0, druck: 0 }, TMIN = 5, TAUGE = .8;
+  const tief = () => cam.dist < 60 && !fly && !tour && !runde && !pano && !STIL.nb && !geh.an;
+  const boden = (x, z) => hAt(clamp(x, -EXTW, EXTW), clamp(z, -EXTW, EXTW));
+  // Raumgitter eines Wahrzeichens (1,5 m), einmal beim ersten Näherkommen: so kann man auch unter Bögen durch und zwischen Säulen
+  const VOX = new Map(), VM = 1.5, vk = (x, y, z) => (Math.floor(x / VM) + 4000) * 67108864 + (Math.floor(z / VM) + 4000) * 4096 + Math.floor(y / VM) + 1000;
+  function markVox(g) { let R = VOX.get(g); if (R) return R; g.updateWorldMatrix(true, true); VOX.set(g, R = { box: new THREE.Box3().setFromObject(g).expandByScalar(1), S: null }); return R; }
+  function voxFuellen(g, R) { const G = R.S = new Set(), im = new THREE.Matrix4(), mm = new THREE.Matrix4(), v = new THREE.Vector3();
+    const lauf = o => { if (!o.visible && !(o.userData.lv > 0) || o.name === "kabine" || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
+      if (!o.isMesh || !pos || mat.blending === THREE.AdditiveBlending || mat.transparent && mat.opacity < .15) return; const idx = o.geometry.index, n = idx ? idx.count : pos.count, W = new Float32Array(pos.count * 3);
+      for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) { if (o.isInstancedMesh) { o.getMatrixAt(k, im); mm.multiplyMatrices(o.matrixWorld, im); } else mm.copy(o.matrixWorld);
+        for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mm); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
+        for (let i = 0; i + 2 < n; i += 3) { const a = (idx ? idx.getX(i) : i) * 3, b = (idx ? idx.getX(i + 1) : i + 1) * 3, c = (idx ? idx.getX(i + 2) : i + 2) * 3, L = Math.max(Math.hypot(W[b] - W[a], W[b + 1] - W[a + 1], W[b + 2] - W[a + 2]), Math.hypot(W[c] - W[a], W[c + 1] - W[a + 1], W[c + 2] - W[a + 2]), Math.hypot(W[c] - W[b], W[c + 1] - W[b + 1], W[c + 2] - W[b + 2])), m = Math.min(400, Math.ceil(L / 1.2));
+          for (let p = 0; p <= m; p++) for (let q = 0; q <= m - p; q++) { const f = p / m || 0, h = q / m || 0; G.add(vk(W[a] + (W[b] - W[a]) * f + (W[c] - W[a]) * h, W[a + 1] + (W[b + 1] - W[a + 1]) * f + (W[c + 1] - W[a + 1]) * h, W[a + 2] + (W[b + 2] - W[a + 2]) * f + (W[c + 2] - W[a + 2]) * h)); } } } };
+    lauf(g); }
+  // Steckt eine kleine Kugel (rund 60 cm) an dieser Stelle in Boden, Haus, Wahrzeichen, Baumkrone, Zaun oder Laterne?
+  function belegt(x, y, z, ohneKrone) { const g = boden(x, z); if (y < g + .5) return true;
+    for (const [a, b] of [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]]) { const m = hausBei(x + a, z + b); if (m && y < m.top + 2.5) return true; }
+    for (const o of marks) { if (!o.visible || o.userData.grow < 1) continue; const R = markVox(o), b = R.box; if (x < b.min.x || x > b.max.x || y < b.min.y || y > b.max.y || z < b.min.z || z > b.max.z) continue; if (!R.S) voxFuellen(o, R);
+      if (y > g + 2 ? R.S.has(vk(x, y, z)) || R.S.has(vk(x, y - .6, z)) || R.S.has(vk(x + .6, y, z)) || R.S.has(vk(x - .6, y, z)) || R.S.has(vk(x, y, z + .6)) || R.S.has(vk(x, y, z - .6)) : R.S.has(vk(x, y + .4, z))) return true; }
+    if (y < g + 4) for (const o of HIND.bei(x, z)) { if (o.r != null) { if (Math.hypot(x - o.x, z - o.z) < o.r + .4) return true; } else if (y < g + 2) { const f = clamp(((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1), 0, 1); if (Math.hypot(x - o.ax - o.dx * f, z - o.az - o.dz * f) < o.w + .3) return true; } }
+    if (!ohneKrone) for (const o of KRONEN.bei(x, z)) if ((x - o.x) ** 2 + (z - o.z) ** 2 + (y - o.y) ** 2 < o.r * o.r) return true;
+    return false; }
+  // Wie weit ist der Blick vom Blickpunkt zur Kamera frei?
+  function freieLaenge(x, y, z, pol, az, d) { const s = Math.sin(pol), dx = s * Math.sin(az), dy = Math.cos(pol), dz = s * Math.cos(az); for (let l = .7; ; l = Math.min(d, l + .7)) { if (belegt(x + dx * l, y + dy * l, z + dz * l)) return l - .7; if (l >= d) return d; } }
+  function tiefSchritt() { const jetzt = performance.now(), dt = clamp((jetzt - TIEF.t) / 1000, 0, .1); TIEF.t = jetzt; const an = tief(), ww = an ? 1 - THREE.MathUtils.smoothstep(cam.dist, 18, 60) : 0; TIEF.w += clamp(ww - TIEF.w, -dt * 2.5, dt * 2.5);
+    if (!an) { TIEF.key = ""; TIEF.pol += (cam.pol - TIEF.pol) * Math.min(1, dt * 8); if (TIEF.w <= 0) { TIEF.pol = cam.pol; TIEF.auf = TIEF.halt = 0; } TIEF.arm = cam.dist; return; }
+    const g = boden(cam.tx, cam.tz), hoch = cam.ty - g > 25;   // schaut man weit oben auf einen Turm, bleibt man dort
+    TIEF.yz = hoch ? cam.ty : lerp(cam.ty, g + TAUGE, TIEF.w);
+    const key = [cam.tx, cam.tz, TIEF.yz, cam.dist, cam.az, cam.pol, TIEF.halt].map(v => v.toFixed(2)).join();
+    if (key !== TIEF.key) { TIEF.key = key; const x = cam.tx, z = cam.tz, m = hausBei(x, z), ab = TIEF.yz + TIEF.halt; let y = Math.max(ab, TIEF.yz + TIEF.auf);
+      if (belegt(x, y, z)) { if (m && y < m.top + 2.7) y = m.top + 2.7; for (let k = 0; k < 150 && belegt(x, y, z); k++) y += .7; } else while (y > ab && !belegt(x, Math.max(ab, y - .7), z)) y = Math.max(ab, y - .7);   // von oben her sinken, nicht durch ein Dach hindurch
+      const sicht = () => { let best = cam.pol, bl = -1; for (let p = cam.pol; p > .2; p -= .08) { const l = freieLaenge(x, y, z, p, cam.az, cam.dist); if (l > bl + .5) { bl = l; best = p; } if (l >= cam.dist) break; } return [best, bl]; };
+      let [best, bl] = sicht(); for (let n = 0; n < 12 && bl < 2.5; n++) { const y0 = y; while (y < y0 + 60 && !belegt(x, y, z)) y += .7; while (y < y0 + 90 && belegt(x, y, z)) y += .7; if (belegt(x, y, z) || y > y0 + 59) { y = y0; break; } [best, bl] = sicht(); }   // eingeschlossen (im Inneren eines Bauwerks): eine Etage höher
+      TIEF.zauf = y - TIEF.yz; TIEF.zpol = best; TIEF.zarm = Math.max(.3, bl); }
+    TIEF.auf += (TIEF.zauf - TIEF.auf) * Math.min(1, dt * (TIEF.zauf > TIEF.auf ? 9 : 3)); TIEF.pol += (TIEF.zpol - TIEF.pol) * Math.min(1, dt * 7); TIEF.arm += (Math.min(cam.dist, TIEF.zarm) - TIEF.arm) * Math.min(1, dt * 7); }
+  function placeCam() { tiefSchritt(); const an = tief(), pol = an || TIEF.w > 0 ? TIEF.pol : cam.pol, ty = an ? TIEF.yz + TIEF.auf : TIEF.w > 0 ? lerp(cam.ty, (TIEF.yz ?? cam.ty) + TIEF.auf, TIEF.w) : cam.ty, s = Math.sin(pol); let d = an ? Math.min(TIEF.arm, cam.dist) : cam.dist;
+    if (an) { const x = cam.tx + d * s * Math.sin(cam.az), z = cam.tz + d * s * Math.cos(cam.az); if (belegt(x, ty + d * Math.cos(pol), z)) d = Math.max(.3, freieLaenge(cam.tx, ty, cam.tz, pol, cam.az, d)); }   // während sie ausweicht, nie in der Wand
+    const px = cam.tx + d * s * Math.sin(cam.az), pz = cam.tz + d * s * Math.cos(cam.az);
+    camera.position.set(px, Math.max(ty + d * Math.cos(pol), boden(px, pz) + 1), pz); camera.lookAt(cam.tx, ty, cam.tz); if (cam.hoch) camera.rotateX(cam.hoch);
     const w = weitBlick(); if (Math.abs(w - camera.fov) > .05) { camera.fov = w; camera.updateProjectionMatrix(); } }
   function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop, hoch) { if (geh.an) gehenSofortAus(); const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
     return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1, hoch: hoch || 0 }, k: 0, dur: reduce ? .01 : dur, hop: hop ?? Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
@@ -3949,11 +3988,23 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       const d = -dy * .004, v = d > 0 ? Math.min(d, Math.max(0, FLACH(cam.dist) - cam.pol)) : Math.min(0, d + cam.hoch); cam.hoch = clamp(cam.hoch + d - v, 0, .45); cam.pol = Math.max(.3, cam.pol + v); }
     else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (pinch0) zoom(pinch0 / d); pinch0 = d;
-      if (mid0) { const k = cam.dist / 700, mx = mid[0] - mid0[0], my = mid[1] - mid0[1], c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(mx * c + my * s) * k, -(-mx * s + my * c) * k); } mid0 = mid; }
+      if (mid0) { const k = Math.max(cam.dist, 30) / 700, mx = mid[0] - mid0[0], my = mid[1] - mid0[1], c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(mx * c + my * s) * k, -(-mx * s + my * c) * k); } mid0 = mid; }
   });
   // Verschieben: der Blickpunkt folgt dem Gelände, sonst steckt er am Hang im Boden oder schwebt im Tal (David 22.12.)
-  function zoom(k) { cam.dist = clamp(cam.dist * k, 40, Math.max(DMAX, Math.min(cam.dist, 2000))); cam.pol = Math.max(cam.pol - .03, Math.min(cam.pol, FLACH(cam.dist))); }   // beim Heranholen wieder steiler, sonst steckt die Kamera in Häusern
-  function schieb(dx, dz) { const h0 = hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW)); cam.tx += dx; cam.tz += dz; cam.ty += hAt(clamp(cam.tx, -EXTW, EXTW), clamp(cam.tz, -EXTW, EXTW)) - h0; }
+  // Unter 60 m Abstand wird der Blick beim Heranholen von selbst flacher (tief fliegen); ganz nah geht es beim Weiterzoomen vorwärts
+  function zoom(k) { const d = cam.dist * k; cam.dist = clamp(d, TMIN, Math.max(DMAX, Math.min(cam.dist, 2000)));
+    if (cam.dist > 60) cam.pol -= .03; else if (k < 1) cam.pol = Math.max(cam.pol, lerp(1.46, .95, THREE.MathUtils.smoothstep(cam.dist, 8, 60)));   // beim Heranholen wieder steiler, sonst steckt die Kamera in Häusern
+    cam.pol = Math.max(.3, Math.min(cam.pol, FLACH(cam.dist))); if (d < TMIN) { const v = Math.min(4, (TMIN / d - 1) * 30); schieb(-Math.sin(cam.az) * v, -Math.cos(cam.az) * v); } }
+  function schieb(dx, dz) { const weg = Math.hypot(dx, dz), geht = (x, z) => { const h0 = boden(cam.tx, cam.tz); cam.tx = x; cam.tz = z; cam.ty += boden(x, z) - h0; };
+    if (cam.dist > 30 || !tief() || !weg) return geht(cam.tx + dx, cam.tz + dz);
+    const yaw = Math.atan2(dx, dz), n = Math.ceil(weg / .5), s = weg / n;
+    for (let i = 0; i < n; i++) { const y = boden(cam.tx, cam.tz) + TAUGE + TIEF.auf + .2; let frei = null;
+      const vx = cam.tx + Math.sin(yaw) * s, vz = cam.tz + Math.cos(yaw) * s; for (let h = 0; h < 2.9 && !frei; h += .7) if (!belegt(vx, y + h, vz)) frei = [vx, vz];   // über Zäune, Bänke und niedrige Mauern geht es einfach hinweg
+      if (!frei) for (const q of [.5, -.5, 1.1, -1.1]) { const x = cam.tx + Math.sin(yaw + q) * s * Math.cos(q), z = cam.tz + Math.cos(yaw + q) * s * Math.cos(q); if (!belegt(x, y, z)) { frei = [x, z]; break; } }
+      if (frei) { geht(...frei); TIEF.druck = 0; TIEF.halt = Math.max(0, TIEF.halt - s * .7); continue; }
+      if ((TIEF.druck += s) < 4) continue; const x = cam.tx + Math.sin(yaw) * s, z = cam.tz + Math.cos(yaw) * s; let h = TIEF.auf; while (h < 40 && belegt(x, y - TIEF.auf + h, z)) h += .7;   // wer weiter gegen die Wand schiebt, steigt davor auf und fliegt darüber; über 40 m hohe Bauwerke nicht
+      if (h < 40 && !belegt(cam.tx, y + 1, cam.tz, true) && !belegt(cam.tx, y + 2, cam.tz, true)) TIEF.halt = Math.min(h + 1, Math.max(TIEF.halt, TIEF.auf) + s * 2);
+      else for (const q of [1.5, -1.5]) { const a = cam.tx + Math.sin(yaw + q) * s * .5, b = cam.tz + Math.cos(yaw + q) * s * .5; if (!belegt(a, y, b)) { geht(a, b); break; } } } }
   const up = e => { const was = ptrs.size; ptrs.delete(e.pointerId); if (ptrs.size < 2) { pinch0 = 0; mid0 = null; }
     if (was === 1 && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8 && performance.now() - downAt.t < 450) { if (pano) schauAus(); else tippen(e); } downAt = null; };
   // Einmal tippen öffnet Haus oder Wahrzeichen, zweimal an dieselbe Stelle bringt einen dorthin zum Spazieren (David 22.12.); das einzelne Tippen wartet darum kurz
@@ -3965,7 +4016,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", e => { ptrs.delete(e.pointerId); pinch0 = 0; mid0 = null; });
   cv.addEventListener("wheel", e => { e.preventDefault(); if (!inRoom && !geh.an) zoom(1 + Math.sign(e.deltaY) * .1); }, { passive: false });
   // Ziehen mit der Maus und gedrückter Umschalttaste verschiebt
-  cv.addEventListener("pointermove", e => { if (e.shiftKey && ptrs.size === 1 && !inRoom) { const k = cam.dist / 700, c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(e.movementX * c + e.movementY * s) * k, -(-e.movementX * s + e.movementY * c) * k); cam.az += e.movementX * .006; cam.pol += e.movementY * .004; } });
+  cv.addEventListener("pointermove", e => { if (e.shiftKey && ptrs.size === 1 && !inRoom) { const k = Math.max(cam.dist, 30) / 700, c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(e.movementX * c + e.movementY * s) * k, -(-e.movementX * s + e.movementY * c) * k); cam.az += e.movementX * .006; cam.pol += e.movementY * .004; } });
 
   // ---------- Spazieren (David 22.12.2026): auf Augenhöhe die Straßen entlang gehen ----------
   // Straßen (OSM) als Netz: Knoten auf 0,5-m-Raster zusammengelegt. Gehen folgt der Straße; an Kreuzungen geht es in die Straße, in die man schaut.
@@ -3984,8 +4035,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const hausBei = (() => { let G = null; const K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
     return (x, z) => { if (!G) { G = new Map(); meta.forEach((m, i) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [px, pz] of m.pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
         for (let a = Math.floor(x0 / 25); a <= Math.floor(x1 / 25); a++) for (let b = Math.floor(z0 / 25); b <= Math.floor(z1 / 25); b++) { const k = a * 100003 + b; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } }); }
-      for (const i of G.get(K(x, z)) || []) { if ((!isBuilt(i) && !mitFertig(i) && !weissSteht(i)) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return true; }
-      return false; }; })();
+      for (const i of G.get(K(x, z)) || []) { if ((!isBuilt(i) && !mitFertig(i) && !weissSteht(i)) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return meta[i]; }
+      return null; }; })();
   // Dreiecke der Wahrzeichen in einem 2-m-Raster (je Wahrzeichen einmal, sobald man es erreicht): so kann man Stufen und Treppen hinaufgehen und an Wänden stehen bleiben
   const MARKD = new Map(), MZ = 2;
   function markRaster(g) { let R = MARKD.get(g); if (R) return R; g.updateWorldMatrix(true, true); const box = new THREE.Box3().setFromObject(g); MARKD.set(g, R = { box, G: null }); return R; }
@@ -4819,13 +4870,13 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       return;
     }
     if (fly) { fly.k = Math.min(1, fly.k + dt / fly.dur); const e = ease(fly.k); for (const k of ["tx", "ty", "tz", "pol", "az", "hoch"]) cam[k] = lerp(fly.f[k], fly.t[k], e); cam.dist = lerp(fly.f.dist, fly.t.dist, e) + Math.sin(Math.PI * fly.k) * fly.hop; if (fly.k >= 1) { const r = fly.res; fly = null; r(); } }
-    else if (!tour && !ptrs.size && !reduce && !STIL.nb) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
+    else if (!tour && !ptrs.size && !reduce && !STIL.nb && cam.dist > 60) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
     const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
     if (geh.an) gehStep(dt); else placeCam();
     himmelsVerlauf(); dunstWeite();
     bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
-    if (!geh.an) { const nr = clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > .5) { camera.near = nr; camera.updateProjectionMatrix(); } }
+    if (!geh.an) { const nr = TIEF.w > 0 || cam.dist < 60 ? clamp(cam.dist * .05 - .4, .3, 2) : clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > (nr < 2 ? .1 : .5)) { camera.near = nr; camera.far = nr < 2 ? 3000 : 6000; camera.updateProjectionMatrix(); } }   // tief unten wie beim Spazieren: kurze Sichtweite, sonst flackert die Ferne
     WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); kulStep(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
@@ -5147,7 +5198,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
   bereit = true;
-  ERGEBNIS = { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { kulisse: a => { if (a != null) KUL?.setz(a); return KUL && [KUL.soll, KUL.uR.value]; }, gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  ERGEBNIS = { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { tief: { cam, TIEF, belegt: (x, y, z) => belegt(x, y, z), zoom: k => zoom(k), schieb: (x, z) => schieb(x, z), ort: () => { placeCam(); return camera.position.toArray(); } }, kulisse: a => { if (a != null) KUL?.setz(a); return KUL && [KUL.soll, KUL.uR.value]; }, gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
   return ERGEBNIS;
 }
