@@ -210,6 +210,11 @@ await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }
   await page.fill("#paste", "```\n# Unit 1\n## A\nlion ; Löwe ; ; #tiere\ntiger ; Tiger ; ; #tiere\n# Unit 2\napple ; Apfel ; ; #essen\n!!! WEITER\n```");
   await page.click("#parse");
   ok(/Es fehlt noch ein Teil/.test(await page.textContent("#rnote")), "Hinweis: Rest fehlt noch");
+  // Fortsetzung ohne Schlusszeile (abgeschnitten oder nicht ganz kopiert): Hinweis statt stillem Übernehmen
+  await page.fill("#paste", "milk ; Milch ; ; #essen ; @n uncount essen");
+  await page.click("#parse");
+  ok(/Schlusszeile/.test(await page.textContent("#rnote")), "Hinweis: Schlusszeile fehlt");
+  await page.click('#review [data-rm="3"]');
   // Fortsetzung ohne eigene Unit-Zeile gehört zu Unit 2
   await page.fill("#paste", "bread ; Brot ; ; #essen\n!!! FERTIG 4");
   await page.click("#parse");
@@ -236,6 +241,28 @@ await test("KI-Antwort mit zwei Units und Fortsetzung einlesen", async ({ page }
   await page.click("#impGo"); await page.waitForSelector(".posunit", { timeout: 3000 });
   await nochmal("# Unit 1\nlion ; Löwe\n# Unit 2\napple ; Apfel");
   ok(/Alles schon da/.test(await page.textContent("#impTitle")), "nichts Neues: klare Meldung statt „Geschafft“");
+});
+
+await test("KI-Antwort: Kasten im Buch, Bekanntes fällt weg, Neues bleibt", async ({ page }) => {
+  await onboard(page, 0);
+  await page.click("#add");
+  await page.fill("#paste", "# Unit 1\nto go ; gehen ; ; #allgemein ; @v irr past=went pp=gone\n!!! FERTIG 1");
+  await page.click("#parse");
+  await page.click("#save");
+  await page.waitForSelector("#impGo", { timeout: 5000 });
+  await page.click("#impGo");
+  await page.waitForSelector("#add");
+  await page.click("#add");
+  await page.fill("#paste", "# Unit 2\n## A\nto see ; sehen, verstehen ; ; #allgemein ; @v\n## Kasten\nto go ; fahren, gehen ; ; #allgemein ; @v\nto see ; sehen ; ; #allgemein ; @v\nto swim ; schwimmen ; ; #sport ; @v\n!!! FERTIG 4");
+  await page.click("#parse");
+  const note = await page.textContent("#rnote");
+  ok(/schon bekannt: to go, to see\./.test(note) && !/⚠️/.test(note), "Hinweis nennt die weggelassenen Wörter, Zählung stimmt");
+  await page.click("#save");
+  await page.waitForSelector("#impGo", { timeout: 5000 });
+  await page.click("#impGo");
+  await page.waitForSelector("#add");
+  const s = await langState(page);
+  ok(s.cards.filter(c => c.unit === "Unit 2").map(c => c.en).join(",") === "to see,to swim", "neues Verb aus dem Kasten ist dabei");
 });
 
 await test("Spanisch: Grammatik passt sich dem Schulbuch an, Lernstand bleibt", async ({ page }) => {
