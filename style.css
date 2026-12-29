@@ -774,3 +774,13 @@ select.kain{border:2px dotted var(--muted);border-radius:6px;font-size:1.05rem}
 @media (prefers-color-scheme: dark){:root[data-lang="es"]{--paper:#1C1210;--card:#2A1C19;--line:#4A2C26;--rule:#4A2C26;--accent:#F08A7E;--accent-ink:#2A0B08;
   --box:#6E1016;--box-edge:#8A1A20;--box-in:#520B10}}
 :root[data-lang="es"] .top h1::after{content:"";display:block;width:54px;height:5px;margin-top:6px;border-radius:3px;background:linear-gradient(90deg,#C60B1E 25%,#F1BF00 25% 75%,#C60B1E 75%)}
+/* Rückmeldung nach dem Import: eine Zeile je Kapitel, wird beim Durchzählen kräftig */
+.imported .bar{height:14px}
+.impcount{margin:0;font-variant-numeric:tabular-nums}
+.implist{list-style:none;margin:0;padding:0}
+.implist li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);opacity:.35;transition:opacity .25s ease}
+.implist li:first-child{border-top:0}
+.implist li.on{opacity:1}
+.implist b{white-space:nowrap}
+#impEnd:not(:empty){display:flex;flex-direction:column;gap:12px}
+#impEnd p{margin:0}
