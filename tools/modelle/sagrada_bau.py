@@ -278,6 +278,8 @@ def kreuzgang(a, b, n, seite, z=8.4):
         p, q = a + (b - a) * k / n, a + (b - a) * (k + 1) / n; L = np.linalg.norm(q - p); d = (q - p) / L; nn = np.array([d[1], -d[0]])
         giebelwand(p, q, 0, z, z + 3.6, lambda L: [lanzette(L / 2 + s, 2.2, L * .17, 4.6) for s in (-L * .23, 0, L * .23)] + [oval(L / 2, 8.7, .7, .7, 9)], NEU * .98, glas(seite, .5)); dachkeil(p, q, 5.5, z, z + 3.6, NEU * .9); g.wand(q - nn * 5.5, p - nn * 5.5, giebel(0, L, 0, z, z + 3.6), [], NEU * .95)
         g.stab((*(p + nn * .25), 0), (*(p + nn * .25), z + 1.2), .5, .4, 6, NEU2); g.dreh(*(p + nn * .25), [(.45, z + 1.2), (.6, z + 2), (.05, z + 4.6)], 6, NEU, glatt=False)
+    d = (b - a) / np.linalg.norm(b - a); nn = np.array([d[1], -d[0]]) * 5.5                             # Stirnwände an beiden Enden, sonst sieht man von der Seite hinein
+    for p, q in ((a - nn, a), (b, b - nn)): g.wand(p, q, rechteck(0, 5.5, 0, z), [lanzette(2.75 + s, 2.2, 1.0, 4.4) for s in (-1.2, 1.2)], NEU * .97, glas(seite, .5))
 kreuzgang((36, 21), (36, 46), 5, 1); kreuzgang((36, 49), (-20, 49), 9, 1); kreuzgang((36, -50), (36, -20), 6, 1); kreuzgang((-36, 32), (-36, 20), 2, -1); kreuzgang((-36, -20), (-36, -44), 4, -1)
 SX, SY = -30.2, 42.7                                                                                    # Sakristei: zwölfeckige Kuppel aus Paraboloiden mit Dreiecksfenstern
 g.dreh(SX, SY, [(9.4, 0), (9.4, 12)], 12, NEU, glatt=False, deckel=False); dreieckturm(SX, SY, [(9.4, 12), (9.1, 18), (8, 26), (5.8, 34), (2.6, 41)], 12, 4.6, NEU, glas(-1, .6)); g.dreh(SX, SY, [(2.6, 41), (2.9, 41.5), (1.2, 43), (1.4, 44), (.1, 47)], 8, lambda i: WEISS if i > 1 else NEU, glatt=False)
