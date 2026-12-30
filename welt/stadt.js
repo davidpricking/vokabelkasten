@@ -452,6 +452,8 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Reihenfolge je Viertel: vom Mittelpunkt nach außen
   // Häuser, die zu einem Wahrzeichen gehören (stadt.json „mitgebaut“, z. B. der Louvre-Palast zur Pyramide): kein Wort baut sie, sie wachsen mit der Baustelle
   const MITBAU = new Map(); Object.entries((city.mitgebaut || {})[teilFile.replace(/\.json$/, "")] || {}).forEach(([nm, l]) => { const mk = data.landmarks.find(m => m.name === nm); if (mk) l.forEach(i => i < N && MITBAU.set(i, mk)); });
+  // Für einzelne mitgebaute Häuser gibt es eine eigene Bauart (opt.mitbau, z. B. welt/paris/louvre.js): Sie steht statt des einfachen Hauses da
+  const PALAST = new Map(); for (const i of MITBAU.keys()) { const f = opt.mitbau?.[teilFile.replace(/\.json$/, "") + ":" + i]; if (f) PALAST.set(i, { f, g: null }); }
   // Häuser, an deren Stelle ein Wahrzeichen selbst gebaut ist (stadt.json „ersetzt“, z. B. das Eingangshaus vom Greenwich Market): Sie fallen weg, die Nummern der übrigen Häuser bleiben, damit Spielstände passen
   const ERSETZT = new Set(Object.values((city.ersetzt || {})[teilFile.replace(/\.json$/, "")] || {}).flat());
   const order = DIST.map(([, x, z], d) => meta.filter(m => m.d === d && !MITBAU.has(m.i) && !ERSETZT.has(m.i)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).map(m => m.i));
@@ -487,7 +489,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   }
   const place = (b, k) => { owner[b] = k; cnt[meta[b].d]++; };
   if (W.built.some(w => w.b == null || w.b >= N)) W.built.forEach(w => w.b = null);
-  W.built.forEach(w => { if (ERSETZT.has(w.b)) w.b = null; });   // ein Wort-Haus an dieser Stelle zieht auf den nächsten freien Bauplatz um
+  W.built.forEach(w => { if (ERSETZT.has(w.b) || PALAST.has(w.b)) w.b = null; });   // ein Wort-Haus an dieser Stelle zieht auf den nächsten freien Bauplatz um
   W.built.forEach((w, k) => { if (w.b != null) place(w.b, k); });
   W.built.forEach((w, k) => { if (w.b == null) { w.b = nextSlot(); if (w.b >= 0) place(w.b, k); } });
   if (W.built.some(w => w.b < 0)) { W.built = W.built.filter(w => w.b >= 0); owner.fill(-1); cnt.fill(0); W.built.forEach((w, k) => place(w.b, k)); }
@@ -778,7 +780,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   function rebuild() {
     const walls = Bag(), wallsF = Bag(), other = Bag(), roofs = Bag(), pl = Bag(); groundBag = Bag();
     for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t, undefined, undefined, roofs); }
-    for (const i of MITBAU.keys()) if (mitFertig(i)) house(i, walls, other, 1, undefined, undefined, roofs);
+    for (const i of MITBAU.keys()) if (mitFertig(i) && !PALAST.has(i)) house(i, walls, other, 1, undefined, undefined, roofs);
     // freie Bauplätze in offenen Vierteln: helle Grundplatten, damit man sieht, wo die Stadt wachsen wird
     const SL = STIL.look, sW = SL !== "leer" ? Bag() : null, sO = SL !== "leer" ? Bag() : null;
     for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && sW) house(i, sW, sO, SL === "normal" ? 1 : 0, [0, 0, 0], sW);   // Fotoreihen-Probe: Häuser ohne Wort stehen als Modell/Skizze/dunkles Haus
@@ -800,7 +802,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     weiss.g.visible = true; if (plates) plates.visible = false; for (const [i, n] of weiss.nr) weiss.zeig(n, !isBuilt(i)); }
   // Mitgebaute Häuser: solange die Baustelle läuft, bis zur Bauhöhe geschnitten; danach stehen sie fest im Stadtbild (rebuild)
   const mitFertig = i => MITBAU.has(i) && owner[i] < 0 && markOn(MITBAU.get(i)) && bauP(MITBAU.get(i)) >= 1 && !mitG.has(i), mitG = new Map();
-  function mitbauStep() { for (const [i, mk] of MITBAU) { if (owner[i] >= 0) continue; const q = sites.find(x => x.mk === mk), an = q ? q.o.visible : markOn(mk), p = q ? q.p : 1; let G = mitG.get(i);
+  // Eigene Bauart: einmal gebaut, wächst mit der Baustelle nach oben (Schnittebene), Einzelheiten nur in der Nähe
+  function palastStep(P, i, mk, an, p) { if (an && !P.g) { const m = meta[i]; P.g = P.f({ THREE, C, canvasTex, glowing, dispose, lite, y0: hAt(mk.x, mk.z) }); P.pl = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0); P.g.traverse(o => { if (o.isMesh) o.userData.mark = mk; }); m.gaenge = P.g.userData.gaenge; m.kuppeln = P.g.userData.kuppeln; m.top = P.g.position.y + P.g.userData.dach; scene.add(P.g); applyTime(); }
+    if (!P.g) return; P.g.visible = !!an; if (!an) return; const bau = p < 1; P.pl.constant = P.g.position.y + .3 + P.g.userData.hoch * p;
+    if (P.bau !== bau) { P.bau = bau; for (const m of P.g.userData.mat) { m.clippingPlanes = bau ? [P.pl] : null; m.side = bau ? THREE.DoubleSide : THREE.FrontSide; m.needsUpdate = true; } } P.g.userData.nah(camera.position); }
+  function mitbauStep() { for (const [i, mk] of MITBAU) { if (owner[i] >= 0) continue; const q = sites.find(x => x.mk === mk), an = q ? q.o.visible : markOn(mk), p = q ? q.p : 1; if (PALAST.has(i)) { palastStep(PALAST.get(i), i, mk, an, p); continue; } let G = mitG.get(i);
     if (an && p < 1 && !G) { const m = meta[i], a = Bag(), b = Bag(), c = Bag(), d = Bag(), pl = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), M = x => new THREE.MeshLambertMaterial({ vertexColors: true, clippingPlanes: [pl], side: THREE.DoubleSide, ...x });
       house(i, a, b, 1, undefined, c, d); const g = new THREE.Group(); g.add(meshOf(a, M({ map: facT })), meshOf(c, M({ map: facT })), meshOf(b, M({})), meshOf(d, M({}))); scene.add(g); mitG.set(i, G = { g, pl, m, alt: null }); }
     if (!G) continue; if (an && p >= 1) { scene.remove(G.g); G.g.children.forEach(x => { x.geometry.dispose(); x.material.dispose(); }); mitG.delete(i); rebuild(); continue; }
@@ -3889,7 +3895,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // ---------- Nachbarviertel (David 17.12.2026): freigespielte angrenzende Stadtteile zeigen ihre echten Wahrzeichen am echten Ort ----------
   // Erst die Sparfassung, ab etwa 400 m die volle; Häuser und Straßen ringsum kommen wie bisher aus den Kacheln. Gesperrte Nachbarn zeigen nichts davon (Nebel/Kacheln).
   // Ein Wahrzeichen erscheint, wenn es dort schon steht (W.mk des Nachbarn) oder der Nachbar ganz offen ist. Sparmodus: nur der nächste Nachbar.
-  const nbMarks = [], NB_FULL = small ? 320 : 400;
+  const nbPal = []; const nbMarks = [], NB_FULL = small ? 320 : 400;
   const nbBuild = (mk, full) => { const was = lite; lite = was || !full; let o; try { o = BUILD[mk.type](mk); } finally { lite = was; }
     if (!window.__noMerge) mergeStatic(o); return o; };
   const nbPlace = (o, mk) => { o.rotation.y = mk.rot || 0; const ba = o.userData.baseAt, bp = ba ? new THREE.Vector3(ba[0], 0, ba[1]).applyAxisAngle(UPV, o.rotation.y) : null;
@@ -3928,12 +3934,17 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         const top = o.userData.top || 20, p = { x: mk.x, y: hAt(clamp(mk.x, -EXTW, EXTW), clamp(mk.z, -EXTW, EXTW)) + top + 6, z: mk.z };
         const f = { name: mk.name, fr: mk.name, de: ((city.wahrzeichen || {})[mk.name] || "") + " (" + (TM[TKEY(t.f)][3] || nd.name) + ")" };
         const lb = label(mk.name, p.x, p.y, p.z, "fern", 0, () => fernSheet(f, p));
+        // gehört ein Palast dazu (opt.mitbau), steht auch er an seinem Platz
+        for (const i of (city.mitgebaut?.[TKEY(t.f)] || {})[m0.name] || []) { const f2 = opt.mitbau?.[TKEY(t.f) + ":" + i]; if (!f2) continue; const q = decode(nd.b[i], 5).map(([x, z]) => [(lo2 + x / k2 - LON) * kx, z - (la2 - LAT) * 110540]);
+          const drin = (x, z) => { let c = false; for (let a = 0, b = q.length - 1; a < q.length; b = a++) if ((q[a][1] > z) !== (q[b][1] > z) && x < (q[b][0] - q[a][0]) * (z - q[a][1]) / (q[b][1] - q[a][1]) + q[a][0]) c = !c; return c; };
+          const m2 = meta.filter(m => drin(m.x, m.z)); if (m2.some(m => isBuilt(m.i))) continue; const P = f2({ THREE, C, canvasTex, glowing, dispose, lite: true, y0: o.position.y }); P.position.x = (lo2 - LON) * kx; P.position.z = -(la2 - LAT) * 110540; P.traverse(c => { if (c.isMesh) c.userData.mark = mk; }); scene.add(P); nbPal.push(P); applyTime();
+          if (m2.length) { m2.forEach(m => markHide.add(m.i)); for (let d = 0; d < order.length; d++) order[d] = order[d].filter(i => !markHide.has(i)); rebuild(); } kach?.weg(drin, mk.x, mk.z, 900); }
         nbMarks.push({ o, mk, full: lite, lb });
         await new Promise(r => setTimeout(r, 30));   // nicht alles in einem Bild bauen
         if (!alive) return; } } })();
   // Nah heran: volle Fassung bauen und die Sparfassung danach entfernen
   let nbT = 0;
-  function stepNb(dt) { if (!nbMarks.length) return;
+  function stepNb(dt) { if (!nbMarks.length) return; for (const P of nbPal) P.userData.nah(camera.position, P.position);
     for (const n of nbMarks) { const o = n.o, d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
       if (o.userData.lvNow !== L2) { o.userData.lvNow = L2; o.children.forEach(c => { if (c.userData.lv) c.visible = c.userData.lv <= L2; }); }
       const u = o.userData; if (u.spin) u.spin.rotation[u.horses ? "y" : "z"] += dt * u.speed; if (u.horses) u.horses.forEach((hh, k) => hh.position.y = 2 + Math.sin(T * 3 + k) * .5);
@@ -3971,7 +3982,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     lauf(g); }
   // Steckt eine kleine Kugel (rund 60 cm) an dieser Stelle in Boden, Haus, Wahrzeichen, Baumkrone, Zaun oder Laterne?
   function belegt(x, y, z, ohneKrone) { const g = boden(x, z); if (y < g + .5) return true;
-    for (const [a, b] of [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]]) { const m = hausBei(x + a, z + b); if (m && y < m.top + 2.5) return true; }
+    for (const [a, b] of [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]]) { const m = hausBei(x + a, z + b); if (m && y < m.top + 2.5 + (m.kuppeln?.some(k => Math.hypot(x - k[0], z - k[1]) < k[2]) ? 18 : 0)) return true; }
+    for (const P of PALAST.values()) if (P.g?.visible && y > g + 6 && y < P.g.position.y + P.g.userData.dach && imGang({ gaenge: P.g.userData.gaenge }, x, z)) return true;
     for (const o of FEST.length ? marks.concat(FEST) : marks) { if (!o.visible || o.userData.grow < 1) continue; const R = markVox(o), b = R.box; if (x < b.min.x || x > b.max.x || y < b.min.y || y > b.max.y || z < b.min.z || z > b.max.z) continue; if (!R.S) voxFuellen(o, R);
       if (y > g + 2 ? R.S.has(vk(x, y, z)) || R.S.has(vk(x, y - .6, z)) || R.S.has(vk(x + .6, y, z)) || R.S.has(vk(x - .6, y, z)) || R.S.has(vk(x, y, z + .6)) || R.S.has(vk(x, y, z - .6)) : R.S.has(vk(x, y + .4, z))) return true; }
     if (y < g + 4) for (const o of HIND.bei(x, z)) { if (o.r != null) { if (Math.hypot(x - o.x, z - o.z) < o.r + .4) return true; } else if (y < g + 2) { const f = clamp(((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1), 0, 1); if (Math.hypot(x - o.ax - o.dx * f, z - o.az - o.dz * f) < o.w + .3) return true; } }
@@ -4059,8 +4071,10 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const hausBei = (() => { let G = null; const K = (x, z) => Math.floor(x / 25) * 100003 + Math.floor(z / 25);
     return (x, z) => { if (!G) { G = new Map(); meta.forEach((m, i) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [px, pz] of m.pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz); }
         for (let a = Math.floor(x0 / 25); a <= Math.floor(x1 / 25); a++) for (let b = Math.floor(z0 / 25); b <= Math.floor(z1 / 25); b++) { const k = a * 100003 + b; if (!G.has(k)) G.set(k, []); G.get(k).push(i); } }); }
-      for (const i of G.get(K(x, z)) || []) { if ((!isBuilt(i) && !mitFertig(i) && !weissSteht(i)) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c) return meta[i]; }
+      for (const i of G.get(K(x, z)) || []) { if ((!isBuilt(i) && !mitFertig(i) && !weissSteht(i)) || markHide.has(i)) continue; const q = meta[i].pts; let c = false; for (let k = 0, j = q.length - 1; k < q.length; j = k++) if ((q[k][1] > z) !== (q[j][1] > z) && x < (q[j][0] - q[k][0]) * (z - q[k][1]) / (q[j][1] - q[k][1]) + q[k][0]) c = !c; if (c && !imGang(meta[i], x, z)) return meta[i]; }
       return null; }; })();
+  // Durchgang in einem Palast (Tor mit Gewölbe): dort ist der Weg frei
+  function imGang(m, x, z) { for (const [a, b, w] of m.gaenge || []) { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), t = ((x - a[0]) * dx + (z - a[1]) * dz) / l; if (t > -2 && t < l + 2 && Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / l < w / 2 - .35) return true; } return false; }
   // Dreiecke der Wahrzeichen in einem 2-m-Raster (je Wahrzeichen einmal, sobald man es erreicht): so kann man Stufen und Treppen hinaufgehen und an Wänden stehen bleiben
   const MARKD = new Map(), MZ = 2;
   function markRaster(g) { let R = MARKD.get(g); if (R) return R; g.updateWorldMatrix(true, true); const box = new THREE.Box3().setFromObject(g); MARKD.set(g, R = { box, G: null }); return R; }
@@ -4192,7 +4206,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (treasure && !treasure.found) { _v.copy(treasure.box.position).project(camera); if (Math.hypot(sx(_v) - ex, sy(_v) - ey) < 50) return findTreasure(); }
     const near = birds.filter(b => { if (b.fly) _v.set(home.x + Math.cos(b.a) * b.r, b.y, home.z + Math.sin(b.a) * b.r); else _v.set(b.x, hAt(b.x, b.z), b.z); _v.project(camera); return _v.z < 1 && Math.hypot(sx(_v) - ex, sy(_v) - ey) < 60; });
     if (near.length) { birds.forEach(b => { if (b.fly) b.scatter = 1; else if (!b.up && near.some(n => !n.fly && Math.hypot(n.x - b.x, n.z - b.z) < 14)) b.up = .001; }); api.sound?.("tap"); if (near.some(b => !b.fly)) return; }
-    const hits = ray.intersectObjects([city3, city3F, cityG, cityOther, cityRoof, ...marks.filter(o => o.visible), ...(weiss?.g.visible ? [weiss.g] : [])], true);
+    const hits = ray.intersectObjects([city3, city3F, cityG, cityOther, cityRoof, ...marks.filter(o => o.visible), ...[...PALAST.values()].flatMap(P => P.g?.visible ? [P.g] : []), ...(weiss?.g.visible ? [weiss.g] : [])], true);
     for (const h of hits) {
       if (h.object === city3 || h.object === city3F || h.object === cityG || h.object === cityOther || h.object === cityRoof) { const i = h.object.userData.ids[h.face.a]; if (i != null && isBuilt(i)) return select(i); if (i != null && MITBAU.has(i)) return markSheet(MITBAU.get(i)); continue; }
       if (h.object.userData.mark) return markSheet(h.object.userData.mark);
