@@ -762,21 +762,35 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
       // Sockel am Hang und Erdgeschoss-Riegel
       box(sockel, -15, 15, -4.5, .4, -10.5, 6); box(weiss, -15.1, 15.1, .4, .62, -10.62, 6.05, 1);
       box(ziegel, -9, 9, .62, 5.7, -10, 6); box(weiss, -9.15, 9.15, 5.7, 6.05, -10.15, 6.1); box(dach, -8.8, 8.8, 6.05, 6.3, -9.8, 5.8);
-      for (let k = -3; k <= 3; k++) { const x = k * 2.35; if (Math.abs(x) < 1) { box(weiss, x - .75, x + .75, .62, 3.9, -10.08, -10.02); box(glas, x - .55, x + .55, .62, 3.7, -10.12, -10.06); continue; }
-        box(weiss, x - .62, x + .62, 1.5, 4.6, -10.07, -10.02, 1); box(glas, x - .48, x + .48, 1.65, 4.45, -10.11, -10.06, 1); }
+      const nordF = []; for (let k = -3; k <= 3; k++) { const x = k * 2.35; if (Math.abs(x) < 1) { box(weiss, x - .75, x + .75, .62, 3.9, -10.08, -10.02); box(glas, x - .55, x + .55, .62, 3.7, -10.12, -10.06); continue; }
+        nordF.push(x); }
       // Mittelbau (Octagon Room)
       const X = 6, Z0 = -10.05, Z1 = -.8, Y0 = 6.05, Y1 = 13.3;
-      box(ziegel, -X, X, Y0, Y1, Z0, Z1);
-      for (const [x, z, dx, dz] of [[-X, Z0, 1, 1], [X, Z0, -1, 1], [-X, Z1, 1, -1], [X, Z1, -1, -1]]) ecke(x, z, Y0, Y1, dx, dz);
+      // hinten (Süden, zum Hof) sind die Ecken abgeschrägt: Der Octagon Room steht im Grundriss
+      const ZC = Z1 - 3.1, XC = X - 3.1, acht = a => { const t = a * .4142; return [[-X - a, Z0 - a], [X + a, Z0 - a], [X + a, ZC + t], [XC + t, Z1 + a], [-XC - t, Z1 + a], [-X - a, ZC + t]]; };
+      const prisma = (m, a, y0, y1, lv = 0) => { const sh = new THREE.Shape(acht(a).map(([x, z]) => new THREE.Vector2(x, -z))); return M(new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y0, 0), m, lv); };
+      prisma(ziegel, 0, Y0, Y1);
+      // Eckquader an den stumpfen Ecken: je Schicht zwei Platten entlang der beiden Kanten
+      { const P = acht(0); for (const [k0, k1] of [[2, 3], [3, 4], [4, 5]].flatMap(([a, b]) => [[a, b], [b, a]]).concat([[2, 1], [5, 0]])) { const [x0, z0] = P[k0], [x1, z1] = P[k1], l = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / l, uz = (z1 - z0) / l; let nx = uz, nz = -ux; if (nx * x0 + nz * (z0 + 5) < 0) { nx = -nx; nz = -nz; }
+          for (let y = Y0 + .08, k = k0 > k1 ? 1 : 0; y + .5 < Y1; y += .62, k++) { const L0 = k % 2 ? .45 : .75; M(new THREE.BoxGeometry(L0, .5, .12).rotateY(-Math.atan2(uz, ux)).translate(x0 + ux * L0 / 2, y + .25, z0 + uz * L0 / 2).translate(nx * .01, 0, nz * .01), weiss, 1); } } }
+      for (const [x, z, dx, dz] of [[-X, Z0, 1, 1], [X, Z0, -1, 1]]) ecke(x, z, Y0, Y1, dx, dz);
       ecke(-9, -10, .62, 5.7, 1, 1); ecke(9, -10, .62, 5.7, -1, 1);
-      box(weiss, -X - .35, X + .35, Y1, Y1 + .55, Z0 - .35, Z1 + .35); box(dach, -X + .3, X - .3, Y1 + .55, Y1 + .7, Z0 + .3, Z1 - .3);
-      const bal = [...balu(weiss, -X + .1, Z0 - .2, X - .1, Z0 - .2, Y1 + .55, 1, .95), ...balu(weiss, -X + .1, Z1 + .2, X - .1, Z1 + .2, Y1 + .55, 1, .95), ...balu(weiss, -X - .2, Z0 + .1, -X - .2, Z1 - .1, Y1 + .55, 1, .95), ...balu(weiss, X + .2, Z0 + .1, X + .2, Z1 - .1, Y1 + .55, 1, .95)];
+      prisma(weiss, .35, Y1, Y1 + .55); prisma(dach, -.35, Y1 + .55, Y1 + .7);
+      const bal = []; { const P = acht(.15); P.forEach(([x, z], k) => { const [u, w] = P[(k + 1) % 6]; bal.push(...balu(weiss, x, z, u, w, Y1 + .55, 1, .95)); }); }
       // drei hohe Fenster nach Norden, Balkon vor dem mittleren; je zwei an den Seiten
       const hoch = (x, z, ry) => { const w = new THREE.Group(); g.add(w); w.position.set(x, 0, z); w.rotation.y = ry; const B = (m, ...a) => { const o = box(m, ...a); g.remove(o); w.add(o); return o; };
         B(weiss, -1.05, 1.05, Y0 + .7, Y0 + 6.1, -.08, .02); B(glas, -.82, .82, Y0 + .9, Y0 + 5.85, -.14, -.06); B(weiss, -.06, .06, Y0 + .9, Y0 + 5.85, -.18, -.12);
         for (let y = Y0 + 1.9; y < Y0 + 5.8; y += 1) B(weiss, -.82, .82, y, y + .06, -.18, -.12); };
-      for (const x of [-3.6, 0, 3.6]) hoch(x, Z0, 0); for (const z of [-7.2, -3.6]) { hoch(-X, z, Math.PI / 2); hoch(X, z, -Math.PI / 2); }
+      for (const x of [-3.6, 0, 3.6]) hoch(x, Z0, 0); for (const u of [-1, 1]) { hoch(u * X, -7.2, -u * Math.PI / 2); hoch(u * (X + XC) / 2, (ZC + Z1) / 2, -u * Math.PI * .75); } hoch(0, Z1, Math.PI);   // Norden, Seiten, Schrägen, Süden
       box(weiss, -1.7, 1.7, Y0 + .45, Y0 + .7, Z0 - .95, Z0); bal.push(...balu(weiss, -1.6, Z0 - .85, 1.6, Z0 - .85, Y0 + .7, 1, .8));
+      // Hofseite: Tür mit Giebelchen, Schiebefenster, Eckquader; Treppentürmchen mit Ziegeldach und Schornsteine (Fotos vom Meridian-Hof)
+      ecke(-9, 6, .62, 5.7, 1, -1); ecke(9, 6, .62, 5.7, -1, -1);
+      const schiebe = (x, z, ry, y, b = .5, h = 2.1) => { const T = (m, x0, x1, y0, y1, z0, z1, lv) => M(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).rotateY(ry).translate(x, y, z), m, lv);
+        T(weiss, -b - .14, b + .14, -.14, h + .14, -.02, .06, 1); T(glas, -b, b, 0, h, .02, .1, 1); T(weiss, -.03, .03, 0, h, .05, .15, 2); for (const t of [.25, .5, .75]) T(weiss, -b, b, h * t - .03, h * t + .03, .05, .155, 2); T(weiss, -b - .22, b + .22, -.26, -.14, -.02, .16, 1); };
+      for (const x of nordF) schiebe(x, -10, Math.PI, 1.7, .5, 2.7); for (const x of [-7, -4.6, -2.2, 2.2, 4.6, 7]) schiebe(x, 6, 0, 2, .55, 2.3);
+      box(weiss, -.95, .95, .62, 3.6, 5.98, 6.1, 1); box(L("#2C4A3A"), -.6, .6, .64, 3.1, 6.02, 6.16, 1); box(weiss, -1.15, 1.15, 3.6, 3.85, 5.98, 6.35, 1); { const gi = new THREE.Shape([new THREE.Vector2(-1.15, 0), new THREE.Vector2(1.15, 0), new THREE.Vector2(0, .6)]); M(new THREE.ExtrudeGeometry(gi, { depth: .32, bevelEnabled: false }).translate(0, 3.85, 5.98), weiss, 1); }
+      box(ziegel, 5.5, 8.5, 6.2, 9.1, .2, 3.2); for (const [a, b, c, d] of [[5.5, .2, 1, 1], [8.5, .2, -1, 1], [5.5, 3.2, 1, -1], [8.5, 3.2, -1, -1]]) ecke(a, b, 6.35, 9.1, c, d); box(weiss, 5.35, 8.65, 9.1, 9.35, .05, 3.35); M(new THREE.ConeGeometry(2.45, 1.9, 4).rotateY(Math.PI / 4).translate(7, 10.3, 1.7), lit("#9A5A45", .05)); schiebe(7, 3.2, 0, 7, .4, 1.3);
+      for (const [x, z] of [[-7.6, 2.6], [-7.6, -1.5], [2.4, 4.6]]) { box(ziegel, x - .8, x + .8, 6.2, 9.4, z - .45, z + .45); box(weiss, x - .92, x + .92, 9.4, 9.65, z - .57, z + .57, 1); for (const u of [-.45, 0, .45]) cyl(L("#C98B62"), x + u, 9.65, 10.2, z, .15, .13, 8, 1); }
       // Voluten zu beiden Seiten der Nordfront
       for (const s of [-1, 1]) { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(2.8, 0); sh.lineTo(2.8, .62); sh.quadraticCurveTo(1, 1.1, .2, 5); sh.lineTo(0, 5); sh.lineTo(0, 0);
         M(new THREE.ExtrudeGeometry(sh, { depth: 1.1, bevelEnabled: false }).scale(s, 1, 1).translate(s * X, Y0, Z0 + .04), ziegel);
@@ -806,8 +820,8 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
         box(ziegel, px - A, px + A, .62, 5.9, pz - A, pz + A);
         for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) ecke(px + a * A, pz + b * A, .62, 5.9, -a, -b);
         box(weiss, px - A - .25, px + A + .25, 5.9, 6.35, pz - A - .25, pz + A + .25);
-        box(weiss, px - .65, px + .65, 1.4, 4.3, pz - A - .05, pz - A + .01, 1); box(glas, px - .5, px + .5, 1.55, 4.15, pz - A - .09, pz - A - .03, 1);
-        kuppelQ(px, 6.35, pz, A, 3); cyl(blei, px, 9.3, 9.75, pz, .1, .14, 8); M(new THREE.SphereGeometry(.3, 10, 8).translate(px, 10, pz), blei); }
+        schiebe(px, pz - A, Math.PI, 1.6, .5, 2.5);
+        schiebe(px + s * A, pz, s * Math.PI / 2, 1.6, .5, 2.3); schiebe(px, pz + A, 0, 1.6, .5, 2.3); kuppelQ(px, 6.35, pz, A, 3); cyl(blei, px, 9.3, 9.75, pz, .1, .14, 8); M(new THREE.SphereGeometry(.3, 10, 8).translate(px, 10, pz), blei); }
       qbox(); inst(new THREE.CylinderGeometry(.08, .1, .62, 5), weiss, bal, 2);
       const beweg = new THREE.Group(); g.add(beweg);
       const red = new THREE.MeshLambertMaterial({ color: "#C8261E", emissive: C("#FF4030"), emissiveIntensity: .25 }), ball = new THREE.Mesh(new THREE.SphereGeometry(.78, 16, 12), red); ball.position.set(mx, my + .6, mz); ball.castShadow = true; beweg.add(ball);
@@ -957,6 +971,31 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
           for (const sx of [-1, 1]) P(M(new THREE.CapsuleGeometry(.13, .75, 3, 8).rotateZ(sx * .08).translate(sx * .14, .5, 0), met));
           P(M(new THREE.CapsuleGeometry(.24, .55, 4, 10).translate(0, 1.2, 0), met)); P(M(new THREE.SphereGeometry(.17, 10, 8).translate(0, 1.75, .02), met));
           P(M(new THREE.CapsuleGeometry(.08, .62, 3, 6).rotateZ(-2.5).translate(.42, 1.75, 0), met)); P(M(new THREE.CapsuleGeometry(.08, .55, 3, 6).rotateZ(.5).translate(-.36, 1.15, 0), met)); } });
+      // Shepherd Gate Clock (Charles Shepherd, 1852): die erste Uhr, die der Öffentlichkeit die Zeit von Greenwich zeigte. Zifferblatt mit 24 Stunden, 0 oben,
+      // in der Backsteinmauer neben dem Hoftor (OSM „Shepherd Gate“); die Zeiger folgen der Uhrzeit der Welt
+      const zeiger = []; { const x = 39, y = Math.max(hRel(39, 5.6), hRel(40, 5.6)); for (const [z0, z1, h] of [[3.5, 7.2, 3.6], [10, 12.2, 3]]) { box(gelb, x - .28, x + .28, y - 2, y + h, z0, z1); box(weiss, x - .4, x + .4, y + h, y + h + .18, z0 - .1, z1 + .1, 1); }
+        for (const z of [7.2, 10]) { box(gelb, x - .5, x + .5, y - 2, y + 3.9, z - .45, z + .45); box(weiss, x - .62, x + .62, y + 3.9, y + 4.1, z - .57, z + .57, 1); M(new THREE.SphereGeometry(.28, 12, 9).translate(x, y + 4.36, z), weiss, 1); }
+        for (const [z, s] of [[7.78, 1], [9.42, -1]]) for (let k = 0; k < 6; k++) box(dunkel, x - .5 - k * .2, x - .46 - k * .2, y + .1, y + 2.7 - k * .08, z - .02, z + .02, 1); for (const z of [7.78, 9.42]) for (const h of [.35, 1.5, 2.25]) box(dunkel, x - 1.52, x - .42, y + h, y + h + .05, z - .035, z + .035, 1);
+        const zb = canvasTex(512, 512, c => { const P = Math.PI; c.fillStyle = "#F6F2E6"; c.beginPath(); c.arc(256, 256, 256, 0, 7); c.fill(); c.strokeStyle = c.fillStyle = "#1B1B1B"; for (const [r, w] of [[248, 4], [226, 3]]) { c.lineWidth = w; c.beginPath(); c.arc(256, 256, r, 0, 7); c.stroke(); } for (let k = 0; k < 60; k++) { c.save(); c.translate(256, 256); c.rotate(k / 60 * 2 * P); c.fillRect(-1.5, -248, k % 5 ? 2 : 5, 22); c.restore(); }
+          c.textAlign = "center"; c.textBaseline = "middle"; "0 I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII".split(" ").forEach((t, k) => { c.save(); c.translate(256, 256); c.rotate(k / 24 * 2 * P); c.font = `bold ${t.length > 4 ? 23 : 31}px Georgia, serif`; c.fillText(t, 0, -198, 46); c.restore(); });
+          c.font = "bold 21px Georgia, serif"; c.fillText("SHEPHERD", 256, 150); c.font = "15px Georgia, serif"; c.fillText("GREENWICH MEAN TIME", 256, 176); c.lineWidth = 2.5; c.beginPath(); c.arc(256, 348, 50, 0, 7); c.stroke(); for (let k = 0; k < 12; k++) c.fillRect(256 + Math.sin(k * P / 6) * 43 - 2, 348 - Math.cos(k * P / 6) * 43 - 2, 4, 4); }); dispose.push(zb); zb.anisotropy = 4;
+        const cy = y + 2.15, cz = 5.35, R = .82, um = o => { o.rotation.y = Math.PI / 2; return o; }; M(new THREE.CylinderGeometry(R + .16, R + .16, .16, 40).rotateZ(Math.PI / 2).translate(x + .33, cy, cz), weiss); M(new THREE.TorusGeometry(R + .03, .055, 8, 40).rotateY(Math.PI / 2).translate(x + .42, cy, cz), dunkel);
+        const bl = lit("#FFFFFF", .6, zb, 0, "#FFFFFF"); bl.emissiveMap = zb; M(new THREE.CircleGeometry(R, 40).rotateY(Math.PI / 2).translate(x + .47, cy, cz), bl);
+        for (const [l, b, d, o] of [[.42, .045, .52, 0], [.66, .03, .55, 0], [.13, .014, .52, -.295]]) { const w = new THREE.Mesh(new THREE.BoxGeometry(.02, l, b).translate(0, l / 2 - (o ? .02 : .08), 0), dunkel); w.position.set(x + d, cy + o, cz); beweg.add(w); zeiger.push(w); } }
+      // General James Wolfe (Robert Tait McKenzie, 1930) am Ende der Allee: Bronze mit Dreispitz, langem Umhang und Fernrohr, hoher Steinsockel mit Stufen. Von Hand gebaut; blickt über die Stadt
+      { const wx = 79.4, wz = 18.4, wy = hRel(wx, wz) - .03, W = new THREE.Group(); g.add(W); W.position.set(wx, wy, wz); W.rotation.y = Math.atan2(-.476, -.88); const A = o => { g.remove(o); W.add(o); return o; }, br = new THREE.MeshPhongMaterial({ color: "#46604F", specular: "#9DB3A2", shininess: 35, side: THREE.DoubleSide }), brD = new THREE.MeshPhongMaterial({ color: "#33483C", specular: "#7F9485", shininess: 30 });
+        for (let k = 0; k < 4; k++) A(box(weiss, -3.1 + k * .42, 3.1 - k * .42, k ? k * .17 : -2.5, (k + 1) * .17, -3.1 + k * .42, 3.1 - k * .42)); A(box(weiss, -1.42, 1.42, .68, 1.15, -1.42, 1.42)); A(box(weiss, -1.08, 1.08, 1.15, 5, -1.08, 1.08)); A(box(weiss, -1.28, 1.28, 5, 5.3, -1.28, 1.28)); A(box(weiss, -.85, .85, 5.3, 5.55, -.85, .85, 1));
+        const ta = canvasTex(256, 256, c => { c.fillStyle = "#EDE9DC"; c.fillRect(0, 0, 256, 256); c.fillStyle = "#5B564A"; c.textAlign = "center"; c.font = "bold 40px Georgia, serif"; c.fillText("JAMES", 128, 90); c.fillText("WOLFE", 128, 136); c.font = "26px Georgia, serif"; c.fillText("1727 – 1759", 128, 184); }); dispose.push(ta); A(M(new THREE.PlaneGeometry(1.7, 1.7).translate(0, 3.6, 1.14), lit("#FFFFFF", .55, ta), 1));
+        const y = 5.55, LP = (P, a = 0, b = Math.PI * 2, m = br) => new THREE.Mesh(new THREE.LatheGeometry(P.map(v => new THREE.Vector2(...v)), 22, a, b), m), ad = (o, x, yy, z, sx = 1, sz = 1) => { o.position.set(x, y + yy, z); o.scale.set(sx, 1, sz); o.castShadow = true; W.add(o); return o; };
+        for (const u of [-1, 1]) { ad(new THREE.Mesh(new THREE.CapsuleGeometry(.15, .95, 4, 10), brD), u * .2, .6, u * .08); ad(new THREE.Mesh(new THREE.SphereGeometry(.16, 10, 8), brD), u * .22, .1, u * .08 + .12, 1, 1.7); ad(LP([[.21, 0], [.19, .22]], 0, Math.PI * 2, brD), u * .2, .78, u * .08); }
+        ad(LP([[.52, 0], [.46, .3], [.34, .75], [.3, .9], [.36, 1.25], [.4, 1.55], [.24, 1.75], [.12, 1.8]]), 0, .92, 0, 1, .78);                                          // Rock mit Schößen
+        ad(LP([[.86, 0], [.8, .35], [.72, .9], [.62, 1.5], [.55, 1.95], [.38, 2.2], [.2, 2.3]], Math.PI * .28, Math.PI * 1.44), 0, .42, -.05, 1, .85);                    // Umhang, vorn offen
+        for (let k = 0; k < 7; k++) { const a = Math.PI * (.36 + k * .213); const f = new THREE.Mesh(new THREE.CylinderGeometry(.03, .085, 1.45, 6), br); f.rotation.set(-Math.cos(a) * .1, 0, Math.sin(a) * .11); ad(f, Math.sin(a) * .76, 1.13, Math.cos(a) * .64 - .05); }   // Falten
+        ad(new THREE.Mesh(new THREE.CylinderGeometry(.12, .15, .24, 10), br), 0, 2.78, 0); ad(new THREE.Mesh(new THREE.SphereGeometry(.21, 16, 12).scale(.88, 1.12, 1), br), 0, 3.03, .03); ad(new THREE.Mesh(new THREE.ConeGeometry(.04, .12, 6).rotateX(Math.PI / 2.4), br), 0, 3.02, .245); ad(new THREE.Mesh(new THREE.CapsuleGeometry(.05, .2, 3, 6), brD), 0, 2.86, -.22);
+        { const h = new THREE.Shape(); for (let k = 0; k <= 36; k++) { const a = k / 36 * 2 * Math.PI, rr = .36 + .11 * Math.cos(3 * a); k ? h.lineTo(Math.sin(a) * rr, Math.cos(a) * rr) : h.moveTo(0, rr); } const hg = new THREE.ExtrudeGeometry(h, { depth: .14, bevelEnabled: false }).rotateX(Math.PI / 2); ad(new THREE.Mesh(hg, brD), 0, 3.35, .02); ad(new THREE.Mesh(new THREE.SphereGeometry(.22, 14, 8, 0, 7, 0, Math.PI / 2), brD), 0, 3.3, .02); }
+        const arm = (P, r) => ad(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map(v => new THREE.Vector3(...v))), 10, r, 8), br), 0, 0, 0); arm([[-.42, 2.5, 0], [-.62, 2.05, .1], [-.5, 1.85, .45], [-.3, 1.95, .62]], .115); arm([[.42, 2.5, 0], [.66, 2.02, .02], [.56, 1.62, .2], [.36, 1.66, .34]], .115);
+        ad(new THREE.Mesh(new THREE.SphereGeometry(.1, 8, 6), br), -.28, 1.97, .64); { const f = new THREE.Mesh(new THREE.CylinderGeometry(.05, .075, .95, 10), brD); f.rotation.set(.5, 0, -.9); ad(f, -.05, 2.12, .7); }
+        }
       // Nullmeridian: Stahlband zwischen Granitstreifen quer durch den Hof bis zur Tür des Transit House, nachts grüner Laser nach Norden
       for (let z = 1; z < 13.6; z += 1) { const y = hRel(MX, z + .5); box(L("#A8A7A2"), MX - .7, MX + .7, y + .02, y + .1, z, z + 1, 1); box(lit("#C9B27A", .4), MX - .05, MX + .05, y + .1, y + .14, z, z + 1, 1); }
       // Meridian-Skulptur aus Edelstahl am Nordende der Linie: Polachse zum Polarstern, zwei Bänder in der Meridianebene, Ring in der Äquatorebene
@@ -973,7 +1012,7 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
       const ballH = std => { const m = (std - 12) * 60; if (m < 55 || m >= 61) return 0;
         if (m < 55.3) return (m - 55) / .3 * .5; if (m < 58) return .5; if (m < 58.4) return .5 + (m - 58) / .4 * .5; if (m < 60) return 1;
         const f = (m - 60) * 60 / 1.2; return f < 1 ? 1 - f * f : 0; };   // Fall dauert gut eine Sekunde
-      g.userData.tick = (t, night, std) => { ball.position.y = my + .6 + ballH(std ?? 0) * 3.6; laser.material.opacity = .55 * night; laser.visible = night > .3; };
+      g.userData.tick = (t, night, std) => { const S = std ?? 0; zeiger[0].rotation.x = -S / 24 * 2 * Math.PI; zeiger[1].rotation.x = -(S % 1) * 2 * Math.PI; zeiger[2].rotation.x = -Math.floor(S * 3600 % 60) / 60 * 2 * Math.PI; ball.position.y = my + .6 + ballH(std ?? 0) * 3.6; laser.material.opacity = .55 * night; laser.visible = night > .3; };
       return g;
     },
   };
