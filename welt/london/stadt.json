@@ -3,6 +3,7 @@
  "sprache": "en-GB",
  "feier": {
   "Cutty Sark": [["The ship is ready!", "Das Schiff ist fertig!"], ["It has three tall masts.", "Es hat drei hohe Masten."]],
+  "Greenwich Market": [["The market is open!", "Der Markt ist offen!"], ["You can buy lovely things here.", "Hier kann man schöne Sachen kaufen."]],
   "Old Royal Naval College": [["The college is finished!", "Das College ist fertig!"], ["Look at the two domes!", "Schaut euch die zwei Kuppeln an!"]],
   "Queen's House": [["The Queen's House is open!", "Das Queen's House ist offen!"], ["It's a beautiful white house.", "Es ist ein schönes weißes Haus."]],
   "Royal Observatory": [["The Observatory is open!", "Die Sternwarte ist offen!"], ["You can see the stars from here.", "Von hier kann man die Sterne sehen."]]
@@ -21,6 +22,8 @@
  "busfarbe": "#C8102E",
  "linksverkehr": true,
  "moebel": "london",
+ "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}},
+ "ersetzt": {"greenwich": {"Greenwich Market": [323]}},
  "netze": {
   "cuttysark": "nannie-1.vkm"
  },
@@ -284,8 +287,30 @@
   "Gelände und Höhen: enthält Daten der Environment Agency © Environment Agency copyright and/or database right 2022, Open Government Licence v3.0",
   "Vorbilder für die Greenwich-Wahrzeichen (nur angesehen, nicht eingebaut), Wikimedia Commons / Geograph: „Cutty Sark Hull“ (JoannaLouise, CC BY-SA 3.0), „Sunlit dome, Old Royal Naval College“ (Christine Johnstone, CC BY-SA 2.0), „Old Royal Naval College and Queen's House“ (Peter Trimming, CC BY-SA 2.0), „Grand Square, King William Court Dome“ und „Royal Observatory, View NNW on Queen's House“ (Txllxt TxllxT, CC BY-SA 4.0)",
   "Vorbilder für Royal Observatory und Zeitball (nur angesehen, nicht eingebaut): 136 Fotos von Wikimedia Commons (CC0, gemeinfrei, CC BY, CC BY-SA), Urheber und Lizenzen je Foto in tools/staedte/fotos-greenwich-observatory-quellen.tsv im Repo",
+  "Goldenes Schnitzwerk am Bug der Cutty Sark: aus dem Foto „Cutty Sark 26-06-2012“ von Karen Roe, Wikimedia Commons, CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/), entzerrt, freigestellt und umgefärbt, https://commons.wikimedia.org/wiki/File:Cutty_Sark_26-06-2012_(7471554346).jpg",
+  "Vorbilder für Cutty Sark und Greenwich Market (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-london2-quellen.tsv im Repo",
   "Vorbild für Meridian-Haus und Hof (nur angesehen, nicht eingebaut): 3D-Scan „20211229_Greenwich_Observatory [Quick Scene]“ von nari4d auf Sketchfab, CC BY 4.0"
  ],
- "wahrzeichen": {},
- "steckbriefe": {}
+ "wahrzeichen": {
+  "Cutty Sark": "Der schnelle Teeklipper von 1869. Er brachte Tee aus China nach London und steht heute über einem Dach aus Glas.",
+  "Greenwich Market": "Eine Markthalle mit Glasdach. Hier gibt es Kleidung, Kunst und Essen aus aller Welt.",
+  "Old Royal Naval College": "Der Palast mit den zwei Kuppeln an der Themse. Hier lernten früher Offiziere der Marine.",
+  "Queen's House": "Das weiße Haus der Königin im Park. Es war eines der ersten Häuser Englands in diesem Stil.",
+  "Royal Observatory": "Die alte Sternwarte auf dem Hügel. Durch ihren Hof läuft die Linie, die Osten und Westen trennt.",
+  "Camden Lock": "Eine Schleuse am Regent's Canal. Rundherum liegt ein bunter Markt.",
+  "Stables Market": "Früher standen hier die Pferde der Eisenbahn. Heute ist in den alten Ställen ein Markt.",
+  "The Roundhouse": "Das runde Haus war ein Schuppen für Dampfloks. Heute finden hier Konzerte statt.",
+  "Camden Town Station": "Die U-Bahn-Station mit den dunkelroten Kacheln. Hier hält die Northern Line."
+ },
+ "steckbriefe": {
+  "Cutty Sark": {"fakten": [["Gebaut", "1869 in Dumbarton, Schottland"], ["Länge", "85 m mit Bugspriet"], ["Höchster Mast", "etwa 47 m"], ["Ladung", "zuerst Tee aus China, später Wolle aus Australien"]], "wusstest": ["Die weiße Figur am Bug heißt Nannie. Sie ist eine Hexe aus einem schottischen Gedicht und hält den Schweif eines Pferdes in der Hand.", "„Cutty sark“ ist Schottisch und heißt „kurzes Hemd“.", "Der Rumpf ist unter dem Wasser mit Metall verkleidet, damit keine Muscheln daran wachsen."], "woerter": [["the ship", "das Schiff"], ["the mast", "der Mast"], ["the sail", "das Segel"]]},
+  "Greenwich Market": {"fakten": [["Marktrecht", "seit 1700"], ["Heutige Gebäude", "1827 bis 1833"], ["Dach", "Stahl und Glas, von 1908"]], "wusstest": ["Über dem Durchgang steht ein alter Spruch. Er sagt den Händlern, dass sie nicht mit falschen Gewichten betrügen dürfen.", "Am Eingang steht die Jahreszahl in römischen Ziffern: MDCCCXXXI."], "woerter": [["the market", "der Markt"], ["the stall", "der Marktstand"], ["to buy", "kaufen"]]},
+  "Old Royal Naval College": {"fakten": [["Architekt", "Christopher Wren"], ["Baubeginn", "1696"], ["Früher", "Heim für alte Seeleute, dann Schule der Marine"]], "wusstest": ["Zwischen den zwei Hälften blieb eine Lücke, damit die Königin von ihrem Haus aus die Themse sehen konnte.", "Hier werden oft Kinofilme gedreht."], "woerter": [["the dome", "die Kuppel"], ["the column", "die Säule"], ["the river", "der Fluss"]]},
+  "Queen's House": {"fakten": [["Architekt", "Inigo Jones"], ["Gebaut", "1617 bis 1635"], ["Heute", "Museum für Gemälde"]], "wusstest": ["Innen gibt es eine berühmte Wendeltreppe ohne Säule in der Mitte: die Tulip Stairs."], "woerter": [["the queen", "die Königin"], ["the house", "das Haus"], ["the stairs", "die Treppe"]]},
+  "Royal Observatory": {"fakten": [["Gegründet", "1675 von König Karl II."], ["Nullmeridian", "seit 1884 für die ganze Welt"], ["Zeitball", "fällt jeden Tag um 13 Uhr"]], "wusstest": ["Wer über der Linie im Hof steht, steht mit einem Fuß im Osten und mit dem anderen im Westen.", "Früher schauten die Seeleute auf der Themse auf den roten Ball und stellten danach ihre Uhren.", "Nachts leuchtet ein grüner Laserstrahl genau auf der Linie."], "woerter": [["the star", "der Stern"], ["the telescope", "das Teleskop"], ["the clock", "die Uhr"]]},
+  "Camden Lock": {"fakten": [["Kanal eröffnet", "1820"], ["Markt", "seit den 1970er-Jahren"], ["Kanal", "Regent's Canal"]], "wusstest": ["Eine Schleuse hebt oder senkt Boote mit Wasser, ganz ohne Motor.", "Die schmalen bunten Boote heißen Narrowboats. Manche Menschen wohnen darauf."], "woerter": [["the boat", "das Boot"], ["the bridge", "die Brücke"], ["the water", "das Wasser"]]},
+  "Stables Market": {"fakten": [["Früher", "Ställe und ein Krankenhaus für Pferde"], ["Heute", "Markt mit vielen kleinen Läden"]], "wusstest": ["Die Pferde zogen Waggons und Wagen für die Eisenbahn.", "An vielen Stellen im Markt stehen Pferde aus Bronze."], "woerter": [["the horse", "das Pferd"], ["the stable", "der Stall"], ["the shop", "der Laden"]]},
+  "The Roundhouse": {"fakten": [["Gebaut", "1847"], ["Früher", "Schuppen mit Drehscheibe für Dampfloks"], ["Heute", "Konzerte und Theater"]], "wusstest": ["Die Loks fuhren in die Mitte auf eine Drehscheibe und wurden dort in die richtige Richtung gedreht."], "woerter": [["the engine", "die Lokomotive"], ["the concert", "das Konzert"], ["round", "rund"]]},
+  "Camden Town Station": {"fakten": [["Eröffnet", "1907"], ["Architekt", "Leslie Green"], ["Linie", "Northern Line"]], "wusstest": ["Leslie Green baute rund 50 Stationen mit solchen roten Kacheln. So erkannte man die U-Bahn sofort."], "woerter": [["the station", "die Station"], ["the train", "der Zug"], ["the ticket", "die Fahrkarte"]]}
+ }
 }

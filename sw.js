@@ -1,10 +1,10 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v173";
+const VERSION = "v174";
 // 3D-Welten (London, Paris und Barcelona): große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // So lädt niemand three.js, Karten und Fotos vorab, der die Welt nie öffnet.
 // Nur erhöhen, wenn sich Programm-Dateien unter welt/ (*.js, stadt.json) oder vendor/ (three und Zusätze) ändern. Große Daten: DATEN (unten).
-const WELT = "welt-paris-w64";
+const WELT = "welt-paris-w65";
 // Ganz-Paris-Kacheln (welt/paris/kacheln/, Bodenbilder): eigener Speicher, bleibt bei neuer Welt-Fassung erhalten. Nur erhöhen, wenn sich die Kacheln ändern.
 const KACHELN = "paris-kacheln-3", KACH = /\/welt\/paris\/(kacheln\/|boden-)/;
 // Ganz-London-Kacheln (welt/london/kacheln/, Bodenbilder): genauso, eigener Speicher

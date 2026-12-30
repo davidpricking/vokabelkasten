@@ -82,12 +82,14 @@
     },
     {
       "name": "Greenwich Market",
-      "type": "label",
-      "lat": 51.4813,
-      "lon": -0.00903,
+      "type": "greenwichmarket",
+      "lat": 51.481569,
+      "lon": -0.009057,
       "d": 1,
       "at": 4,
-      "clear": 0
+      "clear": 0,
+      "rot": -1.085,
+      "bau": 30
     },
     {
       "name": "Old Royal Naval College",

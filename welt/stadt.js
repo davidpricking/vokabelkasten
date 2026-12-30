@@ -140,7 +140,7 @@ function mergeStatic(g) {
         if (ny >= nx && ny >= nz) { uv[o] = x / tri; uv[o + 1] = z / tri; } else if (nx >= nz) { uv[o] = z / tri; uv[o + 1] = y / tri; } else { uv[o] = x / tri; uv[o + 1] = y / tri; } } }
     const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)).setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     if (useUV) geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    const m = new THREE.Mesh(geo, mat); m.castShadow = lv < 2; m.receiveShadow = true; m.userData.lv = lv; g.add(m); }
+    const m = new THREE.Mesh(geo, mat); m.castShadow = lv < 2 && !(mat.transparent && !mat.depthWrite); m.receiveShadow = true; m.userData.lv = lv; g.add(m); }   // Glas wirft keinen Schatten
   drop.forEach(o => { o.parent.remove(o); o.geometry.dispose(); });
 }
 function Bag() { return { p: [], n: [], c: [], u: [], id: [] }; }
@@ -275,6 +275,8 @@ export function makeWorld(cityUrl, opt = {}) {
 // Fertige Netze der Wahrzeichen (city.netze: Bauart -> Datei in modelle/): vor dem Bauen geladen, denn die Baustelle misst die Form.
 // "VKM2": Kopf, Kasten, Punkte als 16 bit, Indizes, Farben je Punkt (tools/modelle/)
 const NETZ = {};
+// Neuer Bautyp oder Platz für ein Wahrzeichen (stadt.json „marken“): So bleiben die großen Viertel-Dateien unverändert und kein Gerät lädt sie neu
+function markenNeu(city, teil, d) { const neu = city.marken?.[teil.replace(/\.json$/, "")]; if (neu) for (const m of d.landmarks || []) if (neu[m.name]) Object.assign(m, neu[m.name]); }
 async function netzeLaden(city, cityUrl, marken) {
   await Promise.all([...new Set(marken.map(m => m.type))].filter(t => city.netze?.[t] && !NETZ[t]).map(async t => { try {
     const r = await fetch(new URL("modelle/" + city.netze[t], cityUrl)); if (!r.ok) throw r.status; const b = await r.arrayBuffer(), dv = new DataView(b), nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
@@ -367,6 +369,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     // Dachformen aus LiDAR (nur London, tools/dachformen.py) gleichzeitig holen; fehlt die Datei, bleiben die einfachen Dächer
     const dp = city.daecher ? fetch(new URL(city.daecher + teilFile, cityUrl)).then(r => r.ok ? r.json() : null).catch(() => null) : null;
     data = await (await fetch(new URL(teilFile, cityUrl))).json(); const dd = await dp; if (dd?.d?.length === data.b.length) data.dach = dd.d;
+    markenNeu(city, teilFile, data);
     if (city.netze) await netzeLaden(city, cityUrl, data.landmarks);
   } catch (e) {
     el.querySelector(".s-load").textContent = "Die Welt konnte nicht geladen werden.";
@@ -443,7 +446,9 @@ async function openCity(cityUrl, root, api, opt = {}) {
   // Reihenfolge je Viertel: vom Mittelpunkt nach außen
   // Häuser, die zu einem Wahrzeichen gehören (stadt.json „mitgebaut“, z. B. der Louvre-Palast zur Pyramide): kein Wort baut sie, sie wachsen mit der Baustelle
   const MITBAU = new Map(); Object.entries((city.mitgebaut || {})[teilFile.replace(/\.json$/, "")] || {}).forEach(([nm, l]) => { const mk = data.landmarks.find(m => m.name === nm); if (mk) l.forEach(i => i < N && MITBAU.set(i, mk)); });
-  const order = DIST.map(([, x, z], d) => meta.filter(m => m.d === d && !MITBAU.has(m.i)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).map(m => m.i));
+  // Häuser, an deren Stelle ein Wahrzeichen selbst gebaut ist (stadt.json „ersetzt“, z. B. das Eingangshaus vom Greenwich Market): Sie fallen weg, die Nummern der übrigen Häuser bleiben, damit Spielstände passen
+  const ERSETZT = new Set(Object.values((city.ersetzt || {})[teilFile.replace(/\.json$/, "")] || {}).flat());
+  const order = DIST.map(([, x, z], d) => meta.filter(m => m.d === d && !MITBAU.has(m.i) && !ERSETZT.has(m.i)).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z)).map(m => m.i));
   const MARKS = data.landmarks;
 
   // ---------- Spielstand: wie bei Camden { built: [{id,en,de,t,b}], seen, dist, dSeen, tier, wait } + mk (gezeigte Wahrzeichen) ----------
@@ -476,6 +481,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
   }
   const place = (b, k) => { owner[b] = k; cnt[meta[b].d]++; };
   if (W.built.some(w => w.b == null || w.b >= N)) W.built.forEach(w => w.b = null);
+  W.built.forEach(w => { if (ERSETZT.has(w.b)) w.b = null; });   // ein Wort-Haus an dieser Stelle zieht auf den nächsten freien Bauplatz um
   W.built.forEach((w, k) => { if (w.b != null) place(w.b, k); });
   W.built.forEach((w, k) => { if (w.b == null) { w.b = nextSlot(); if (w.b >= 0) place(w.b, k); } });
   if (W.built.some(w => w.b < 0)) { W.built = W.built.filter(w => w.b >= 0); owner.fill(-1); cnt.fill(0); W.built.forEach((w, k) => place(w.b, k)); }
@@ -778,7 +784,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     city3 = meshOf(walls, wallMat); city3F = meshOf(wallsF, wallMatF); cityG = meshOf(groundBag, groundMat); cityOther = meshOf(other, flatMat); cityRoof = meshOf(roofs, roofMat); plates = meshOf(pl, Object.assign(flatMat.clone(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), false); plates.receiveShadow = true;
     scene.add(city3, city3F, cityG, cityOther, cityRoof, plates); if (ML.bereit) weissStep();
   }
-  const markHide = new Set();
+  const markHide = new Set(ERSETZT);
   // „Modell + Licht“: alle Häuser des Viertels stehen von Anfang an weiß da (Davids Wahl 23.12.2026), jedes Wort gibt einem Haus Farbe. Einmal gebaut, danach nur ein- und ausgeblendet.
   let weiss = null; const weissSteht = i => !!weiss?.g.visible && weiss.nr.has(i) && !isBuilt(i);
   function weissStep() { if (!modellLook || !kach || !KUL) { if (weiss) weiss.g.visible = false; if (plates) plates.visible = true; return; }
@@ -3144,7 +3150,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     s.adopt = c => { clip(c); s.clones = [...clones.values()]; siteLevel(s, s.p); };          // später geladene Teile (Foto-Reliefs) mitschneiden
     o.userData.site = s; sites.push(s); s.p = W.mk.includes(mk.name) ? 1 : bauP(mk); s.pGoal = s.pRes = s.p; s.finished = s.p >= 1; siteLevel(s, s.p); return s;
   }
-  const PH_TYP = { sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
+  const PH_TYP = { cuttysark: ["Kiel und Kupferrumpf", "der schwarze Rumpf", "Deck, Boote und Galionsfigur", "Masten und Rahen"], greenwichmarket: ["Fundament und Pflaster", "Eingangshaus und Stände", "das Glasdach", "das Glasdach"], sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
     pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"],
@@ -3877,7 +3883,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       .map(t => { const dx = (t.m[1] - LON) * kx, dz = -(t.m[0] - LAT) * 110540; return { ...t, l: Math.hypot(dx, dz) }; })
       .filter(t => t.l < data.radius + t.m[2] + 500).sort((a, b) => a.l - b.l).slice(0, lite ? 1 : 3);
     for (const t of list) {
-      let nd; try { nd = await (await fetch(new URL(t.f, cityUrl))).json(); if (city.netze) await netzeLaden(city, cityUrl, nd.landmarks || []); } catch (e) { continue; }
+      let nd; try { nd = await (await fetch(new URL(t.f, cityUrl))).json(); markenNeu(city, t.f, nd); if (city.netze) await netzeLaden(city, cityUrl, nd.landmarks || []); } catch (e) { continue; }
       if (!alive) return;
       const [la2, lo2] = nd.origin, k2 = Math.cos(la2 * Math.PI / 180) * 111320, st2 = stOf(t.i) || {}, ganz = t.i < frei() - 1;
       for (const m0 of nd.landmarks || []) {
