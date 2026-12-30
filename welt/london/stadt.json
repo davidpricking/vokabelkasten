@@ -22,10 +22,15 @@
  "busfarbe": "#C8102E",
  "linksverkehr": true,
  "moebel": "london",
- "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}},
- "ersetzt": {"greenwich": {"Greenwich Market": [323]}},
+ "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}, "camden": {"Camden Lock": {"type": "camdenlock", "x": -214.5, "z": -208.6, "rot": 0.547, "bau": 26}, "The Roundhouse": {"type": "roundhouse", "x": -642.4, "z": -444.4, "rot": 0, "bau": 24}, "Camden Town Station": {"type": "camdentown", "x": -4, "z": -22, "rot": 0, "bau": 22}, "Stables Market": {"type": "stables", "x": -440, "z": -382, "rot": -0.3214, "bau": 24}}},
+ "kanal": {"camden": "kanal-camden.json"},
+ "bahn": {"camden": {"datei": "bahn-camden.json", "schild": {"x": -218, "z": -289, "text": ["CAMDEN", "LOCK"]}}},
+ "laeden": {"camden": [{"b": 130, "a": [-113.91, -160.38], "e": [-111.12, -155.4], "art": "vier"}, {"b": 130, "a": [-111.12, -155.4], "e": [-108.33, -150.43], "art": "streifen"}, {"b": 130, "a": [-108.33, -150.43], "e": [-105.55, -145.46], "art": "rosen"}, {"b": 130, "a": [-105.55, -145.46], "e": [-102.76, -140.49], "art": "elefant"}, {"b": 130, "a": [-102.76, -140.49], "e": [-99.98, -135.51], "art": "turnschuh"}, {"b": 130, "a": [-99.98, -135.51], "e": [-97.19, -130.54], "art": "tuerkis"}, {"b": 130, "a": [-97.19, -130.54], "e": [-94.4, -125.57], "art": "rosa"}, {"b": 130, "a": [-94.4, -125.57], "e": [-91.62, -120.6], "art": "lila"}, {"b": 327, "a": [-127.7, -172.4], "e": [-131.7, -176.5], "art": "gruen"}, {"b": 339, "a": [-131.7, -176.5], "e": [-135.3, -180.7], "art": "lippen"}, {"b": 357, "a": [-135.3, -180.7], "e": [-138.6, -184.3], "art": "orange"}, {"b": 363, "a": [-138.6, -184.3], "e": [-141.6, -187.9], "art": "sweets"}, {"b": 378, "a": [-141.6, -187.9], "e": [-145.1, -191.8], "art": "gitarre"}, {"b": 392, "a": [-145.1, -191.8], "e": [-148.2, -195.2], "art": "skorpion"}, {"b": 409, "a": [-148.2, -195.2], "e": [-152.0, -199.2], "art": "engel"}, {"b": 434, "a": [-152.0, -199.2], "e": [-158.5, -206.6], "art": "drache"}, {"b": 471, "a": [-158.5, -206.6], "e": [-161.8, -210.4], "art": "stiefelblau"}, {"b": 245, "a": [-92.5, -159.3], "e": [-89.9, -154.9], "art": "rockstiefel"}, {"b": 218, "a": [-87.4, -150.6], "e": [-85.0, -146.6], "art": "obst"}]},
+ "mauerweg": {"camden": [15]},
+ "ersetzt": {"greenwich": {"Greenwich Market": [323], "Old Royal Naval College": [449, 589]}, "camden": {"Camden Lock": [719, 736, 742, 752, 546, 1014, 1167], "The Roundhouse": [3546], "Camden Town Station": [0, 1], "Stables Market": [2002, 2099, 2101, 2105, 2134]}},
  "netze": {
-  "cuttysark": "nannie-1.vkm"
+  "cuttysark": "nannie-1.vkm",
+  "ornc": "ornc-1.vkm"
  },
  "laternenfarbe": "#1E1F22",
  "wetter": "london",
@@ -84,6 +89,7 @@
    "top": 111
   },
   {
+   "art": "rad",
    "name": "London Eye",
    "fr": "the London Eye",
    "de": "Das Riesenrad an der Themse, 135 m hoch.",
@@ -96,6 +102,7 @@
    "top": 135
   },
   {
+   "art": "uhrturm",
    "name": "Big Ben",
    "fr": "Big Ben",
    "de": "Die berühmte Glocke im Uhrturm am Parlament.",
@@ -108,6 +115,8 @@
    "top": 96
   },
   {
+   "art": "hochhaus",
+   "tuerme": [[0, -2, 57, 57, 200, 36], [310, 293, 44, 44, 205], [106, 101, 78, 68, 200], [144, -57, 66, 66, 190], [-386, 76, 28, 58, 181], [-185, 358, 25, 40, 171], [156, 433, 40, 50, 174], [63, 456, 36, 36, 174], [502, 328, 45, 45, 165], [358, -22, 76, 76, 156], [7, 264, 60, 48, 153], [-89, 225, 80, 80, 153], [141, 561, 36, 40, 148]],
    "name": "One Canada Square",
    "fr": "One Canada Square",
    "de": "Der Hochhausturm in Canary Wharf mit der Pyramidenspitze, 235 m hoch.",
@@ -121,6 +130,27 @@
    "licht": 0.6
   },
   {
+   "art": "bruecke",
+   "name": "Tower Bridge",
+   "fr": "Tower Bridge",
+   "de": "Die Brücke mit den zwei Türmen. Für große Schiffe klappt die Straße in der Mitte hoch.",
+   "lat": 51.50546,
+   "lon": -0.07536,
+   "r": 10,
+   "top": 65
+  },
+  {
+   "art": "splitter",
+   "name": "The Shard",
+   "fr": "The Shard",
+   "de": "Das höchste Haus in Großbritannien, 310 m hoch. „Shard“ heißt Splitter.",
+   "lat": 51.5045,
+   "lon": -0.0865,
+   "r": 10,
+   "top": 310
+  },
+  {
+   "art": "zelt",
    "name": "The O2",
    "fr": "the O2",
    "de": "Die weiße Kuppel mit den gelben Masten, eine große Halle für Konzerte.",
@@ -288,8 +318,10 @@
   "Vorbilder für die Greenwich-Wahrzeichen (nur angesehen, nicht eingebaut), Wikimedia Commons / Geograph: „Cutty Sark Hull“ (JoannaLouise, CC BY-SA 3.0), „Sunlit dome, Old Royal Naval College“ (Christine Johnstone, CC BY-SA 2.0), „Old Royal Naval College and Queen's House“ (Peter Trimming, CC BY-SA 2.0), „Grand Square, King William Court Dome“ und „Royal Observatory, View NNW on Queen's House“ (Txllxt TxllxT, CC BY-SA 4.0)",
   "Vorbilder für Royal Observatory und Zeitball (nur angesehen, nicht eingebaut): 136 Fotos von Wikimedia Commons (CC0, gemeinfrei, CC BY, CC BY-SA), Urheber und Lizenzen je Foto in tools/staedte/fotos-greenwich-observatory-quellen.tsv im Repo",
   "Goldenes Schnitzwerk am Bug der Cutty Sark: aus dem Foto „Cutty Sark 26-06-2012“ von Karen Roe, Wikimedia Commons, CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/), entzerrt, freigestellt und umgefärbt, https://commons.wikimedia.org/wiki/File:Cutty_Sark_26-06-2012_(7471554346).jpg",
+  "Old Royal Naval College, Giebel des King Charles Building: 3D-Scan „Pediment, King Charles Building Greenwich“ von PhilHudson (Sketchfab), CC BY 4.0; vereinfacht und neu eingefärbt. Nelson-Giebel: Relief berechnet aus dem Foto „Nelson Pediment close-up“ von Prioryman (Wikimedia Commons), CC BY-SA 4.0; das Relief steht ebenfalls unter CC BY-SA 4.0 (Skript tools/modelle/ornc_giebel.py).",
+  "Vorbilder für Old Royal Naval College und Queen's House (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-ornc-quellen.tsv und fotos-london2-quellen.tsv im Repo",
   "Vorbilder für Cutty Sark und Greenwich Market (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-london2-quellen.tsv im Repo",
-  "Vorbild für Meridian-Haus und Hof (nur angesehen, nicht eingebaut): 3D-Scan „20211229_Greenwich_Observatory [Quick Scene]“ von nari4d auf Sketchfab, CC BY 4.0"
+  "Vorbilder für Camden Lock, Kanal, Eisenbahnbrücke, Roundhouse, Camden Town Station, Stables Market und Camden High Street (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-camden-quellen.tsv und fotos-london2-quellen.tsv im Repo", "Lage und Höhe der Hochhäuser am Horizont: Overture Maps Foundation, Daten © OpenStreetMap-Mitwirkende, ODbL 1.0", "Kanal, Schleusen und Bahnviadukt in Camden: Overture Maps Foundation, Daten © OpenStreetMap-Mitwirkende, ODbL 1.0", "Vorbild für Meridian-Haus und Hof (nur angesehen, nicht eingebaut): 3D-Scan „20211229_Greenwich_Observatory [Quick Scene]“ von nari4d auf Sketchfab, CC BY 4.0"
  ],
  "wahrzeichen": {
   "Cutty Sark": "Der schnelle Teeklipper von 1869. Er brachte Tee aus China nach London und steht heute über einem Dach aus Glas.",

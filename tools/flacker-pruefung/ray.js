@@ -2,6 +2,8 @@
 const { chromium } = require('playwright'); const fs = require('fs');
 (async () => {
   const hits = JSON.parse(fs.readFileSync(process.argv[2]));
+  // Vorab aussortieren (sonst dauert ein großer Bau über zehn Minuten): gleiche Farbe auf gleicher Ebene flackert nicht sichtbar, Unterseiten sieht der Strahl von oben nie
+  for (const k in hits) hits[k] = hits[k].filter(h => h[4] > -.95 && (!h[7] || !h[8] || h[7][6] !== h[8][6]));
   const b = await chromium.launch({ args: ['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 800, height: 600 } });
   p.on('pageerror', e => console.log('PERR', e.message.slice(0, 300)));
