@@ -23,6 +23,7 @@
  "linksverkehr": true,
  "moebel": "london",
  "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}},
+ "kanal": {"camden": "kanal-camden.json"},
  "ersetzt": {"greenwich": {"Greenwich Market": [323]}},
  "netze": {
   "cuttysark": "nannie-1.vkm"

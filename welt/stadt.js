@@ -5,6 +5,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { blattTextur } from "./blaetter.js";
 import { dachBau, ueblich } from "./dach.js";
+import { kanalLesen, kanalBauen } from "./kanal.js";
 
 const SIT = 3;                                            // ab diesem Fach sitzt ein Wort
 const tierOf = lv => lv >= 7 ? 3 : lv >= 5 ? 2 : lv >= SIT ? 1 : 0;   // 0 grau, 1 steht, 2 Geranien und Laden offen, 3 goldenes Dach
@@ -370,6 +371,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     const dp = city.daecher ? fetch(new URL(city.daecher + teilFile, cityUrl)).then(r => r.ok ? r.json() : null).catch(() => null) : null;
     data = await (await fetch(new URL(teilFile, cityUrl))).json(); const dd = await dp; if (dd?.d?.length === data.b.length) data.dach = dd.d;
     markenNeu(city, teilFile, data);
+    if (city.kanal?.[TK(teilFile)]) data.kanal = await fetch(new URL(city.kanal[TK(teilFile)], cityUrl)).then(r => r.ok ? r.json() : null).catch(() => null);   // Kanal mit Schleusen; ohne Datei bleibt der Boden zu
     if (city.netze) await netzeLaden(city, cityUrl, data.landmarks);
   } catch (e) {
     el.querySelector(".s-load").textContent = "Die Welt konnte nicht geladen werden.";
@@ -800,7 +802,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     G.g.visible = !!an; G.pl.constant = G.m.lo + .3 + (G.m.top + 9 - G.m.lo) * p; } }
 
   // ---------- Boden: Hang, Straßen, Grün als Bild von oben ----------
-  const EXT = EXTW, GN = GNW;
+  const EXT = EXTW, GN = GNW, KANAL = data.kanal ? kanalLesen(data.kanal, EXTW) : null;
   // Bodenbild: Grün, Fluss, Plätze und Wege. Einmal grob für das ganze Viertel, dazu ein scharfes Nahbild rund um den Blickpunkt (bodenNah)
   const bbx = p => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, z] of p) { if (x < a) a = x; if (x > c) c = x; if (z < b) b = z; if (z > d) d = z; } return [a, b, c, d]; };
   const BD = { green: data.green.map(a => ({ k: a[0], p: decode(a, 1) })), plazas: (data.plazas || []).map(a => ({ p: decode(a, 0) })), water: (data.water || []).map(a => ({ p: decode(a, 0) })),
@@ -820,7 +822,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const pth = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(XX(x), XZ(z)) : g.moveTo(XX(x), XZ(z))); };
     const poly = (p, fill, edge) => { pth(p); g.closePath(); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = Math.max(1, .4 * S); g.stroke(); } };
     sel(BD.plazas).forEach(a => poly(a.p, "#E7DDCB", "#BDB09A"));                                       // Plätze gepflastert
-    sel(BD.water).forEach(a => poly(a.p, "#8FC3DA", "#E9E2D4"));                                        // Brunnenbecken
+    sel(BD.water).forEach(a => poly(a.p, "#8FC3DA", "#E9E2D4")); if (KANAL) for (const f of KANAL.flaechen) poly(f.r[0], "#5D746E");                                        // Brunnenbecken
     const RD = sel(BD.roads), line = r => pth(r.p);
     const foot = RD.filter(r => r.k === 0 || r.k === 4), car = RD.filter(r => r.k > 0 && r.k < 4).sort((a, b) => a.w - b.w);
     foot.forEach(r => { line(r); g.strokeStyle = "#A89C88"; g.lineWidth = Math.max(2.5, (r.w + (span < 200 ? .36 : 1)) * S); g.stroke(); });
@@ -855,9 +857,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const WT = { value: 0 }, WETTER = { schatten: { value: 0 }, lampN: { value: 0 }, schnee: { value: 0 }, schneeH: { value: 1 }, art: "klar", b: 0 }, NAHAUS = /[?&]nahaus/.test(location.search), NAH = { span: 320, n: lite ? 1024 : 2048, rect: { value: new THREE.Vector3(1e6, 1e6, 1) }, cx: 1e9, cz: 1e9 };
   { const cv = document.createElement("canvas"); cv.width = cv.height = NAH.n; NAH.g = cv.getContext("2d"); NAH.tex = new THREE.CanvasTexture(cv); NAH.tex.colorSpace = THREE.SRGBColorSpace; NAH.tex.anisotropy = 8; dispose.push(NAH.tex);
     NAH.map = { value: NAH.tex }; const gm = ground.material;
-    gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect; sh.uniforms.uWolkS = WETTER.schatten; sh.uniforms.uWT = WT; sh.uniforms.uLampM = NAH.lamp; sh.uniforms.uNahMask = NAH.mask; sh.uniforms.uLampN = WETTER.lampN;
+    gm.onBeforeCompile = sh => { sh.uniforms.uNahM = NAH.map; sh.uniforms.uNahR = NAH.rect; sh.uniforms.uWolkS = WETTER.schatten; sh.uniforms.uWT = WT; sh.uniforms.uLampM = NAH.lamp; sh.uniforms.uNahMask = NAH.mask; sh.uniforms.uLampN = WETTER.lampN; if (KANAL) { sh.uniforms.uKanal = { value: KANAL.tex }; sh.uniforms.uKanalE = { value: KANAL.EXT }; }
       sh.vertexShader = "varying vec2 vNahW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvNahW = (modelMatrix * vec4(transformed, 1.0)).xz;");
-      sh.fragmentShader = "uniform sampler2D uNahM, uLampM, uNahMask; uniform vec3 uNahR; uniform float uWolkS, uWT, uLampN; varying vec2 vNahW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      sh.fragmentShader = "uniform sampler2D uNahM, uLampM, uNahMask; uniform vec3 uNahR; uniform float uWolkS, uWT, uLampN; varying vec2 vNahW;\n" + (KANAL ? "uniform sampler2D uKanal; uniform float uKanalE;\n" : "") + sh.fragmentShader.replace("#include <clipping_planes_fragment>", KANAL ? "#include <clipping_planes_fragment>\n if (texture2D(uKanal, vNahW / (2.0 * uKanalE) + 0.5).r > 0.5) discard;" : "#include <clipping_planes_fragment>").replace("#include <map_fragment>", `#include <map_fragment>
   { vec2 q = (vNahW - uNahR.xy) / uNahR.z; float e = smoothstep(0.0, 0.1, min(min(q.x, q.y), min(1.0 - q.x, 1.0 - q.y)));
     if (e > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uNahM, vec2(q.x, 1.0 - q.y)).rgb, e);
     // Struktur aus der Nähe: Gras mit Flecken und Halmen, Steinplatten mit Fugen auf Pflaster (Maske), feine Körnung im Asphalt; blendet mit dem Abstand aus
@@ -911,7 +913,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // Fluss: eine Wasserfläche auf Höhe des Wasserspiegels; sie zeigt sich nur dort, wo das Gelände tiefer liegt
   // Wasser bewegt sich: kleine Wellen (Summe mehrerer Sinuswellen) kippen die Normale, die Sonne glitzert darauf, flach geblickt spiegelt es den Himmel
   const SOW = { uSoD: { value: new THREE.Vector3(0, 1, 0) }, uSoF: { value: C("#000") } };   // Sonne im Wasser: Richtung und Farbe mal Stärke (sonneSetzen)
-  if (WL != null) { const wm = new THREE.MeshPhongMaterial({ color: "#4F7FA3", specular: C("#9C9482"), shininess: 60, transparent: true, opacity: .92, emissive: C("#0A1A2A"), emissiveIntensity: .2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+  const wellen = farbe => { const wm = new THREE.MeshPhongMaterial({ color: farbe, specular: C("#9C9482"), shininess: 60, transparent: true, opacity: .92, emissive: C("#0A1A2A"), emissiveIntensity: .2, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
     wm.onBeforeCompile = sh => { sh.uniforms.uWT = WT; Object.assign(sh.uniforms, SOW); sh.vertexShader = "varying vec2 vWW;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvWW = (modelMatrix * vec4(transformed, 1.0)).xz;");
       sh.fragmentShader = "uniform float uWT; uniform vec3 uSoD, uSoF; varying vec2 vWW; vec2 wNeig;\n" + sh.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
   { vec2 p = vWW; float t = uWT; vec2 d = vec2(0.0);
@@ -923,7 +925,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   vec2 hin = normalize(vWW - cameraPosition.xz), so = normalize(uSoD.xz + 1e-5); float weit = smoothstep(120.0, 420.0, length(vWW - cameraPosition.xz)), q = length(hin - so + wNeig * 0.35 * (1.0 - weit)), gl = mix(smoothstep(-0.03, 0.11, wNeig.x * so.x + wNeig.y * so.y), 0.4, weit);   // weit weg glatt, sonst entstehen Streifenmuster
   outgoingLight += uSoF * (exp(-q * q * 220.0) * (0.3 + 1.1 * gl) + exp(-q * q * 14.0) * 0.16); }
 #include <opaque_fragment>`); };
-    wm.customProgramCacheKey = () => "wellen2";
+    wm.customProgramCacheKey = () => "wellen2"; return wm; };
+  if (KANAL) { const km = wellen("#6B7D70"); km.opacity = 1; km.emissive.set("#141C18"); km.emissiveIntensity = .5; km.transparent = false; kanalBauen(KANAL, { scene, wasserMat: km, hGround, hash, lite: small }); }
+  if (WL != null) { const wm = wellen("#4F7FA3");
     const wp = new THREE.Mesh(new THREE.PlaneGeometry(2 * EXT, 2 * EXT, 1, 1).rotateX(-Math.PI / 2).translate(0, WL + .15, 0), wm); wp.receiveShadow = true; scene.add(wp); }
   // Boote auf dem Fluss: Schnellboot (wie die Linienboote auf der Themse), Ausflugsschiff, Lastkahn. Sie halten einen festen Abstand zum Ufer
   // (Abstandsfeld auf 8-m-Raster) und fahren so dem Flusslauf nach; am Rand der Welt tauchen sie an einer anderen Stelle wieder auf
@@ -955,11 +959,12 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         if (Math.abs(b.x) > EXT - 20 || Math.abs(b.z) > EXT - 20 || dAt(b.x + b.dx * 20, b.z + b.dz * 20) < 6) b.neu();
         b.g.position.set(b.x, WL + .1 + Math.sin(T * 1.3 + b.v) * .05, b.z); b.g.rotation.set(Math.sin(T * .9 + b.v) * .015, Math.atan2(b.dx, b.dz), 0); } }; } }
   // Brücken: Fahrbahnplatte, Brüstung und Pfeiler im Wasser
-  if (BR.length) { const bb = Bag(), sc = C("#CDBFA6"), pc = C("#BBAE95"), rc = C("#6F6B66");
+  if (BR.length) { const drueber = (q, x, z) => { const dx = q.bx - q.ax, dz = q.bz - q.az, t = clamp(((x - q.ax) * dx + (z - q.az) * dz) / (q.l * q.l), 0, 1); return Math.hypot(x - q.ax - dx * t, z - q.az - dz * t) < q.w; };   // keine Brüstung mitten auf einer breiten Brücke aus mehreren Straßen
+    const bb = Bag(), sc = C("#CDBFA6"), pc = C("#BBAE95"), rc = C("#6F6B66");
     BR.forEach(b => { const ry = Math.atan2(b.bx - b.ax, b.bz - b.az), n = Math.max(1, Math.ceil(b.l / 3)), nx = (b.bz - b.az) / b.l, nz = -(b.bx - b.ax) / b.l;
       for (let j = 0; j < n; j++) { const t = (j + .5) / n, x = b.ax + (b.bx - b.ax) * t, z = b.az + (b.bz - b.az) * t, h = b.deck(b.d0 + t * b.l), g = hGround(x, z); if (h - g < .8) continue;
         box(bb, x, h - 1.4, z, ry, b.w * 2, 1.38, b.l / n + .05, sc, 0); box(bb, x, h - .02, z, ry, b.w * 2 - 2.4, .04, b.l / n + .05, rc, 0);
-        for (const sd of [-1, 1]) box(bb, x + nx * (b.w - .25) * sd, h, z + nz * (b.w - .25) * sd, ry, .5, 1.05, b.l / n + .05, pc, 0); }
+        for (const sd of [-1, 1]) if (!KANAL || !BR.some(q => q.ri !== b.ri && drueber(q, x + nx * (b.w - .2) * sd, z + nz * (b.w - .2) * sd))) box(bb, x + nx * (b.w - .25) * sd, h, z + nz * (b.w - .25) * sd, ry, .5, 1.05, b.l / n + .05, pc, 0); }
       for (let d = 12; d < b.l; d += 26) { const t = d / b.l, x = b.ax + (b.bx - b.ax) * t, z = b.az + (b.bz - b.az) * t, h = b.deck(b.d0 + d), g = hGround(x, z); if (h - g < 4) continue;
         box(bb, x, g - 1, z, ry, b.w * 2 + .6, h - 1.4 - g + 1, 3.2, pc, 0); } });
     const bm = meshOf(bb, flatMat); bm.castShadow = bm.receiveShadow = true; scene.add(bm); }
@@ -4066,7 +4071,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (!q) continue; const ex = q[0] - p[0], ez = q[1] - p[1], n = dx * ez - dz * ex; if (Math.abs(n) < 1e-9) continue; const a = ((p[0] - x0) * ez - (p[1] - z0) * ex) / n, b = ((p[0] - x0) * dz - (p[1] - z0) * dx) / n; if (a >= 0 && a <= 1 && b >= 0 && b <= 1) return true; }
     return false; }
   // Ist der Weg von (x, z) in Richtung yaw auf w Meter frei? Auf einem eingezeichneten Weg (netz) zählen nur Wände, Zäune und Wahrzeichen: Kleinem weicht man dort aus (umGehen)
-  function wegFrei(x, z, yaw, w, netz) { const sx = Math.sin(yaw), sz = Math.cos(yaw), drin = hausBei(x, z), nass = (a, b) => WL != null && hAt(a, b) < WL + .2, imWasser = nass(x, z), aufBelag = belagBei(x, z);
+  function wegFrei(x, z, yaw, w, netz) { const sx = Math.sin(yaw), sz = Math.cos(yaw), drin = hausBei(x, z), nass = (a, b) => WL != null && hAt(a, b) < WL + .2 || !!KANAL?.nass(a, b) && hAt(a, b) < hGround(a, b) + .8, imWasser = nass(x, z), aufBelag = belagBei(x, z);
     const ab = (o, a, b) => { if (o.r != null) return Math.hypot(a - o.x, b - o.z) - o.r - .3; const f = clamp(((a - o.ax) * o.dx + (b - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1), 0, 1); return Math.hypot(a - o.ax - o.dx * f, b - o.az - o.dz * f) - o.w; };
     let y = fussBei(x, z, geh.fuss != null && Math.hypot(x - geh.px, z - geh.pz) < 3 ? geh.fuss : hAt(x, z)), xa = x, za = z;
     for (let d = Math.min(w, .25); ; d = Math.min(w, d + .25)) { const a = x + sx * d, b = z + sz * d; if (!drin && hausBei(a, b)) return false; const y0 = y, g = hAt(a, b); y = fussBei(a, b, y);
@@ -4883,7 +4888,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     if (!geh.an) { const nr = TIEF.w > 0 || cam.dist < 60 ? clamp(cam.dist * .05 - .4, .3, 2) : clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > (nr < 2 ? .1 : .5)) { camera.near = nr; camera.far = nr < 2 ? 3000 : 6000; camera.updateProjectionMatrix(); } }   // tief unten wie beim Spazieren: kurze Sichtweite, sonst flackert die Ferne
-    WT.value += dt; BOOTE.schritt?.(dt); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); kulStep(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); KANAL?.schritt?.(dt, WT.value); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); kulStep(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
