@@ -127,6 +127,7 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
       const birne = [], kette = (a, b, d = .6) => { const n = Math.max(6, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / .8)); let v = null; for (let k = 0; k <= n; k++) { const f = k / n, p = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f - d * 4 * f * (1 - f), a[2] + (b[2] - a[2]) * f]; if (v) stab(v, p, .012, schwarz, 2); birne.push([p[0], p[1] - .07, p[2]]); v = p; } };
       kette([-15, T + 3.4, -11], [-3.4, T + 3.4, -11]); kette([-15, T + 3.4, -17.6], [-3.4, T + 3.4, -14.4]); kette([-15, T + 3.4, -11], [-15, T + 3.4, -17.6], .3); kette([-3.4, T + 3.4, -11], [9, T + 3.2, -11]); kette([-28, 3.6, -11], [-15.4, 4.2, -11]); kette([-28, 3.6, -20], [-15.4, 4.2, -14]); for (const [x, z] of [[-15, -11], [-3.4, -11], [-15, -17.6], [9, -11]]) stab([x, T, z], [x, T + 3.45, z], .05, schwarz); for (const [x, z] of [[-28, -11], [-28, -20]]) stab([x, 0, z], [x, 3.65, z], .05, schwarz);
       inst(new THREE.SphereGeometry(.065, 6, 4), licht, birne, 1); inst(new THREE.BoxGeometry(.03, .9, .03), schwarz, staebe, 1);
+      g.userData.geruest = (x, z) => x > -3 && x < 11 && z < -11 && z > -38 || x > 13 && x < 32 && z > 9 && z < 22;   // Gerüst nur an den beiden Häusern, nicht über Wasser, Weiden und Terrassen
       g.userData.top = 13; g.userData.crowd = { rects: [[-25, -16, -16.5, -12.8, T0 - .1], [-12, 12.7, 14, 13.4, T0 - .1]], ok: () => true };
       return g; },
     // ---------- Cutty Sark (1869), Teeklipper im Trockendock unter dem Glasdach ----------

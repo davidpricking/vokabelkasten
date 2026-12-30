@@ -3060,7 +3060,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       const out = new Set(), st = []; for (let i = ix0 - 1; i <= ix1 + 1; i++) for (const k of [iz0 - 1, iz1 + 1]) st.push([i, k]); for (let k = iz0 - 1; k <= iz1 + 1; k++) for (const i of [ix0 - 1, ix1 + 1]) st.push([i, k]);
       while (st.length) { const [i, k] = st.pop(), kk = key(i, k); if (i < ix0 - 1 || i > ix1 + 1 || k < iz0 - 1 || k > iz1 + 1 || out.has(kk) || s.has(kk)) continue; out.add(kk); st.push([i + 1, k], [i - 1, k], [i, k + 1], [i, k - 1]); }
       for (const kk of s) { const i = Math.floor(kk / 4096) - 2000, k = kk % 4096 - 2000;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (out.has(key(i + dx, k + dz))) spots.push({ b, x: (i + .5) * CS + dx * (CS / 2 + .9), z: (k + .5) * CS + dz * (CS / 2 + .9), dx, dz }); } }
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (out.has(key(i + dx, k + dz)) && (!o.userData.geruest || o.userData.geruest((i + .5) * CS, (k + .5) * CS))) spots.push({ b, x: (i + .5) * CS + dx * (CS / 2 + .9), z: (k + .5) * CS + dz * (CS / 2 + .9), dx, dz }); } }
     // nur Gerüstsäulen, die am Boden stehen oder mindestens 3 Schichten (9 m) hoch durchgehen – keine Bohlen quer über schräge Dächer
     { const col = new Map(), b0 = spots.length ? Math.min(...spots.map(p => p.b)) : 0; spots.forEach(p => { const k = Math.round(p.x * 10) + "," + Math.round(p.z * 10) + "," + p.dx + "," + p.dz; if (!col.has(k)) col.set(k, []); col.get(k).push(p); });
       const keep = new Set(); for (const list of col.values()) { list.sort((a, b) => a.b - b.b); let g = [list[0]]; const flush = () => { if (g.length >= 3 || g[0].b <= b0 + 1) g.forEach(p => keep.add(p)); };
@@ -3213,7 +3213,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const W2 = s.workers; W2.count = s.crew.length;
     for (const w of s.crew) {
       if (w.sp < 0 || w.sp >= s.nSpots || (!w.ground && w.sp < s.nSpots - 160) || hash(w.k + Math.floor(T / 25)) < .02) {
-        if (w.ground || !s.nSpots) { const c = s.cranes[w.k % s.cranes.length]; w.sp = 0; w.gx = c.top.position.x + (hash(w.k * 1.9) - .5) * 14; w.gz = c.top.position.z + (hash(w.k * 2.3) - .5) * 14; }
+        if (w.ground || !s.nSpots) { const c = s.cranes[w.k % s.cranes.length]; w.sp = 0; for (let n = 0; n < 24; n++) { const b = 14 + n * 1.5; w.gx = c.top.position.x + (hash(w.k * 1.9 + n * 3.7) - .5) * b; w.gz = c.top.position.z + (hash(w.k * 2.3 + n * 5.1) - .5) * b;   // nie auf dem Kanal
+            if (!KANAL || ![-3, 0, 3].some(d => { _v.set(w.gx + d, 0, w.gz).applyMatrix4(s.o.matrixWorld); return KANAL.nass(_v.x, _v.z); })) break; } }
         else { const k0 = Math.max(0, s.nSpots - 120); w.sp = k0 + Math.floor(hash(w.k * 5.3 + T) * (s.nSpots - k0)); } }
       w.t += dt * w.v; const sw = Math.sin(w.t * .6), walk = Math.abs(Math.cos(w.t * .6)) > .2;
       let x, y, z, ry;
