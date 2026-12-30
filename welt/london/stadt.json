@@ -21,6 +21,9 @@
  "busfarbe": "#C8102E",
  "linksverkehr": true,
  "moebel": "london",
+ "netze": {
+  "cuttysark": "nannie-1.vkm"
+ },
  "laternenfarbe": "#1E1F22",
  "wetter": "london",
  "eichhoernchen": "grau",

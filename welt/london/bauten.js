@@ -2,7 +2,7 @@
 // und den Grundrissen aus OpenStreetMap. Freie 3D-Scans dieser Bauten gibt es nicht (Sketchfab-Funde sind Google-Earth-Kopien oder nur Kleinteile).
 // Wird von welt/london.js an makeWorld übergeben: stadt.js ruft bauten(helfer) auf und hängt die Bauarten an BUILD an.
 // Achsen wie überall: x nach Osten, z nach Süden, y nach oben; mk.rot dreht das Ganze (lokal +x zeigt nach (cos rot, −sin rot)).
-export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt }) {
+export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz }) {
   const rep = (t, n = 4) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = n; dispose.push(t); return t; };
   const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
   // Material, das nachts angestrahlt wirkt (warmes Selbstleuchten), wahlweise mit Weltkoordinaten-Textur (tri = Kachelgröße in Metern)
@@ -36,8 +36,8 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
     // bis zur Wasserlinie. Drei Masten (Fock 39 m, Groß 44,5 m, Besan 33 m über Deck), schwarze Rahen ohne Segel, Wanten und Stage, Bugspriet mit Klüverbaum, Galionsfigur Nannie.
     cuttysark() {
       const g = new THREE.Group(), { M, box, cyl, inst } = helper(g);
-      const black = lit("#17191C", .25), copper = L("#B07A3E"), gold = lit(GOLD, .5), white = lit("#EEEBE2", .45), teak = L("#8A5A35"), deckM = L("#B79A72"), mast = lit("#E4E0D6", .3), yard = L("#1E1E1E");
-      const WL = 2.4, KEEL = WL - 5.6, NS = lite ? 36 : 64, NT = lite ? 8 : 14;
+      const black = lit("#22252A", .5, null, 0, "#2A2F38"), copper = lit("#D9A05A", .5), gold = lit(GOLD, .5), white = lit("#EEEBE2", .45), teak = L("#8A5A35"), deckM = lit("#FFFFFF", .12, rep(canvasTex(128, 128, c => { for (let k = 0; k < 8; k++) { c.fillStyle = ["#B99C74", "#B0936A", "#BFA37C", "#B4976F"][k * 3 % 4]; c.fillRect(0, k * 16, 128, 16); c.fillStyle = "#6E5A40"; c.fillRect(0, k * 16, 128, 1.5); c.fillRect((k * 47) % 128, k * 16, 1.5, 16); } })), 2.2), mast = lit("#E4E0D6", .3), yard = L("#1E1E1E"), spiere = L("#8A5636");
+      const WL = 3.2, KEEL = WL - 5.6, NS = lite ? 36 : 64, NT = lite ? 8 : 14;
       const top = x => WL + 4.9 + .9 * (x / 33) ** 2 + .5 * Math.max(0, x / 33);          // Oberkante Schanzkleid mit Sprung (vorn höher)
       const xs = t => -27.5 - 5 * t ** 1.4, xb = t => 27 + 6.6 * t ** 1.1, S0 = .47;     // Heck mit Gilling, gerader schräger Steven
       const pt = (s, t) => { const x = xs(t) + s * (xb(t) - xs(t)); let f, e;
@@ -62,27 +62,43 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
         const n = P.length / 3; for (let k = 0; k < n; k++) P.push(P[k * 3], P[k * 3 + 1], -P[k * 3 + 2]);
         for (let i = 0; i < NS; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3, n + a, n + a + 2, n + a + 1, n + a + 2, n + a + 3, n + a + 1); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals(); M(geo, m, lv); };
-      gold.side = THREE.DoubleSide; band(1.25, .22, gold);
+      gold.side = white.side = THREE.DoubleSide; band(1.3, .12, gold); band(3.1, .1, white, 1);
       // Deck mit Sprung, 1 m unter der Schanzkleid-Oberkante
       { const P = [], I = []; for (let i = 0; i <= NS; i++) { const s = .01 + .98 * i / NS, x0 = pt(s, 1)[0], yd = top(x0) - 1, [x, y, w] = pt(s, tAtY(s, yd)); P.push(x, y, w - .12, x, y, -(w - .12)); }
         for (let i = 0; i < NS; i++) { const a = i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals(); M(geo, deckM); }
       const deckY = x => top(x) - 1;
-      // Back (vorn) und Poop (hinten) als erhöhte Decks, Deckshäuser aus Teak mit weißem Dachrand, zwei weiße Beiboote
-      box(teak, -22, -13.5, deckY(-18), deckY(-18) + 1.7, -2.4, 2.4); box(white, -22.2, -13.3, deckY(-18) + 1.7, deckY(-18) + 1.85, -2.6, 2.6);
-      box(teak, 3.5, 10.5, deckY(7), deckY(7) + 2.2, -2.1, 2.1); box(white, 3.3, 10.7, deckY(7) + 2.2, deckY(7) + 2.35, -2.3, 2.3);
-      for (const z of [-2.9, 2.9]) { const b = M(new THREE.SphereGeometry(1, 12, 6).scale(3.2, .55, .85).translate(-17.8, deckY(-18) + 2.55, z), white); b.userData.lv = 1; }
-      box(teak, 18, 20, deckY(19), deckY(19) + 1.6, -1.2, 1.2, 1);                                   // Kombüse
+      // Deckshäuser: weiß gestrichene Füllungen in Teakrahmen, Türen und Bullaugen (Fotos), weißer Dachrand; Boote kieloben bzw. auf Böcken
+      const haus = (x0, x1, b, h) => { const y0 = deckY((x0 + x1) / 2) - .15, l = x1 - x0; box(white, x0, x1, y0, y0 + h, -b, b); box(teak, x0 - .25, x1 + .25, y0 + h, y0 + h + .16, -b - .25, b + .25);
+        const n = Math.round(l / 1.15); for (const sd of [-1, 1]) { box(teak, x0 - .04, x1 + .04, y0, y0 + .3, sd * b - .05, sd * b + .05, 1); for (let k = 0; k <= n; k++) { const x = x0 + k * l / n; box(teak, x - .06, x + .06, y0 + .3, y0 + h, sd * b - .04, sd * b + .04, 1); }
+          for (let k = 0; k < n; k++) M(new THREE.CylinderGeometry(.17, .17, .1, 12).rotateX(Math.PI / 2).translate(x0 + (k + .5) * l / n, y0 + h * .66, sd * b), k % 3 === 1 ? gold : yard, 2); }
+        for (const x of [x0, x1]) box(teak, x - .05, x + .05, y0, y0 + h - .15, -.42, .42, 1); return y0 + h + .16; };
+      const boot = (x, y, z, l = 3.3) => { const o = M(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(l, .95, .95).translate(x, y + 1, z), white, 1); o.material.side = THREE.DoubleSide;
+        M(new THREE.TorusGeometry(1, .035, 5, 24).rotateX(Math.PI / 2).scale(l, 1.6, .95).translate(x, y + 1, z), teak, 1); for (const d of [-1.6, 0, 1.6]) box(teak, x + d - .12, x + d + .12, y + .72, y + .8, z - .78, z + .78, 2); for (const d of [-1.5, 1.5]) box(teak, x + d - .1, x + d + .1, y - .06, y + .35, z - .7, z + .7, 1); };
+      const hd = haus(3.5, 10.5, 2.1, 2.15), ha = haus(-21, -14.6 - 1.2, 2.3, 1.8); for (const z of [-1.15, 1.15]) boot(7, hd, z); boot(-6.5, haus(-9.6, -3.4, 1.7, 1.9), 0, 3);
+      { const y = deckY(20.5); box(teak, 19.3, 21.7, y - .1, y + .55, -1.2, 1.2, 1); box(yard, 19.2, 21.8, y + .55, y + .62, -1.3, 1.3, 1);                                // Ladeluke
+        const y2 = deckY(-23.4); box(teak, -24.3, -22.5, y2 - .1, y2 + .6, -.8, .8, 1); for (const z of [-.42, .42]) M(new THREE.BoxGeometry(1.7, .06, .95).rotateX(Math.sign(z) * .5).translate(-23.4, y2 + .82, z), yard, 1); }   // Oberlicht der Kajüte
+      // Steuerrad mit zehn Speichen auf der Poop, dahinter der Kasten der Ruderanlage; Gangspill auf der Back
+      { const x = -27, y = deckY(x) + 1.05; M(new THREE.TorusGeometry(.72, .055, 6, 28).rotateY(Math.PI / 2).translate(x, y, 0), teak, 1); M(new THREE.TorusGeometry(.5, .03, 5, 24).rotateY(Math.PI / 2).translate(x + .02, y, 0), gold, 2);
+        for (let k = 0; k < 5; k++) M(new THREE.CylinderGeometry(.03, .03, 2, 5).rotateX(k * Math.PI / 5).translate(x, y, 0), teak, 1); M(new THREE.CylinderGeometry(.14, .14, .3, 10).rotateZ(Math.PI / 2).translate(x, y, 0), gold, 1);
+        box(teak, x - 1.7, x - .25, y - 1.1, y + .1, -.5, .5, 1); box(white, x - 1.8, x - .2, y + .1, y + .2, -.6, .6, 1);
+        const c = 27.5, yc = deckY(c); M(new THREE.LatheGeometry([[.6, 0], [.6, .12], [.34, .25], [.28, .75], [.5, .95], [.5, 1.15], [0, 1.2]].map(([r, h]) => new THREE.Vector2(r, h)), 14).translate(c, yc, 0), teak, 1); }
+      // Handlauf aus Teak auf dem Schanzkleid und weiße Reling auf Back und Poop
+      const kante = (x, dw = 0) => { let lo = 0, hi = 1; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (pt(m, 1)[0] < x) lo = m; else hi = m; } return [x, top(x), pt(lo, 1)[2] + dw]; };
+      { const st = [], stab = (A, B, r, m, lv) => { const d = new THREE.Vector3(B[0] - A[0], B[1] - A[1], B[2] - A[2]), l = d.length(); const o = new THREE.CylinderGeometry(r, r, l, 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2); M(o, m, lv); };
+        for (const sd of [-1, 1]) { let v = null; for (let x = -32; x <= 33.01; x += 65 / 40) { const [a, y, w] = kante(x, -.06), p = [a, y + .05, sd * w]; if (v) stab(v, p, .1, teak, 1); v = p; }
+          for (const [x0, x1] of [[-32, -19], [23, 33]]) { v = null; for (let x = x0; x <= x1 + .01; x += (x1 - x0) / 9) { const [a, y, w] = kante(x, -.12); st.push([a, y + .55, sd * w]); const p = [a, y + 1.08, sd * w]; if (v) for (const d of [0, .5]) stab([v[0], v[1] - d, v[2]], [p[0], p[1] - d, p[2]], .03, white, 1); v = p; } } }
+        inst(new THREE.CylinderGeometry(.035, .035, 1.08, 5), white, st, 1); }
       // Masten (leicht nach achtern geneigt), Marse, Saling, Rahen
       const ropes = [], rat = [], MAST = [[14.5, 39, .95, 6], [.5, 44.5, 1, 6], [-14, 33, .78, 5]];
       const tilt = .045, mp = (mx, y) => [mx - tilt * y, y];
       for (const [mx, H, sc, ny] of MAST) { const y0 = deckY(mx), L1 = .43 * H, L2 = .72 * H, mq = new THREE.Group(); mq.rotation.z = tilt; mq.position.set(mx, y0, 0); g.add(mq);
         const MM = (geo, m, lv = 0) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; if (lv) o.userData.lv = lv; mq.add(o); return o; };
         MM(new THREE.CylinderGeometry(.5 * sc, .42 * sc + .1, L1 + .5, 10).translate(0, (L1 + .5) / 2, 0), mast);
-        MM(new THREE.CylinderGeometry(.3 * sc, .38 * sc, L2 - L1 + 3, 8).translate(0, L1 + (L2 - L1 + 3) / 2 - 1.6, 0), mast);
-        MM(new THREE.CylinderGeometry(.14, .26 * sc, H - L2 + 2.5, 6).translate(0, L2 + (H - L2 + 2.5) / 2 - 1.5, 0), mast);
+        MM(new THREE.CylinderGeometry(.3 * sc, .38 * sc, L2 - L1 + 3, 8).translate(0, L1 + (L2 - L1 + 3) / 2 - 1.6, 0), spiere);
+        MM(new THREE.CylinderGeometry(.14, .26 * sc, H - L2 + 2.5, 6).translate(0, L2 + (H - L2 + 2.5) / 2 - 1.5, 0), spiere);
         MM(new THREE.BoxGeometry(4.2 * sc, .28, 5 * sc).translate(-.4, L1 - .3, 0), teak); MM(new THREE.BoxGeometry(1.3, .2, 3.4 * sc).translate(0, L2 - .3, 0), teak, 1);
-        MM(new THREE.SphereGeometry(.3, 8, 6).translate(0, H + 1, 0), white, 1);
+        MM(new THREE.SphereGeometry(.26, 8, 6).translate(0, H + 1, 0), gold, 1);
         const YH = [.34, .48, .6, .76, .9].slice(0, ny), YL = [24, 21.5, 19, 14.5, 10.5];
         YH.forEach((f, k) => { const l = YL[k] * (sc === 1 ? 1 : sc + .05), r = .26 - k * .03; MM(new THREE.CylinderGeometry(r * .55, r, l / 2, 6).rotateX(Math.PI / 2).translate(.55, f * H, l / 4), yard); MM(new THREE.CylinderGeometry(r, r * .55, l / 2, 6).rotateX(Math.PI / 2).translate(.55, f * H, -l / 4), yard);
           ropes.push([[mx + .55 - tilt * f * H, y0 + f * H, l / 2], [mx - tilt * (f * H + 3), y0 + Math.min(H, f * H + 3), 0]], [[mx + .55 - tilt * f * H, y0 + f * H, -l / 2], [mx - tilt * (f * H + 3), y0 + Math.min(H, f * H + 3), 0]]); });
@@ -94,36 +110,56 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
           for (let k = 0; k < 2; k++) { const [ax, ay] = mp(mx, L2 - .2), [bx, by] = mp(mx, H - 1); ropes.push([[ax - .4 + k * .8, y0 + ay, sd * 1.6 * sc], [bx, y0 + by, sd * .2]]); }
           for (const f of [L2, H - 1]) { const [bx, by] = mp(mx, f), cx = mx - 6 - f * .12; ropes.push([[bx, y0 + by, 0], [cx, deckY(cx) + .4, sd * w(sOf(cx))]]); } } }
       // Bugspriet und Klüverbaum, Stage nach vorn
-      const BX = 31.5, BY = deckY(31.5) + .4, BA = .2, bow = l => [BX + Math.cos(BA) * l, BY + Math.sin(BA) * l, 0];
-      M(new THREE.CylinderGeometry(.22, .45, 17, 8).rotateZ(-Math.PI / 2 + BA).translate(...bow(7.5)), mast);
-      M(new THREE.CylinderGeometry(.08, .12, 3.5, 5).translate(...bow(12)).translate(0, -1.8, 0), mast, 1);          // Stampfstock
+      const BX = 31.5, BY = deckY(31.5) + .4, BA = .32, bow = l => [BX + Math.cos(BA) * l, BY + Math.sin(BA) * l, 0];
+      M(new THREE.CylinderGeometry(.44, .52, 11, 12).rotateZ(-Math.PI / 2 + BA).translate(...bow(3.6)), mast); M(new THREE.CylinderGeometry(.13, .27, 13, 8).rotateZ(-Math.PI / 2 + BA).translate(...bow(11.6)).translate(0, .5, 0), spiere); M(new THREE.CylinderGeometry(.56, .56, .35, 12).rotateZ(-Math.PI / 2 + BA).translate(...bow(8.9)), mast, 1);
+      M(new THREE.CylinderGeometry(.05, .08, 4, 5).translate(...bow(12)).translate(0, -1.4, 0), mast, 1);          // Stampfstock
       const head = (mx, f, H) => { const [x, y] = mp(mx, f * H); return [x, deckY(mx) + y, 0]; };
       ropes.push([head(14.5, .43, 39), bow(1)], [head(14.5, .72, 39), bow(9)], [head(14.5, .9, 39), bow(15.5)], [bow(15.5), bow(12).map((v, i) => i === 1 ? v - 3.4 : v)], [bow(12).map((v, i) => i === 1 ? v - 3.4 : v), [BX - .5, BY - 2.5, 0]]);
       ropes.push([head(.5, .43, 44.5), [14.5, deckY(14.5) + 1, 0]], [head(.5, .72, 44.5), head(14.5, .43, 39)], [head(.5, .9, 44.5), head(14.5, .72, 39)], [head(.5, 1, 44.5), head(14.5, 1, 39)]);
       ropes.push([head(-14, .43, 33), [.5, deckY(.5) + 1, 0]], [head(-14, .72, 33), head(.5, .43, 44.5)], [head(-14, 1, 33), head(.5, .72, 44.5)]);
-      // Galionsfigur Nannie (weiß, ausgestreckter Arm) und Goldschnitzwerk am Bug, Name am Heck
-      { const nx = 32.3, ny = deckY(32) - 1.3; M(new THREE.CapsuleGeometry(.32, 1.5, 4, 8).rotateZ(-1.05).translate(nx, ny, 0), white, 1); M(new THREE.SphereGeometry(.26, 8, 6).translate(nx + .75, ny + .55, 0), white, 1);
-        M(new THREE.CylinderGeometry(.06, .08, 1.1, 5).rotateZ(-1.35).translate(nx + 1.1, ny + .5, .2), white, 2); }
-      const zier = canvasTex(256, 64, c => { c.clearRect(0, 0, 256, 64); c.strokeStyle = "#E2B83A"; c.lineWidth = 5; for (let k = 0; k < 4; k++) { c.beginPath(); c.arc(40 + k * 55, 34, 18, .4, Math.PI * 1.7); c.stroke(); } c.beginPath(); c.moveTo(4, 34); c.lineTo(250, 30); c.stroke(); }); dispose.push(zier);
-      const zm = new THREE.MeshLambertMaterial({ map: zier, transparent: true, alphaTest: .4, side: THREE.DoubleSide, emissive: C("#FFE2B0"), emissiveIntensity: 0 }); glowing.push([zm, .5]);
-      for (const sd of [-1, 1]) { const s = .93, [x, y, w] = pt(s, tAtY(s, top(30) - .9)), p = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.2), zm); p.position.set(x - 1.6, y, sd * (w + .12)); p.rotation.y = sd * -.28; p.userData.lv = 1; g.add(p); }
+      // Galion nach Fotos: scharfer schwarzer Vorsteven, der im Bogen bis unter den Bugspriet auslädt, darauf das goldene Schnitzwerk und vorn Nannie mit dem Pferdeschweif
+      const TX = 36.9, TY = WL + 4.75, kurve = P => x => { let k = 0; while (k < P.length - 2 && x > P[k + 1][0]) k++; const [x0, y0] = P[k], [x1, y1] = P[k + 1], f = Math.min(1, Math.max(0, (x - x0) / (x1 - x0))); return y0 + (y1 - y0) * f; };
+      const glatt = (f, d = .7) => x => (f(x - d) + 2 * f(x - d / 2) + 2 * f(x) + 2 * f(x + d / 2) + f(x + d)) / 8;
+      const unten = glatt(kurve([[29.4, WL + .15], [31.6, WL + .75], [33.6, WL + 1.7], [35.2, WL + 2.9], [TX, TY - .5], [TX + 1, TY]])), oben = glatt(kurve([[29, WL + 5.2], [32.5, WL + 5.35], [TX, TY + .75], [TX + 1, TY + .8]]), .5);
+      const rumpfZ = (x, y) => { let lo = 0, hi = 1; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (pt(m, tAtY(m, y))[0] < x) lo = m; else hi = m; } return hi > .999 ? 0 : pt(lo, tAtY(lo, y))[2]; };
+      const an = {}, dicke = (x, y) => { const k = Math.round(y * 20); an[k] ??= rumpfZ(30, k / 20) * .97; return x < 30 ? an[k] * .94 : .2 + (an[k] - .2) * Math.max(0, (TX - .3 - x) / (TX - 30.3)) ** 1.35; };   // wächst glatt aus dem Rumpf heraus
+      const haut = (x, y) => Math.max(rumpfZ(x, y), dicke(x, y));
+      const netzAus = (n, m, f, mat, lv, uv) => { for (const sd of [-1, 1]) { const P = [], U = [], I = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const [x, y, z] = f(i / n, j / m); P.push(x, y, sd * z); U.push(uv && sd < 0 ? 1 - i / n : i / n, j / m); }
+          for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; if (sd > 0) I.push(a, b, a + 1, a + 1, b, b + 1); else I.push(a, a + 1, b, b, a + 1, b + 1); }
+          const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); geo.setIndex(I); geo.computeVertexNormals(); M(geo, mat, lv); } };
+      netzAus(18, 8, (u, v) => { const x = 29.4 + (TX + .1 - 29.4) * u, y = unten(x) + (oben(x) - unten(x)) * v; return [x, y, dicke(x, y)]; }, black, 0);
+      { const P = [], I = [], n = 18; for (const f of [unten, oben]) { const o = P.length / 3; for (let i = 0; i <= n; i++) { const x = 29.4 + (TX + .1 - 29.4) * i / n, y = f(x), d = dicke(x, y); P.push(x, y, d, x, y, -d); } for (let i = 0; i < n; i++) { const a = o + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+        const o = P.length / 3; P.push(TX + .1, unten(TX + .1), dicke(TX, TY), TX + .1, unten(TX + .1), -dicke(TX, TY), TX + .1, oben(TX + .1), dicke(TX, TY), TX + .1, oben(TX + .1), -dicke(TX, TY)); I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+        const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals(); M(geo, black); }
+      const bild = f => { const t = new THREE.TextureLoader().load(new URL("modelle/" + f, import.meta.url).href); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; dispose.push(t); return t; }, zier = lit("#FFFFFF", .5, bild("bugzier.webp")); zier.emissiveMap = zier.map;
+      const zo = glatt(kurve([[26.8, WL + 2.75], [29.8, WL + 2.95], [31.4, WL + 3.15], [33.6, WL + 3.65], [35.2, WL + 4.4], [TX, TY + .52], [TX + 1, TY + .9]]), .5), zu = glatt(kurve([[26.8, WL + 1.75], [29.8, WL + 2.0], [31.4, WL + 2.15], [33.6, WL + 2.6], [35.2, WL + 3.35], [TX, TY - .38], [TX + 1, TY]]), .5);
+      netzAus(40, 5, (u, v) => { const x = 26.8 + (TX - 26.8) * u, y = zu(x) + (zo(x) - zu(x)) * v; return [x, y, haut(x, y) + .05]; }, zier, 0);
+      // Namenszug am Bug in goldenem Rahmen mit Rautenband, an beiden Seiten lesbar; Goldzweige am Heck
+      const zug = rep(canvasTex(1024, 96, c => { c.fillStyle = "#17191C"; c.fillRect(0, 0, 1024, 96); c.strokeStyle = c.fillStyle = "#E2B83A"; c.lineWidth = 4; c.beginPath(); c.moveTo(250, 48); c.lineTo(290, 14); c.lineTo(734, 14); c.lineTo(774, 48); c.lineTo(734, 82); c.lineTo(290, 82); c.closePath(); c.stroke();
+        c.font = "bold 54px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("C U T T Y   S A R K", 512, 50, 400); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const x = 512 + s * (300 + k * 56); c.beginPath(); c.moveTo(x - 26, 48); c.lineTo(x, 36); c.lineTo(x + 26, 48); c.lineTo(x, 60); c.closePath(); c.stroke(); } c.fillRect(0, 46, 100, 4); c.fillRect(924, 46, 100, 4); })), zugM = lit("#FFFFFF", .5, zug); zugM.emissiveMap = zug;
+      netzAus(20, 2, (u, v) => { const x = 24.6 + 8 * u, y = top(x) - 1.12 + .74 * v; return [x, y, haut(x, y) + .05]; }, zugM, 0, true);
+      { const geoU = o => { for (let i = 0; i < o.count; i++) o.setX(i, o.getX(i) * .285); }; const vor = g.children.length; netzAus(16, 3, (u, v) => { const x = -31.6 + 7.4 * u, y = top(x) - 2.75 + 1.15 * v; return [x, y, haut(x, y) + .05]; }, zier, 1); g.children.slice(vor).forEach(o => geoU(o.geometry.attributes.uv)); }
+      { const geo = netz && netz("cuttysark"); if (geo) { const m = lit("#FFFFFF", .45); m.vertexColors = true; const o = M(geo, m); o.userData.netz = true; o.position.set(TX - .15, TY + .12, 0); } }
+      for (const d of [0, .7]) ropes.push([[33.2, WL + 1.7 - d * .5, 0], bow(8.9 + d * 8)]);                                                                              // Wasserstage
       const name = canvasTex(512, 128, c => { c.fillStyle = "#17191C"; c.fillRect(0, 0, 512, 128); c.fillStyle = "#E2B83A"; c.font = "bold 62px Georgia, serif"; c.textAlign = "center"; c.fillText("CUTTY SARK", 256, 64); c.font = "bold 34px Georgia, serif"; c.fillText("LONDON", 256, 112); }); dispose.push(name);
-      { const p = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .85), lit("#FFFFFF", .5, name)); const tq = tAtY(0, top(xs(1)) - 1.5), [x, y] = pt(0, tq); p.position.set(x - .1, y, 0); p.rotation.y = -Math.PI / 2; p.rotation.x = 0; p.userData.lv = 1; g.add(p); }
-      // gläsernes „Meer“ um das Schiff: vom Boden bis zur Wasserlinie (rund 9 m breit), mit Stahlrauten
-      { const ring = []; for (let i = 0; i <= NS; i++) { const s = i / NS, [x, , w] = pt(s, tAtY(s, WL)); ring.push([x, w]); } for (let i = NS; i >= 0; i--) ring.push([ring[i][0], -ring[i][1]]);
-        const P = [], I = [], cx = 0, n = ring.length; ring.forEach(([x, z], k) => { const a = ring[(k + n - 1) % n], b = ring[(k + 1) % n]; let nx = b[1] - a[1], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-          if (nx * (x - cx) + nz * z < 0) { nx = -nx; nz = -nz; } P.push(x, WL - .05, z, x + nx * 9, .25, z + nz * 9); });
-        for (let k = 0; k < n; k++) { const a = k * 2, b = ((k + 1) % n) * 2; I.push(a, a + 1, b, b, a + 1, b + 1); }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals();
-        // Fotos: blau spiegelndes Glas, fast undurchsichtig, in Rauten geteilt
-        const glas = new THREE.MeshPhongMaterial({ color: "#5F86A0", specular: "#E8F2FA", shininess: 90, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, emissive: C("#FFD9A0"), emissiveIntensity: 0 }); glowing.push([glas, .35]);
-        const o = new THREE.Mesh(geo, glas); o.renderOrder = 2; g.add(o);
-        const ln = []; for (let k = 0; k < n - 1; k += 2) { const a = k * 2, b = ((k + 2) % (n - 1)) * 2; ln.push([P.slice(a * 3, a * 3 + 3), P.slice(b * 3 + 3, b * 3 + 6)], [P.slice(a * 3 + 3, a * 3 + 6), P.slice(b * 3, b * 3 + 3)]); }
-        ln.forEach(([a, b]) => ropes.push([a, b])); }
+      { const p = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .85), (() => { const m = lit("#FFFFFF", .5, name); m.emissiveMap = name; return m; })()); const tq = tAtY(0, top(xs(1)) - 1.5), y = pt(0, tq)[1], x = pt(0, tAtY(0, y + .45))[0]; p.position.set(x - .05, y, 0); p.rotation.y = -Math.PI / 2; p.rotation.x = 0; p.userData.lv = 1; g.add(p); }
+      // gläsernes „Meer“ um das Schiff: wölbt sich ab der Wasserlinie nach außen, endet an einer überstehenden Kante, darunter steht eine senkrechte Glaswand. Der Kupferrumpf scheint durch.
+      const stahl = [];
+      { const NG = 22, ring = []; for (let i = 0; i <= NG; i++) { const s = i / NG, [x, , w] = pt(s, tAtY(s, WL)); ring.push([x, w]); } for (let i = NG; i >= 0; i--) ring.push([ring[i][0], -ring[i][1]]);
+        const n = ring.length, nr = ring.map(([x, z], k) => { const a = ring[(k + n - 1) % n], b = ring[(k + 1) % n]; let nx = b[1] - a[1], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; return nx * x + nz * z < 0 ? [-nx, -nz] : [nx, nz]; });
+        const Q = [[0, WL + .04], [2.2, WL - .02], [4.5, WL - .42], [6.6, WL - 1.2]], P = (k, j) => { k = (k + n) % n; return [ring[k][0] + nr[k][0] * Q[j][0], Q[j][1], ring[k][1] + nr[k][1] * Q[j][0]]; };
+        // Dreiecksfelder wie in echt: jede zweite Reihe um ein halbes Feld versetzt
+        const R = (k, j) => { if (!(j % 2)) return P(k, j); const a = P(k, j), b = P(k + 1, j); return a.map((v, i) => (v + b[i]) / 2); }, V = [], W = [];
+        for (let k = 0; k < n; k++) { for (let j = 0; j < 3; j++) { const a = R(k, j), b = R(k + 1, j), c = R(k, j + 1), d = R(k + 1, j + 1); if (j % 2) V.push(...a, ...b, ...d, ...a, ...d, ...c); else V.push(...a, ...b, ...c, ...b, ...d, ...c);
+            stahl.push([a, c], j % 2 ? [a, d] : [b, c], [c, d]); }
+          const a = R(k, 3), b = R(k + 1, 3), e = v => [v[0] * .985, v[1], v[2] * .955], u = v => [v[0] * .985, -1, v[2] * .955]; W.push(...e(a), ...e(b), ...u(a), ...e(b), ...u(b), ...u(a)); stahl.push([e(a), u(a)]); }
+        const geoV = v => { const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); o.computeVertexNormals(); return o; };
+        const glas = (col, op) => { const m = new THREE.MeshPhongMaterial({ color: col, specular: "#E8F2FA", shininess: 60, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, emissive: C("#FFD9A0"), emissiveIntensity: 0 }); glowing.push([m, .16]); return m; };
+        const o = new THREE.Mesh(geoV(V), glas("#7FA9C4", .56)); o.renderOrder = 2; g.add(o); const w = new THREE.Mesh(geoV(W), glas("#2F4A5E", .7)); w.renderOrder = 1; g.add(w); }
       // Tauwerk als Linien (scharf auf jede Entfernung); erscheint erst, wenn das Schiff fertig ist
       const rig = new THREE.Group(), seg = (list, col) => { const P = []; list.forEach(([a, b]) => P.push(...a, ...b)); const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: col })); };
-      rig.add(seg(ropes, "#2B2723")); if (!lite) { const r = seg(rat, "#3A342C"); r.userData.lv = 2; rig.add(r); } g.add(rig);
-      g.userData.spin = rig; g.userData.speed = 0; g.userData.top = 52;   // spin: bleibt beim Verschweißen einzeln (dreht sich nicht, speed 0)
+      rig.add(seg(ropes, "#2B2723"), seg(stahl, "#C9D2D8")); if (!lite) { const r = seg(rat, "#3A342C"); r.userData.lv = 2; rig.add(r); } g.add(rig);
+      g.userData.spin = rig; g.userData.speed = 0; g.userData.top = 53;   // spin: bleibt beim Verschweißen einzeln (dreht sich nicht, speed 0)
       g.userData.tick = () => { const st = g.userData.site; rig.visible = !st || st.p >= .97; };
       return g;
     },
