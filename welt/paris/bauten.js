@@ -1,10 +1,11 @@
 // Wahrzeichen der Paris-Welt aus dem Steinbaukasten (steinbau.js). Grundrisse: OpenStreetMap, Höhen: IGN LiDAR HD, Gliederung nach freien Fotos (stadt.json „quellen“).
 // Wird von welt/paris.js an makeWorld übergeben: stadt.js ruft bauten(helfer) auf und hängt die Bauarten an BUILD an (Bautyp und Platz stehen in stadt.json „marken“).
+import { formen } from "./formen.js";
 import { steinbau } from "./steinbau.js";
 export function bauten(W) {
   const { THREE, hAt = () => 0, WL } = W;
   // Fertige Gruppe für stadt.js: Höhe für Schild und Kamera, Einzelheiten nach Abstand
-  const alsWahrzeichen = (B, top) => { const f = B.fertig(0, top, top), g = new THREE.Group(); for (const o of [...f.children]) for (const c of [...o.children]) { c.visible = true; c.userData.netz = 1; g.add(c); } g.userData.top = top; return g; };
+  const { alsWahrzeichen, lege, rohr, figur, zusatz, metall } = formen(W);
 
   // ---------- L'Hôtel de Ville: Neurenaissance mit Uhr, Glockentürmchen und steilen Schieferdächern ----------
   function hoteldeville(mk) {
@@ -76,13 +77,6 @@ export function bauten(W) {
     for (const u of [-667, -660.5, -646.7, -640.2]) { const p = F.P(u, -242.3), q = neu(); statue(q, p[0], p[1], 33.2, 1); for (let i = 0; i < q.c.length; i++) q.c[i] *= [.75, .62, .35][i % 3]; for (const k of "pnct") for (const x of q[k]) B.A.fein[k].push(x); }
     return alsWahrzeichen(B, 56); }
 
-  // Teile aus einem Sammler gedreht und verschoben in einen anderen legen (Winkel in Bogenmaß, o = [x, z])
-  const lege = (src, dst, o, a, y = 0, f) => { const c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < src.p.length; i += 3) { const [x, h, z] = [src.p[i], src.p[i + 1], src.p[i + 2]], [nx, ny, nz] = [src.n[i], src.n[i + 1], src.n[i + 2]];
-    dst.p.push(o[0] + x * c - z * s, h + y, o[1] + x * s + z * c); dst.n.push(nx * c - nz * s, ny, nx * s + nz * c); for (let k = 0; k < 3; k++) dst.c.push(src.c[i + k] * (f ? f[k] : 1)); dst.t.push(src.t[i / 3 * 2], src.t[i / 3 * 2 + 1]); } };
-  // Schlauch mit elliptischem Querschnitt entlang von Punkten [x, y, z, Radius quer, Radius hoch] (Tiere und Figuren aus Bronze)
-  const rohr = (B, K, P, seg = 8, f = 1) => { const V = (...a) => new THREE.Vector3(...a), R = P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], d = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), q = Math.abs(d.z) > .8 ? V(1, 0, 0) : V(0, 0, 1), h = V().crossVectors(q, d).normalize(), s = V().crossVectors(d, h).normalize(); return [...Array(seg)].map((_, k) => { const w = 2 * Math.PI * k / seg, c = Math.cos(w) * p[3], u = Math.sin(w) * (p[4] ?? p[3]); return [p[0] + s.x * c + h.x * u, p[1] + s.y * c + h.y * u, p[2] + s.z * c + h.z * u]; }); });
-    for (let i = 0; i + 1 < R.length; i++) for (let k = 0; k < seg; k++) { const j = (k + 1) % seg; K.quad(B, R[i][k], R[i][j], R[i + 1][j], R[i + 1][k], f); } };
-
   // ---------- Le Pont Neuf: zwei Arme mit Rundbögen, Halbrund-Kanzeln auf jedem Pfeiler, Maskenfries, Laternen; dazwischen Heinrich IV. zu Pferd ----------
   function pontneuf(mk) {
     const B = steinbau(W, { ganz: 1, stein: "#EFE6D0" }), { PI, neu, quad, box, dreh, Ab, rahmen, kasten } = B, y0 = hAt(mk.x, mk.z), wl = (WL ?? y0 - 10) - y0; Ab();
@@ -126,9 +120,53 @@ export function bauten(W) {
     const g = alsWahrzeichen(B, 10), dazu = (S, m) => { const o = new THREE.Mesh(B.geo(S), m); o.castShadow = true; o.receiveShadow = true; o.userData.netz = 1; g.add(o); }, bronze = new THREE.MeshLambertMaterial({ color: "#5E7A6B", vertexColors: true, emissive: W.C("#8FB09C"), emissiveIntensity: 0 }), lampe = new THREE.MeshLambertMaterial({ color: "#F4EBD2", vertexColors: true, emissive: W.C("#FFDFA0"), emissiveIntensity: 0 }); W.glowing.push([bronze, .3], [lampe, 1.6]); dazu(A.strasse, W.L("#6F6B66")); dazu(A.strich, W.L("#E8E6DF")); dazu(A.bronze, bronze); dazu(A.lampe, lampe);
     return g; }
 
-  return { hoteldeville, pontneuf };
+  // ---------- La Colonne de Juillet: Marmorsockel, Bronzesäule mit goldenen Namen, oben der Geist der Freiheit ----------
+  function colonne(mk) {
+    const B = steinbau(W, { ganz: 1, stein: "#F6F1E6" }), { PI, neu, quad, box, dreh, Ab } = B; Ab(); const A = B.A, a = .38, gruen = 1, st = neu(), br = neu(), au = neu(), sch = neu(), nam = neu();
+    // Platzring aus hellem und rosa Marmor mit Gitter, runder Unterbau, eckige Stufe
+    dreh(st, 0, 0, [[15.4, -1.2], [15.4, .3], [14.8, .3], [14.8, .14]], 72, 1); dreh(st, 0, 0, [[14.8, .14], [14.1, .14]], 72, .95); dreh(st, 0, 0, [[14.1, .14], [9.9, .14]], 72, [.98, .84, .76]); dreh(st, 0, 0, [[9.9, .14], [8.9, .14]], 72, .95);
+    for (let i = 0; i < 288; i++) { const w = 2 * PI * i / 288, x = Math.sin(w) * 15.1, z = Math.cos(w) * 15.1, dick = i % 24 ? .02 : .06, h = i % 24 ? 1.45 : 1.75; box(sch, x - dick, x + dick, .3, h, z - dick, z + dick, .9, "uh"); } for (const y of [.45, 1.32]) dreh(sch, 0, 0, [[15.13, y], [15.13, y + .05], [15.07, y + .05], [15.07, y], [15.13, y]], 72, .9);
+    dreh(st, 0, 0, [[9.3, 0], [9.3, .55], [9.05, .7], [8.9, .8], [8.9, 2.55], [9, 2.65], [9.25, 2.85], [9.25, 3.1], [9, 3.2], [7.4, 3.55], [7.4, 4], [0, 4]], 64, 1);
+    const wuerfel = (Q, S, f) => { for (let i = 0; i + 1 < S.length; i++) { const [r, y] = S[i], [r2, y2] = S[i + 1]; for (let k = 0; k < 4; k++) { const c = Math.cos(k * PI / 2), s = Math.sin(k * PI / 2), P = (x, z, h) => [x * c - z * s, h, x * s + z * c]; quad(Q, P(-r, r, y), P(r, r, y), P(r2, r2, y2), P(-r2, r2, y2), f); } } };
+    wuerfel(st, [[4.1, 3.9], [4.1, 4.4], [3.8, 4.45], [3.8, 4.8], [3.5, 5.05], [3.5, 6.2], [3.65, 6.35], [3.65, 6.6], [3.1, 6.7]], 1.02);
+    // Bronzesockel mit Rahmenfeldern
+    wuerfel(br, [[3.12, 6.65], [3.12, 7], [2.9, 7.1], [2.75, 7.4], [2.62, 7.5], [2.62, 10.5], [2.75, 10.6], [3.05, 10.85], [3.05, 11.05], [2.9, 11.15], [2.4, 11.3], [0, 11.3]], gruen);
+    for (let k = 0; k < 4; k++) { const q = neu(); for (const [x0, x1, y0, y1] of [[-2.35, 2.35, 7.75, 7.87], [-2.35, 2.35, 10.13, 10.25], [-2.35, -2.23, 7.87, 10.13], [2.23, 2.35, 7.87, 10.13]]) box(q, x0, x1, y0, y1, 2.6, 2.7, 1.15, "h"); lege(q, br, [0, 0], k * PI / 2); }
+    // Westseite: schreitender Löwe (frei vereinfacht), Ostseite: die Inschrift
+    { const q = neu(), r = figur(B, q, 8, 1), z = 2.62; r([[-1.35, 1.12, z, .02], [-1.25, 1.12, z, .2, .27], [-.7, 1.1, z, .22, .32], [0, 1.08, z, .22, .32], [.6, 1.2, z, .26, .4], [.95, 1.3, z, .22, .34], [1.1, 1.35, z, .02]], 10, 1.2); r([[.85, 1.35, z, .28, .46], [1.2, 1.55, z + .05, .3, .42], [1.45, 1.5, z + .06, .24, .28], [1.7, 1.4, z + .06, .15, .15], [1.76, 1.38, z + .06, .02]], 10, 1.25);
+      for (const P of [[[.8, 1.1], [1.05, .75], [1.2, .4], [1.25, .1], [1.45, .06]], [[.55, 1.05], [.45, .7], [.35, .38], [.2, .1], [.38, .05]], [[-1, 1.05], [-.8, .72], [-1.02, .42], [-.95, .1], [-.75, .05]], [[-1.15, 1.05], [-1.3, .7], [-1.6, .42], [-1.7, .1], [-1.5, .05]]]) r(P.map(([x, y], i) => [x, y, z + .04, [.2, .14, .09, .08, .06][i]]), 7, 1.18); r([[-1.3, 1.2, z, .06], [-1.7, 1.1, z, .05], [-1.95, .8, z, .045], [-2.05, .95, z, .09], [-2.1, 1.05, z, .02]], 6, 1.15); lege(q, br, [0, 0], PI / 2); }
+    // Gallische Hähne an den vier Ecken, dazwischen Girlanden
+    for (let k = 0; k < 4; k++) { const q = neu(), r = figur(B, q, 11.05, .62); r([[-.5, .95, 0, .03], [-.3, .8, 0, .3], [.1, .72, 0, .38], [.4, .95, 0, .28], [.52, 1.35, 0, .16], [.56, 1.62, 0, .14], [.62, 1.78, 0, .13], [.8, 1.74, 0, .05], [.92, 1.68, 0, .01]], 8, 1.1); for (const [x, y, h] of [[-.7, 1.55, .2], [-.95, 1.35, .2], [-1.05, 1.05, .16]]) r([[-.3, .85, 0, .1, .1], [(x - .3) / 2, y * .85, 0, .1, h], [x, y, 0, .07, h * .8], [x - .16, y - .3, 0, .02]], 6, 1); for (const s of [-1, 1]) { r([[.05, .5, s * .15, .1], [.08, .2, s * .16, .05], [.08, 0, s * .16, .05]], 5); r([[.4, 1, s * .25, .1, .2], [0, .85, s * .4, .08, .3], [-.45, .75, s * .32, .03, .1]], 6, .95); } r([[.5, 1.8, 0, .03, .04], [.6, 2, 0, .04, .12], [.72, 1.9, 0, .02, .05]], 5, 1.2);
+      const g = neu(); lege(q, g, [2.72, 2.72], PI / 4); { const r2 = figur(B, g, 0, 1), P = []; for (let i = 0; i <= 10; i++) { const t = i / 10 * 2 - 1; P.push([t * 2.35, 11.75 - .62 * (1 - t * t), 2.55, .1 + .07 * (1 - t * t)]); } r2(P, 6, 1.12); } lege(g, br, [0, 0], k * PI / 2); }
+    // Säule: Wulst, leicht verjüngter Schaft, Ringe mit Löwenköpfen, Kapitell mit Blattwerk, Galerie, Laterne, Kugel
+    const R = y => 2.02 - .24 * ((y - 12) / 26) ** 1.4; dreh(br, 0, 0, [[2.45, 11.25], [2.45, 11.5], [2.55, 11.65], [2.5, 11.9], [2.25, 12], [2.2, 12.15], [2.1, 12.25], [2.05, 12.5]], 32, 1.05); const RI = [12.5, 20.7, 28.9, 37.1];
+    for (let i = 0; i < 3; i++) { const y0 = RI[i] + .55, y1 = RI[i + 1] - .55, n = 40, m = 6; for (let j = 0; j < m; j++) { const a0 = y0 + (y1 - y0) * j / m, a1 = y0 + (y1 - y0) * (j + 1) / m; for (let k = 0; k < n; k++) { const p = (k, y) => [Math.cos(k / n * 2 * PI) * R(y), y, -Math.sin(k / n * 2 * PI) * R(y)]; quad(nam, p(k, a0), p(k + 1, a0), p(k + 1, a1), p(k, a1), 1, [[k / n * 4, j / m], [(k + 1) / n * 4, j / m], [(k + 1) / n * 4, (j + 1) / m], [k / n * 4, (j + 1) / m]]); } } }
+    RI.forEach((y, i) => { const r = R(y), u = i ? y - .56 : y - .1, o = i < 3 ? y + .56 : y + .1; dreh(br, 0, 0, [[r, u], [r + .1, u + .06], [r + .1, u + .16], [r + .04, u + .2], [r + .04, o - .2], [r + .1, o - .16], [r + .1, o - .06], [r, o]], 40, 1.12); if (i && i < 3) for (let k = 0; k < 16; k++) { const w = 2 * PI * k / 16, q = neu(), f = figur(B, q, y, 1); f([[0, 0, r - .05, .2], [0, 0, r + .12, .19], [0, -.03, r + .24, .11], [0, -.04, r + .28, .01]], 7, 1.2); lege(q, br, [0, 0], w); } });
+    dreh(br, 0, 0, [[1.8, 37.2], [1.9, 37.3], [1.8, 37.45], [1.78, 38.4], [1.9, 39.6], [2.25, 40.6], [2.3, 40.75]], 32, .92);
+    for (const [n, u, h, aus, v] of [[12, 37.4, 1.25, .42, 0], [12, 37.9, 1.75, .5, .5], [8, 38.9, 1.7, .75, .5]]) for (let k = 0; k < n; k++) { const q = neu(), f = figur(B, q, u, 1), r = 1.8; f([[0, 0, r, .05, .34], [0, h * .55, r + .08, .05, .36], [0, h * .9, r + aus * .55, .05, .28], [0, h, r + aus, .06, .16], [0, h * .85, r + aus * 1.12, .03]], 6, 1.12); lege(q, br, [0, 0], 2 * PI * (k + v) / n); }
+    { const q = neu(); for (const s of [-1, 1]) for (const t of [-1, 1]) { const f = figur(B, q, 40.35, 1); f([[s * 1.4, -.5, t * 1.4, .12], [s * 1.75, 0, t * 1.75, .22], [s * 1.95, .08, t * 1.95, .3], [s * 2.1, .02, t * 2.1, .12]], 7, 1.15); } wuerfel(q, [[1.9, 40.7], [2.3, 40.75], [2.3, 40.95], [2.42, 41.05], [2.42, 41.3], [0, 41.3]], 1.08); for (let k = 0; k < 4; k++) { const g = neu(); for (let i = 0; i <= 18; i++) { const x = -2.3 + i * 4.6 / 18, d = i % 6 ? .025 : .06; box(g, x - d, x + d, 41.3, 42.35, 2.3 - d, 2.3 + d, 1, "uh"); } box(g, -2.34, 2.34, 42.33, 42.43, 2.26, 2.34, 1.1, ""); lege(g, q, [0, 0], k * PI / 2); } lege(q, br, [0, 0], 0); }
+    dreh(br, 0, 0, [[1.2, 41.3], [1.2, 41.6], [1.05, 41.7], [1.05, 43.4], [1.25, 43.55], [1.25, 43.75], [1.05, 43.9], [.85, 44.5], [.45, 44.95], [.3, 45.05], [.3, 45.2]], 20, 1.02); dreh(au, 0, 0, [[0, 45.1], [.3, 45.2], [.5, 45.4], [.56, 45.65], [.5, 45.9], [.3, 46.12], [0, 46.2]], 16, 1);
+    // Le Génie de la Liberté: auf einem Fuß, Flügel offen, Fackel rechts, zerrissene Kette links, Stern über der Stirn
+    { const q = neu(), r = figur(B, q, 46.12, 2.05); r([[.1, 0, .05, .04], [0, .06, .05, .04], [-.02, .18, .05, .04], [-.03, .42, .06, .075], [.02, .62, .07, .06], [.03, .85, .08, .095], [.02, 1.02, .07, .11]], 8); r([[0, 1.0, -.08, .11], [-.1, .82, -.1, .095], [-.2, .65, -.1, .06], [-.42, .56, -.1, .07], [-.66, .5, -.1, .04], [-.76, .42, -.1, .035], [-.8, .32, -.1, .015]], 8);
+      r([[0, .92, 0, .1, .1], [0, 1.02, 0, .17, .12], [.03, 1.18, 0, .135, .1], [.07, 1.36, 0, .18, .12], [.1, 1.48, 0, .19, .11], [.12, 1.56, 0, .09, .07], [.13, 1.64, 0, .055, .055]], 10); r([[.13, 1.62, 0, .05], [.15, 1.68, 0, .085], [.16, 1.76, 0, .1], [.15, 1.84, 0, .075], [.15, 1.88, 0, .01]], 9); for (let k = 0; k < 5; k++) { const w = k * 2 * PI / 5; r([[.15, 1.95, 0, .025], [.15, 1.95 + Math.cos(w) * .075, Math.sin(w) * .075, .004]], 4); }
+      r([[.1, 1.5, -.17, .065], [.2, 1.66, -.28, .05], [.32, 1.85, -.3, .042], [.36, 2.0, -.3, .035], [.37, 2.06, -.3, .01]], 7); r([[.37, 1.86, -.3, .02], [.37, 2.04, -.3, .025], [.37, 2.2, -.3, .05], [.37, 2.23, -.3, .05]], 6); r([[.37, 2.22, -.3, .045], [.35, 2.3, -.3, .06], [.31, 2.4, -.3, .03], [.27, 2.48, -.3, .004]], 6, 1.25);
+      r([[.1, 1.5, .17, .065], [.02, 1.32, .3, .05], [.04, 1.13, .4, .042], [.1, 1.04, .44, .035]], 7); for (let i = 0; i < 6; i++) r([[.12 + i * .012, 1.03 - i * .075, .44 - (i % 2) * .02, .022], [.12 + i * .012, .97 - i * .075, .44 + (i % 2) * .02, .022]], 5, .9);
+      for (const s of [-1, 1]) { r([[-.02, 1.42, s * .08, .05], [-.2, 1.62, s * .3, .055], [-.34, 1.9, s * .55, .045], [-.42, 2.12, s * .72, .02]], 6); for (let i = 0; i < 9; i++) { const t = i / 8, x = -.08 - t * .34, y = 1.5 + t * .6, z = s * (.16 + t * .56), L = .5 + .28 * Math.sin(t * 2.4); const u = [x - .16 * L, y - 1.02 * L, z + s * (.1 + .1 * t)], v = [u[0] - .02, u[1] + .07, u[2] + s * .1], w = [x - .05, y + .09, z + s * .1], f = 1.08 - (i % 2) * .16, E = [[x, y, z], w, v, u].map(([a, b, c]) => [a * 2.05, 46.12 + b * 2.05, c * 2.05]); quad(q, ...E, f); quad(q, E[3], E[2], E[1], E[0], f); } }
+      lege(q, au, [0, 0], PI); }
+    const tafel = neu(); quad(tafel, [-2.2, 7.9, 2.66], [2.2, 7.9, 2.66], [2.2, 10.1, 2.66], [-2.2, 10.1, 2.66], 1, [[0, 0], [1, 0], [1, 1], [0, 1]]); const inschrift = neu(); lege(tafel, inschrift, [0, 0], -PI / 2);
+    const D = [neu(), neu(), neu(), neu(), neu(), neu()]; [st, br, au, sch, nam, inschrift].forEach((q, i) => lege(q, D[i], [0, 0], a)); lege(D[0], A.stein, [0, 0], 0);
+    const g = alsWahrzeichen(B, 50), dazu = zusatz(B, g), schrift = (w, h, mal) => W.canvasTex(w, h, c => { c.fillStyle = "#5F7F72"; c.fillRect(0, 0, w, h); c.fillStyle = "#E2BE62"; c.textAlign = "center"; mal(c); });
+    // Namen: goldene Zeilen, aus der Ferne wie die eingravierten Namen; keine lesbaren Personennamen
+    const tn = schrift(256, 512, c => { for (let y = 14; y < 505; y += 13) for (const x of [64, 192]) { let u = x - 38 - (y * 7 % 11); const e = x + 34 + (y * 5 % 13); while (u < e) { const b = 4 + (u * 3 + y) % 5; c.fillRect(u, y - 6, b, 6); u += b + 2 + ((u + y) % 17 < 2 ? 6 : 0); } } }); tn.wrapS = THREE.RepeatWrapping;
+    const ti = schrift(512, 256, c => { c.font = "bold 23px Georgia, serif"; ["À LA GLOIRE", "DES CITOYENS FRANÇAIS", "QUI S’ARMÈRENT ET COMBATTIRENT", "POUR LA DÉFENSE DES LIBERTÉS PUBLIQUES", "DANS LES MÉMORABLES JOURNÉES", "DES 27, 28, 29 JUILLET 1830"].forEach((z, i) => c.fillText(z, 256, 48 + i * 36, 490)); });
+    const tm = (t, e) => { const m = new THREE.MeshLambertMaterial({ map: t, emissive: W.C("#FFFFFF"), emissiveMap: t, emissiveIntensity: 0 }); return m; };
+    dazu(D[1], metall("#5F7F72", "#6E8C7C"), .35); dazu(D[2], metall("#E9BC4A", "#D99A2B"), .75); dazu(D[3], metall("#2C3431", "#000000")); dazu(D[4], tm(tn), .45); dazu(D[5], tm(ti), .5);
+    return g; }
+
+  return { hoteldeville, pontneuf, colonne };
 }
 // Für die Prüfwerkzeuge: ein Wahrzeichen allein, in Viertel-Koordinaten
 export const probe = (art, mk) => W => { const g = bauten(W)[art](mk); g.position.set(mk.x, 0, mk.z); return g; };
+export const colonne = probe("colonne", { x: 632.7, z: 422.9 });
 export const pontneuf = W => probe("pontneuf", { x: -357.5, z: -598.7 })({ L: c => new W.THREE.MeshLambertMaterial({ color: c }), ...W, hAt: () => 12.6, WL: 3.6 });
 export const hoteldeville = probe("hoteldeville", { x: 487.6, z: -517 });
