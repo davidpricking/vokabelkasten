@@ -403,6 +403,11 @@ async function openCity(cityUrl, root, api, opt = {}) {
     : null;
   // feines Raster (1 m) am Hügel; zum Rand hin über 12 m in das grobe Raster übergeblendet
   const DF = data.demf, dfH = DF ? Float32Array.from(DF.h, v => v / 10) : null;
+  // Vertäute Boote und Messfehler stehen in den Höhendaten als flache Sandbänke im Fluss. In Städten mit gemauerten Ufern (`flussrein` in stadt.json, Meter über dem Wasser) kommt alles Flache unter Wasser, dazu Inseln unter 80 Feldern, die keine 2,5 m hoch sind.
+  if (DF && data.waterLevel != null && city.flussrein) { const wl = data.waterLevel / 10, nx = DF.nx, da = new Uint8Array(dfH.length), flach = wl + city.flussrein; for (let i = 0; i < dfH.length; i++) if (dfH[i] <= flach) dfH[i] = Math.min(dfH[i], wl - .4);
+    for (let i = 0; i < dfH.length; i++) if (!da[i] && dfH[i] > wl) { const feld = [i]; let rand = false, hoch = 0; da[i] = 1;
+      for (let k = 0; k < feld.length; k++) { const j = feld[k], x = j % nx, z = (j - x) / nx; hoch = Math.max(hoch, dfH[j]); if (!x || !z || x === nx - 1 || z === DF.nz - 1) { rand = true; continue; } for (const n of [j - 1, j + 1, j - nx, j + nx]) if (!da[n] && dfH[n] > wl) { da[n] = 1; feld.push(n); } }
+      if (!rand && feld.length <= 80 && hoch < wl + 2.5) for (const j of feld) dfH[j] = wl - .4; } }
   const hFine = (x, z, c) => { const fx = (x - DF.x0) / DF.step, fz = (z - DF.z0) / DF.step; if (fx < 0 || fz < 0 || fx > DF.nx - 1.001 || fz > DF.nz - 1.001) return c;
     const i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * DF.nx + i, h = (dfH[k] * (1 - u) + dfH[k + 1] * u) * (1 - v) + (dfH[k + DF.nx] * (1 - u) + dfH[k + DF.nx + 1] * u) * v;
     const e = Math.min(fx, fz, DF.nx - 1 - fx, DF.nz - 1 - fz) * DF.step, f = clamp(e / 12, 0, 1); return c + (h - c) * f * f * (3 - 2 * f); };
@@ -1599,83 +1604,6 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(new Uint32Array(b.slice(36 + nv * 6, 36 + nv * 6 + ni * 4)), 1)); geo.computeVertexNormals(); return geo; });
   const BUILD = {
     label() { const g = new THREE.Group(); g.userData.top = 25; return g; },
-    pantheon() {
-      // Panthéon nach Fotos (Wikimedia Commons): griechisches Kreuz 112 × 84 m, fensterlose Mauern mit Girlandenfries, Gesims und Balustrade,
-      // flache Schieferdächer; Portikus mit korinthischen Säulen, Giebel mit Relief (David d'Angers) und Inschrift „AUX GRANDS HOMMES …“;
-      // über der Vierung der Tambour mit 32 Säulen im Kreis, Balustrade, Attika mit Rundbogenfenstern, bleigraue Rippenkuppel, Laterne mit Kreuz (83 m)
-      const g = new THREE.Group(), st = new THREE.MeshLambertMaterial({ color: "#EADFC6", map: scTex().wall, emissive: C("#FFE2B0"), emissiveIntensity: 0 }), st2 = new THREE.MeshLambertMaterial({ color: "#DDD0B4", emissive: C("#FFE2B0"), emissiveIntensity: 0 }), dk = L("#3A3630");
-      const slate = new THREE.MeshLambertMaterial({ color: C("#8A939C").lerp(SNOWC, SNOW * .8), map: scTex().slab }), lead = L("#8E959C"), gold = L("#C9A227"); st.userData.tri = 3.6; slate.userData.tri = 2.4; glowing.push([st, .55], [st2, .45]);
-      const M = (geo, m = st) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); return o; };
-      const BX = [[], [], []], bx = (lv, x, y, z, sx, sy, sz, ry = 0) => BX[lv].push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sz)));
-      const CX = 8, Y0 = 1.2, WH = 26;                                                                // Vierung, Sockeloberkante, Mauerhöhe
-      // Sockel und Kreuzarme (Langhaus etwas höher als das Querhaus, damit keine Flächen aufeinanderliegen)
-      M(new THREE.BoxGeometry(100, 5.2, 45).translate(CX, Y0 - 2.6, 0), st2); M(new THREE.BoxGeometry(45, 5.1, 88).translate(CX, Y0 - 2.65, 0), st2);
-      M(new THREE.BoxGeometry(96, WH, 41).translate(CX, Y0 + WH / 2, 0)); M(new THREE.BoxGeometry(41, WH - .2, 84).translate(CX, Y0 - .1 + (WH - .2) / 2, 0));
-      const NX0 = CX - 48, NX1 = CX + 48, TX0 = CX - 20.5, TX1 = CX + 20.5;
-      // Gesims (Kranzgesims) und Girlandenfries rundum
-      M(new THREE.BoxGeometry(97.6, 1.4, 42.6).translate(CX, Y0 + WH + .2, 0), st2).userData.lv = 1; M(new THREE.BoxGeometry(42.6, 1.3, 85.6).translate(CX, Y0 + WH + .1, 0), st2).userData.lv = 1;
-      const walls = [[NX0, -20.5, TX0, -20.5], [TX1, -20.5, NX1, -20.5], [NX1, -20.5, NX1, 20.5], [NX1, 20.5, TX1, 20.5], [TX0, 20.5, NX0, 20.5],
-        [TX0, -20.5, TX0, -42], [TX0, -42, TX1, -42], [TX1, -42, TX1, -20.5], [TX1, 20.5, TX1, 42], [TX1, 42, TX0, 42], [TX0, 42, TX0, 20.5]];
-      const swag = new THREE.TorusGeometry(1.5, .22, 4, 10, Math.PI).rotateZ(Math.PI), swags = [], posts = [];
-      walls.forEach(([x0, z0, x1, z1], wi) => { const L2 = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L2, uz = (z1 - z0) / L2, nx = uz, nz = -ux, ry = Math.atan2(-uz, ux);   // Außennormale (Umlauf im Uhrzeigersinn)
-        for (let s = 2.2; s < L2 - 1.5; s += 3.6) swags.push([x0 + ux * s + nx * .12, Y0 + WH - 2.2, z0 + uz * s + nz * .12, ry]);
-        for (let s = .4; s < L2 - .35; s += .62) posts.push([x0 + ux * s + nx * -.3, z0 + uz * s + nz * -.3]);
-        lvTag(g, 1, () => { const r = M(new THREE.BoxGeometry(L2, .3, .5).translate(L2 / 2, 0, 0), st2); r.geometry.rotateY(ry).translate(x0 + nx * -.3, Y0 + WH + 2.2 + (wi % 2) * .06, z0 + nz * -.3); }); });
-      lvTag(g, 1, () => { const I = new THREE.InstancedMesh(swag, st2, swags.length); swags.forEach(([x, y, z, ry], k) => { _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(1, 1, 1)); I.setMatrixAt(k, _m); }); g.add(I); });
-      posts.forEach(([x, z]) => bx(2, x, Y0 + WH + 1.45, z, .26, 1.3, .26));
-      // flache Satteldächer der Kreuzarme
-      const gable = (hw, h, len) => new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(0, h)]), { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
-      M(gable(19.6, 6.5, 94).rotateY(Math.PI / 2).translate(CX, Y0 + WH + .95, 0), slate); M(gable(19.4, 6.2, 82).translate(CX, Y0 + WH + .85, 0), slate);
-      // Tür in der Säulenhalle
-      M(new THREE.BoxGeometry(.4, 9, 5).translate(NX0 - .15, Y0 + 4.5, 0), dk); for (const z of [-11, 11]) M(new THREE.BoxGeometry(.4, 6.5, 3.4).translate(NX0 - .15, Y0 + 5, z), dk).userData.lv = 1;
-      // Portikus: Stufen, korinthische Säulen (Schaft, Basis, Kapitell, Deckplatte)
-      for (let k = 0; k < 4; k++) M(new THREE.BoxGeometry(17 + k * .9, .4, 40 + k * 1.2).translate(NX0 - 8.5 - k * .45, Y0 - .12 - k * .4, 0), st2);
-      const PCOL = []; for (const z of [-17, -10.2, -3.4, 3.4, 10.2, 17]) PCOL.push([NX0 - 14.5, z]); for (const z of [-17, -10.2, 10.2, 17]) { PCOL.push([NX0 - 8.5, z]); PCOL.push([NX0 - 3, z]); }
-      const colG = new THREE.CylinderGeometry(.82, .95, 17.6, 16).translate(0, 8.8 + .6, 0), capG = new THREE.CylinderGeometry(1.25, .85, 1.9, 12).translate(0, 18.2 + .95, 0), abG = new THREE.BoxGeometry(2.7, .5, 2.7).translate(0, 21.35, 0), baseG = new THREE.CylinderGeometry(1.2, 1.25, .6, 12).translate(0, .3, 0);
-      PCOL.forEach(([x, z]) => { M(colG.clone().translate(x, Y0, z)); lvTag(g, 1, () => { M(capG.clone().translate(x, Y0, z), st2); M(abG.clone().translate(x, Y0, z), st2); M(baseG.clone().translate(x, Y0, z), st2); }); });
-      lvTag(g, 2, () => PCOL.forEach(([x, z]) => { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; M(new THREE.BoxGeometry(.5, .7, .14).translate(0, 0, 1.18).rotateY(a).translate(x, Y0 + 19.6, z), st2); } }));
-      const PX0 = NX0 - 16.2, EY = Y0 + 21.6;                                                          // Vorderkante Gebälk, Unterkante Gebälk
-      M(new THREE.BoxGeometry(16.4, 3.6, 39.2).translate(NX0 - 8.1, EY + 1.8, 0)); M(new THREE.BoxGeometry(17.2, 1.1, 40.4).translate(NX0 - 8.4, EY + 4.15, 0), st2);
-      // Inschrift im Fries
-      const insc = canvasTex(1024, 64, c => { c.fillStyle = "#E3D7BD"; c.fillRect(0, 0, 1024, 64); c.fillStyle = "#3E3528"; c.font = "bold 34px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("AUX GRANDS HOMMES LA PATRIE RECONNAISSANTE", 512, 34, 960); }); dispose.push(insc);
-      lvTag(g, 1, () => { const p = new THREE.Mesh(new THREE.PlaneGeometry(34, 1.8), new THREE.MeshLambertMaterial({ map: insc })); p.rotation.y = -Math.PI / 2; p.position.set(NX0 - 16.36, EY + 2.3, 0); g.add(p); });
-      // Giebel: Giebelfeld mit Relief (die Patrie in der Mitte verteilt Kränze, links Gelehrte und Künstler, rechts Soldaten), Schräggesimse, Dach
-      const PH = 7.6, PW = 19.4, PY = EY + 4.7;
-      M(gable(PW, PH, 15.6).rotateY(Math.PI / 2).translate(NX0 - 8.4 + .4, PY, 0));
-      // Giebelfeld als Tiefenrelief aus dem Foto (Fronton Pantheon Paris 2016-12-03, CC BY-SA 4.0): Hochpass der Tiefe, außerhalb des Dreiecks Höhe 0 (dort kein Netz)
-      photoRelief(g)("pan-giebel.png", (PW - 1.6) * 2 / .93, 6.4 / .76, .85, m => { m.position.set(NX0 - 15.83, PY - .01, 0); m.rotation.y = -Math.PI / 2; }, { sink: 0, ns: 40, ao: 8, hp: 6, base: [232, 220, 196], step: lite ? 7 : 4, lv: 1 });
-      const SL = Math.hypot(PW + 1, PH + .4), SA = Math.atan2(PH + .4, PW + 1);
-      for (const s of [-1, 1]) { const r = M(new THREE.BoxGeometry(17, .9, SL).translate(0, .45, -s * SL / 2).rotateX(s * SA).translate(NX0 - 8.4, PY - .3, s * (PW + 1)), st2);
-        M(new THREE.BoxGeometry(16.6, .35, SL - .6).translate(0, 1.07, -s * (SL - .6) / 2).rotateX(s * SA).translate(NX0 - 8.4, PY - .3, s * (PW + .7)), slate); }
-      M(new THREE.BoxGeometry(16.9, .7, 40.1).translate(NX0 - 8.4, PY + .05, 0), st2).userData.lv = 1;
-      // Kuppelbau über der Vierung
-      const DY = Y0 + WH + 1;
-      M(new THREE.BoxGeometry(36, 5, 36).translate(CX, DY + 2.5, 0)); M(new THREE.CylinderGeometry(17, 17.4, 4, 40).translate(CX, DY + 7.02, 0), st2);
-      const D0 = DY + 9, CH = 12.6;                                                                  // Säulenfuß, Säulenhöhe
-      M(new THREE.CylinderGeometry(12.6, 12.6, CH + 1.4, 32).translate(CX, D0 + .02 + (CH + 1.4) / 2, 0));
-      const dcol = new THREE.CylinderGeometry(.6, .7, CH, 12).translate(0, CH / 2, 0), dcap = new THREE.CylinderGeometry(.92, .62, 1.1, 10).translate(0, CH + .55, 0);
-      for (let k = 0; k < 32; k++) { const a = (k + .5) / 32 * Math.PI * 2, x = CX + Math.cos(a) * 15.2, z = Math.sin(a) * 15.2; M(dcol.clone().translate(x, D0, z)); lvTag(g, 1, () => M(dcap.clone().translate(x, D0, z), st2));
-        if (k % 2 === 0) bx(0, CX + Math.cos(a + .1) * 12.66, D0 + 6, Math.sin(a + .1) * 12.66, 2.2, 7, .3, -a - .1 + Math.PI / 2); }
-      M(new THREE.CylinderGeometry(16.3, 16.3, 2.6, 40).translate(CX, D0 + CH + 1.1 + 1.3, 0)); M(new THREE.CylinderGeometry(16.9, 16.5, .8, 40).translate(CX, D0 + CH + 3.7 + .4, 0), st2);
-      const BY = D0 + CH + 4.5;
-      lvTag(g, 1, () => M(new THREE.TorusGeometry(16.1, .18, 4, 48).rotateX(Math.PI / 2).translate(CX, BY + 1.3, 0), st2));
-      for (let k = 0; k < 110; k++) { const a = k / 110 * Math.PI * 2; bx(2, CX + Math.cos(a) * 16.1, BY + .6, Math.sin(a) * 16.1, .24, 1.2, .24); }
-      M(new THREE.CylinderGeometry(13.4, 13.6, 6.6, 36).translate(CX, BY + 3.3, 0)); M(new THREE.CylinderGeometry(14.1, 13.7, .8, 36).translate(CX, BY + 6.9, 0), st2);
-      for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, ry = -a + Math.PI / 2; bx(0, CX + Math.cos(a) * 13.52, BY + 3, Math.sin(a) * 13.52, 1.3, 2.4, .3, ry);
-        lvTag(g, 2, () => M(new THREE.CylinderGeometry(.65, .65, .3, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).rotateY(ry + Math.PI / 2).translate(CX + Math.cos(a) * 13.55, BY + 4.2, Math.sin(a) * 13.55), dk)); }
-      const KY = BY + 7.3, KR = 13.5;
-      M(new THREE.SphereGeometry(KR, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.05, 1).translate(CX, KY, 0), lead);
-      lvTag(g, 1, () => { for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; M(new THREE.TorusGeometry(KR + .06, .13, 3, 16, Math.PI / 2).scale(1, 1.05, 1).rotateY(-a).translate(CX, KY, 0), L("#7A8188")); } });
-      const LY = KY + KR * 1.05 - .8;
-      M(new THREE.CylinderGeometry(3.4, 3.6, 1.4, 20).translate(CX, LY + .7, 0), st2); M(new THREE.CylinderGeometry(2.3, 2.3, 4.2, 16).translate(CX, LY + 3.5, 0));
-      lvTag(g, 1, () => { for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; M(new THREE.CylinderGeometry(.22, .25, 3.6, 6).translate(CX + Math.cos(a) * 2.9, LY + 3.2, Math.sin(a) * 2.9)); }
-        for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * Math.PI * 2; bx(0, CX + Math.cos(a) * 2.34, LY + 3.3, Math.sin(a) * 2.34, .8, 1.8, .2, -a + Math.PI / 2); } });
-      M(new THREE.CylinderGeometry(3.3, 3.2, .6, 20).translate(CX, LY + 5.9, 0), st2); M(new THREE.SphereGeometry(2.9, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .75, 1).translate(CX, LY + 6.2, 0), lead);
-      M(new THREE.CylinderGeometry(.3, .45, 1.2, 8).translate(CX, LY + 8.9, 0), lead); M(new THREE.SphereGeometry(.45, 8, 6).translate(CX, LY + 9.8, 0), gold);
-      M(new THREE.BoxGeometry(.25, 2.4, .25).translate(CX, LY + 11.2, 0), dk); M(new THREE.BoxGeometry(.25, .25, 1.4).translate(CX, LY + 11.7, 0), dk);
-      for (let lv = 0; lv <= 2; lv++) if (BX[lv].length) { const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lv === 0 ? dk : st2, BX[lv].length); BX[lv].forEach((m, k) => I.setMatrixAt(k, m)); I.userData.lv = lv; I.castShadow = lv < 2; g.add(I); }
-      g.userData.top = 83; return g;
-    },     // nur Name und Ort (das Gebäude kommt aus den Daten)
     pyramide() {
       // Louvre-Pyramide nach Fotos (Wikimedia Commons, Benh LIEU SONG): Glaspyramide 35,4 m breit, 21,6 m hoch, Rautengitter aus Stahl,
       // Eingang auf der Westseite mit flachem Vordach, drei kleine Pyramiden (Norden, Süden, Osten), dreieckige Wasserbecken im Granitpflaster
@@ -1964,100 +1892,6 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       M(new THREE.CylinderGeometry(3, 3, 6, 12).translate(X0 - 22, 21, 0)); M(new THREE.SphereGeometry(3.3, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(X0 - 22, 24, 0), lead); M(new THREE.CylinderGeometry(.8, .8, 3, 8).translate(X0 - 22, 28.6, 0), st2);
       for (const lv of [1, 2]) if (bars[lv].length) { const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lv === 1 ? st : st2, bars[lv].length); bars[lv].forEach((m, k) => I.setMatrixAt(k, m)); I.userData.lv = lv; g.add(I); }
       g.userData.top = 62; return g;
-    },
-    notredame() {
-      // Notre-Dame (gotisch): Westfassade mit drei Spitzbogen-Portalen samt Bogenläufen, Königsgalerie, Fensterrose mit Maßwerk, Großer Galerie und zwei Türmen (69 m)
-      // mit hohen Schallöffnungen; Schiff mit Obergaden, Seitenschiffe mit Strebebögen und Fialen, Querhaus mit Rosen und Giebeln, Chor mit Strebebögen, Vierungsturm 96 m
-      const g = new THREE.Group(), st = new THREE.MeshLambertMaterial({ color: "#EADFC8", map: scTex().wall, emissive: C("#FFE2B0"), emissiveIntensity: 0 }), lead = new THREE.MeshLambertMaterial({ color: "#7A8996", map: scTex().slab }), copper = L("#5E8C78"), dk = L("#2E2B27"), glass = L("#2B3350"), shade = L("#CFC1A5");
-      st.userData.tri = 4.2; lead.userData.tri = 2.4; glowing.push([st, .5]); const M = (geo, m = st) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-      const bars = [[], [], []], up = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3(), B = new THREE.Vector3();
-      const bar = (a, b2, t, lv = 2) => { A.set(...a); B.set(...b2); const d = B.clone().sub(A), l = d.length(); _q.setFromUnitVectors(up, d.normalize()); bars[lv].push(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(.5), _q.clone(), new THREE.Vector3(t, l, t))); };
-      // Strebebogen: gebogener Steinbalken vom Strebepfeiler zur Hochschiffwand, darauf eine schmale Abdeckung
-      const fly = (a, b2, lift, lv = 1) => { const P0 = new THREE.Vector3(...a), P2 = new THREE.Vector3(...b2), P1 = P0.clone().lerp(P2, .5); P1.y += lift;
-        const crv = new THREE.QuadraticBezierCurve3(P0, P1, P2); lvTag(g, lv, () => { M(new THREE.TubeGeometry(crv, 10, .5, 4, false)); M(new THREE.TubeGeometry(crv.clone(), 10, .26, 4, false).translate(0, .78, 0), shade); }); };
-      // Spitzbogen als Form (Breite 1, Höhe 1 bis zum Kämpfer, Spitze darüber), für Fenster, Portale, Bogenläufe
-      const pShape = (hw, h) => { const sh = new THREE.Shape(); sh.moveTo(-hw, 0); sh.lineTo(-hw, h); sh.absarc(hw, h, 2 * hw, Math.PI, Math.PI * 2 / 3, true); sh.absarc(-hw, h, 2 * hw, Math.PI / 3, 0, true); sh.lineTo(hw, 0); sh.lineTo(-hw, 0); return sh; };
-      const wins = [[], []];        // [x, y, z, ry, w, h] je Stufe (1 mittel, 2 nah)
-      const win = (x, y, z, ry, w, h, lv = 1) => wins[lv].push([x, y, z, ry, w, h]);
-      const gable = (len, w, h, x, y, z, rotY = 0, m = lead) => { const sh = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]); return M(new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2).rotateY(rotY + Math.PI / 2).translate(x, y, z), m); };
-      const pinnacle = (x, y, z, h, r = .6) => lvTag(g, 2, () => { M(new THREE.BoxGeometry(r * 1.6, h * .45, r * 1.6).translate(x, y + h * .22, z)); M(new THREE.ConeGeometry(r, h * .6, 4).rotateY(Math.PI / 4).translate(x, y + h * .75, z)); });
-      // Hauptschiff mit Obergaden-Fenstern, Bleidach, Brüstung auf der Traufe
-      M(new THREE.BoxGeometry(98, 33, 14).translate(5, 16.5, 0)); gable(98, 14.4, 10, 5, 33, 0); M(new THREE.BoxGeometry(99, 1, 15).translate(5, 33, 0), shade).userData.lv = 1; M(new THREE.BoxGeometry(98, .5, .5).translate(5, 43.2, 0), L("#C9A24A")).userData.lv = 1;
-      for (let x = -40; x <= 50; x += 6) if (Math.abs(x - 8) > 8) for (const sd of [-1, 1]) win(x, 23, sd * 7.05, sd > 0 ? 0 : Math.PI, 2.6, 7);
-      for (let x = -43; x <= 53; x += .7) for (const sd of [-1, 1]) bar([x, 33.5, sd * 7.2], [x, 34.4, sd * 7.2], .14);
-      // Seitenschiffe mit Pultdach, Fenstern, Strebepfeilern, Strebebögen und Fialen
-      for (const sd of [-1, 1]) { M(new THREE.BoxGeometry(92, 20, 11).translate(2, 10, sd * 12.5)); M(new THREE.BoxGeometry(92, 1.2, 12.4).rotateX(sd * -.3).translate(2, 21.5, sd * 11.8), lead);
-        for (let x = -40; x <= 44; x += 7.5) { M(new THREE.BoxGeometry(2, 22, 2.6).translate(x, 11, sd * 19.2)); pinnacle(x, 22, sd * 19.2, 6, .7);
-          if (Math.abs(x - 8) > 9) { fly([x, 24.5, sd * 19], [x, 30.5, sd * 7.4], 3.2); lvTag(g, 1, () => { const sh = new THREE.Shape([new THREE.Vector2(-2.6, 0), new THREE.Vector2(2.6, 0), new THREE.Vector2(0, 3.2)]); M(new THREE.ExtrudeGeometry(sh, { depth: .6, bevelEnabled: false }).translate(x + 3.75, 17.6, sd * 18.05 - .3)); }); }
-          win(x + 3.75, 7, sd * 18.05, sd > 0 ? 0 : Math.PI, 2.8, 7); } }
-      // Querhaus mit Rosen, Spitzgiebeln und Portalen
-      M(new THREE.BoxGeometry(14, 33, 48).translate(8, 16.5, 0)); gable(48, 14.4, 10, 8, 33, 0, Math.PI / 2);
-      for (const sd of [-1, 1]) { const z = sd * 24.05; lvTag(g, 1, () => { M(new THREE.CylinderGeometry(6, 6, .4, 28).rotateX(Math.PI / 2).translate(8, 21, z), glass); M(new THREE.TorusGeometry(6.2, .5, 6, 28).translate(8, 21, z + sd * .15)); });
-        for (let k = 0; k < 8; k++) lvTag(g, 2, () => M(new THREE.BoxGeometry(12, .22, .3).rotateZ(k * Math.PI / 8).translate(8, 21, z + sd * .25)));
-        lvTag(g, 1, () => { const sh = new THREE.Shape([new THREE.Vector2(-7, 0), new THREE.Vector2(7, 0), new THREE.Vector2(0, 9)]); M(new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false }).translate(8, 33, z - .5)); });
-        win(8, 2, z, sd > 0 ? 0 : Math.PI, 5, 7); pinnacle(1.5, 33, z, 8, .8); pinnacle(14.5, 33, z, 8, .8); }
-      // Chor mit Apsis, Kapellenkranz-Dach und Strebebögen
-      M(new THREE.CylinderGeometry(13, 13, 33, 20, 1, false, 0, Math.PI).translate(54, 16.5, 0)); M(new THREE.ConeGeometry(13.6, 10, 20, 1, false, 0, Math.PI).translate(54, 38, 0), lead);
-      M(new THREE.CylinderGeometry(22, 22, 20, 20, 1, false, 0, Math.PI).translate(54, 10, 0)); M(new THREE.ConeGeometry(23, 4, 20, 1, false, 0, Math.PI).translate(54, 22, 0), lead);
-      for (let k = 0; k < 7; k++) { const a = (k + .5) / 7 * Math.PI, ca = Math.sin(a), sa = Math.cos(a);
-        M(new THREE.BoxGeometry(2.2, 22, 2.2).translate(54 + ca * 23, 11, sa * 23)); pinnacle(54 + ca * 23, 22, sa * 23, 6, .7);
-        fly([54 + ca * 23, 24.5, sa * 23], [54 + ca * 13.4, 31, sa * 13.4], 3.4); pinnacle(54 + ca * 23, 22, sa * 23, 9, .9);
-        win(54 + ca * 13.05, 23, sa * 13.05, a, 2.4, 6); win(54 + ca * 22.05, 6, sa * 22.05, a, 2.6, 7); }
-      // Vierungsturm (Viollet-le-Duc, 2024 neu): achteckiger Unterbau mit Spitzbogen-Öffnungen und Fialen, zweites Geschoss, schlanke Spitze mit Rippen,
-      // Krabben und Ringen, Kreuz mit Hahn; davor auf den Dachfirsten die zwölf Apostel in Grünspan (je Dacharm drei, nach unten gestaffelt)
-      { const SX = 8, SY = 43;
-        M(new THREE.CylinderGeometry(3.7, 3.9, 9, 8).translate(SX, SY + 4.5, 0), lead); M(new THREE.CylinderGeometry(4.2, 4.2, .6, 8).translate(SX, SY + 9.2, 0), shade);
-        M(new THREE.CylinderGeometry(2.8, 3.2, 6, 8).translate(SX, SY + 12.5, 0), lead); M(new THREE.CylinderGeometry(3.2, 3.2, .5, 8).translate(SX, SY + 15.6, 0), shade);
-        M(new THREE.CylinderGeometry(.15, 2.6, 34, 8).translate(SX, SY + 32.8, 0), lead); M(new THREE.SphereGeometry(.35, 8, 6).translate(SX, SY + 50, 0), L("#C9A24A"));
-        M(new THREE.BoxGeometry(.25, 3, .25).translate(SX, SY + 51.6, 0), dk); M(new THREE.BoxGeometry(1.4, .25, .25).translate(SX, SY + 52.2, 0), dk); M(new THREE.BoxGeometry(.5, .5, .2).translate(SX, SY + 53.3, 0), L("#C9A24A"));
-        for (let k = 0; k < 8; k++) { const a = (k + .5) / 8 * Math.PI * 2, c = Math.cos(a), s2 = Math.sin(a);
-          win(SX + c * 3.72, SY + .6, s2 * 3.72, -a + Math.PI / 2, 1.5, 7.2); win(SX + c * 2.92, SY + 10.3, s2 * 2.92, -a + Math.PI / 2, 1, 4.4);
-          const a2 = k / 8 * Math.PI * 2, c2 = Math.cos(a2), s3 = Math.sin(a2);
-          bar([SX + c2 * 3.9, SY + 15.8, s3 * 3.9], [SX + c2 * .25, SY + 49.5, s3 * .25], .32, 1);                                                         // Rippen
-          M(new THREE.BoxGeometry(.9, 10.5, .9).translate(SX + c2 * 4.3, SY + 5.2, s3 * 4.3)); lvTag(g, 1, () => M(new THREE.ConeGeometry(.6, 4.5, 4).rotateY(Math.PI / 4).translate(SX + c2 * 4.3, SY + 12.7, s3 * 4.3), lead));
-          lvTag(g, 2, () => { for (let t = .08; t < .95; t += .07) { const r = 3.9 * (1 - t) + .25 * t; M(new THREE.BoxGeometry(.5, .5, .5).translate(SX + c2 * (r + .3), SY + 15.8 + t * 33.7, s3 * (r + .3)), lead); } }); }
-        lvTag(g, 1, () => { for (const t of [.25, .5, .72]) { const r = 2.6 * (1 - t) + .15 * t + .15; M(new THREE.TorusGeometry(r, .16, 4, 8).rotateX(Math.PI / 2).translate(SX, SY + 15.8 + t * 34, 0), shade); } });
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let k = 0; k < 3; k++) { const d = 5.5 + k * 2.2, x = SX + dx * d, z = dz * d, y = 42.6 - k * 1.3;
-          lvTag(g, 1, () => { M(new THREE.CylinderGeometry(.32, .42, 2.1, 6).translate(x, y + 1.05, z), copper); M(new THREE.SphereGeometry(.24, 6, 5).translate(x, y + 2.3, z), copper); M(new THREE.BoxGeometry(.9, .3, .9).translate(x, y - .15, z), copper); }); } }
-      // Westfassade: Block, Strebepfeiler, drei Portale mit Bogenläufen, Königsgalerie, Rose, Große Galerie, Türme
-      const FX = -57.1;
-      // Unterer Teil der Fassade = Tiefenrelief aus Foto (Benh LIEU SONG, CC BY-SA 3.0): Portale mit Gewänden, Tympana, Bogenläufen, Königsgalerie.
-      // Der Block steht dort 4,5 m zurück, damit die Portale wirklich tief in die Wand gehen.
-      const RH = 21.45, RD = 8, RW = .558 * RD;                                                         // Reliefhöhe, Tiefenbereich, Wandebene im Relief
-      M(new THREE.BoxGeometry(9.58, RH + .05, 42).translate(-47.79, (RH + .05) / 2, 0)); M(new THREE.BoxGeometry(14, 45 - RH, 42).translate(-50, RH + (45 - RH) / 2, 0));
-      photoRelief(g)("nd-fassade.png", 42, RH, RD, m => { m.position.set(FX + .1 + RW, 0, 0); m.rotation.y = -Math.PI / 2; }, { full: 1, sink: 0, ns: 30, ao: 8, hp: 10, det: .5, base: [240, 226, 198], dark: [128, 96, 70], step: lite ? 8 : 5 });   // Türen (im Höhenbild markiert): Holz
-      M(new THREE.BoxGeometry(3.4, .7, 42.4).translate(-56.7, RH + .3, 0), shade);                                  // Gesims über der Königsgalerie
-      for (const z of [-21, -7.5, 7.5, 21]) { M(new THREE.BoxGeometry(2.6, 44 - RH, 2.8).translate(FX - 1.2, RH + (44 - RH) / 2, z)); M(new THREE.BoxGeometry(3, .7, 3.2).translate(FX - 1.3, 26, z), shade); }
-      for (const sd of [-1, 1]) M(new THREE.BoxGeometry(6.6, RH, 1.4).translate(-56.3, RH / 2, sd * 21.7));        // äußere Hälfte der Eck-Strebepfeiler unten
-      for (const z of [-21, -8, 8, 21]) { M(new THREE.BoxGeometry(1.8, 24, 2).translate(-56.6, 57, z)); pinnacle(-56.6, 69, z, 4, .6); }
-      M(new THREE.CylinderGeometry(4.8, 4.8, .4, 32).rotateZ(Math.PI / 2).translate(FX - .1, 29, 0), glass);                            // Rose
-      lvTag(g, 1, () => { M(new THREE.TorusGeometry(5, .55, 6, 32).rotateY(Math.PI / 2).translate(FX - .3, 29, 0)); M(new THREE.TorusGeometry(2.2, .3, 6, 24).rotateY(Math.PI / 2).translate(FX - .3, 29, 0)); });
-      for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; bar([FX - .35, 29 + Math.sin(a) * 2.2, Math.cos(a) * 2.2], [FX - .35, 29 + Math.sin(a) * 4.8, Math.cos(a) * 4.8], .22, 1);
-        const a2 = (k + .5) / 12 * Math.PI * 2; lvTag(g, 1, () => M(new THREE.TorusGeometry(.62, .1, 4, 12).rotateY(Math.PI / 2).translate(FX - .4, 29 + Math.sin(a2) * 4.1, Math.cos(a2) * 4.1))); }
-      for (const z of [-14, 14]) win(FX - .05, 24.5, z, -Math.PI / 2, 4, 6.5);
-      M(new THREE.BoxGeometry(1.2, .8, 42.2).translate(FX - .3, 36.2, 0), shade).userData.lv = 1; M(new THREE.BoxGeometry(.4, 6, 41.6).translate(FX + .2, 40, 0), L("#6B6255")).userData.lv = 1;   // Große Galerie
-      for (let z = -20.5; z <= 20.5; z += 1.05) bar([FX - .3, 37, z], [FX - .3, 43, z], .28);
-      M(new THREE.BoxGeometry(1.2, .8, 42.2).translate(FX - .3, 43.4, 0), shade).userData.lv = 1;
-      for (const sd of [-1, 1]) { const tz = sd * 14.5; M(new THREE.BoxGeometry(14, 24, 13).translate(-50, 57, tz));                  // Türme
-        lvTag(g, 1, () => M(new THREE.BoxGeometry(14.6, 1.2, 13.6).translate(-50, 69.4, tz)));
-        for (const [dx, dz, ry] of [[-7.05, 0, -Math.PI / 2], [0, 6.55, 0], [0, -6.55, Math.PI], [7.05, 0, Math.PI / 2]]) for (const o of [-2.4, 2.4]) {
-          const ox = ry === 0 || ry === Math.PI ? o : 0, oz = ry === 0 || ry === Math.PI ? 0 : o, X = -50 + dx + ox, Z = tz + dz + oz;
-          win(X, 47, Z, ry, 2.2, 15); win(X, 46.6, Z, ry, 3.3, 16.2, 1); wins[1][wins[1].length - 1][6] = 1;                     // Glas + heller Rahmen
-          const nx = Math.round(Math.sin(ry)) * .36, nz = Math.round(Math.cos(ry)) * .36; bar([X + nx, 47, Z + nz], [X + nx, 59, Z + nz], .28, 1);   // Mittelpfosten
-          for (let k = -1; k <= 1; k += 2) { const ax = ry === 0 || ry === Math.PI ? k * .55 : 0, az = ry === 0 || ry === Math.PI ? 0 : k * .55; win(X + ax, 65, Z + az, ry, .8, 2.6); } }
-        for (const [cx, cz] of [[-56.6, -6.1], [-56.6, 6.1], [-43.4, -6.1], [-43.4, 6.1]]) { M(new THREE.BoxGeometry(1.6, 24, 1.6).translate(cx, 57, tz + cz)); for (const y of [50, 60]) M(new THREE.BoxGeometry(1.9, .5, 1.9).translate(cx, y, tz + cz), shade); }
-        lvTag(g, 1, () => { M(new THREE.BoxGeometry(14.4, .6, 13.4).translate(-50, 63.3, tz), shade); M(new THREE.BoxGeometry(14.4, .6, 13.4).translate(-50, 45.4, tz), shade); });
-        for (let x = -56.6; x <= -43.4; x += .6) { bar([x, 70, tz - 6.6], [x, 71.1, tz - 6.6], .16); bar([x, 70, tz + 6.6], [x, 71.1, tz + 6.6], .16); }
-        for (let z = tz - 6.6; z <= tz + 6.6; z += .6) { bar([-56.8, 70, z], [-56.8, 71.1, z], .16); bar([-43.2, 70, z], [-43.2, 71.1, z], .16); }
-        for (const [cx, cz] of [[-56.35, -5.85], [-56.35, 5.85], [-43.65, -5.85], [-43.65, 5.85]]) pinnacle(cx, 70, tz + cz, 3.4, .5); }
-      // Fenster als Instanzen: Glas (dunkel) und Bogenläufe der Portale (hell, gestaffelt)
-      // h = Gesamthöhe bis zur Spitze: je Seitenverhältnis eine eigene Form, damit die Spitze immer gleich steil bleibt
-      const geos = new Map(), shapeFor = (w, h) => { const r = Math.max(.2, Math.round(((h - .866 * w) / w) * 4) / 4), k = String(r); if (!geos.has(k)) geos.set(k, new THREE.ExtrudeGeometry(pShape(.5, r), { depth: .4, bevelEnabled: false, curveSegments: 4 })); return k; };
-      const inst = (list, mat, lv, dz) => { const by = new Map(); list.forEach(e => { const k = shapeFor(e[4], e[5]); if (!by.has(k)) by.set(k, []); by.get(k).push(e); });
-        for (const [k, l] of by) { const I = new THREE.InstancedMesh(geos.get(k), mat, l.length); l.forEach(([x, y, z, ry, w], i) => { _m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0, "YXZ")), _s.set(w, w, dz)); I.setMatrixAt(i, _m); }); I.userData.lv = lv; g.add(I); } };
-      inst(wins[1].filter(w => !w[6]), dk, 1, 1); inst(wins[1].filter(w => w[6]), shade, 2, .6);
-      for (const lv of [1, 2]) if (bars[lv].length) { const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lv === 1 ? st : shade, bars[lv].length); bars[lv].forEach((m, k) => I.setMatrixAt(k, m)); I.userData.lv = lv; g.add(I); }
-      g.userData.top = 100; g.userData.baseAt = [-68, 0]; return g;
     },
     chapelle() {
       // Sainte-Chapelle: Unterkapelle, darüber die Oberkapelle fast nur aus 15 m hohen Glasfenstern zwischen Strebepfeilern mit Fialen,
@@ -3013,7 +2847,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     g.setAttribute("position", new THREE.BufferAttribute(n.pos.slice(), 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(n.idx.slice(), 1)); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (!(Math.abs(N.getX(i)) + Math.abs(N.getY(i)) + Math.abs(N.getZ(i)) > 1e-6)) N.setXYZ(i, 0, 1, 0);   // entartete Dreiecke: sonst schwarze Punkte
     return g; };
   netz.rumpf = t => NETZ[t]?.rumpf;
-  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz, WL }));
+  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz, WL, photoRelief }));
   // Wahrzeichen in Vierteln, über denen noch Nebel liegt, sind nicht zu sehen: Dort steht nur ein leerer Platzhalter (David 23.12.: schneller laden).
   // Neue Viertel öffnen sich nur beim Öffnen der Welt (openD), darum fehlt später nichts; stilApi „alle“ baut sie nach.
   const markLeer = mk => { const o = new THREE.Group(); o.position.set(mk.x, hAt(mk.x, mk.z), mk.z); Object.assign(o.userData, { mk, leer: true, grow: W.mk.includes(mk.name) ? 1 : 0 }); o.visible = false; scene.add(o); return o; };
@@ -3179,14 +3013,14 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     s.adopt = c => { clip(c); s.clones = [...clones.values()]; siteLevel(s, s.p); };          // später geladene Teile (Foto-Reliefs) mitschneiden
     o.userData.site = s; sites.push(s); s.p = W.mk.includes(mk.name) ? 1 : bauP(mk); s.pGoal = s.pRes = s.p; s.finished = s.p >= 1; siteLevel(s, s.p); return s;
   }
-  const PH_TYP = { luxembourg: ["Fundament und Arkaden", "Fenster und Pilaster", "Balustraden, Saal und Uhr", "Steildächer, Kamine und Fahne"], medicis: ["Stufen und langes Becken", "Säulen mit Tropfsteinen", "Grotte mit dem Riesen Polyphem", "Wappen und Flussgötter"], sorbonne: ["Fundament und Säulen", "Kapellen und Fenster", "Giebel und Dächer", "Kuppel mit Rippen und goldenes Kreuz"], valdegrace: ["Fundament und Vorhalle", "Kapellen und Fenster", "Giebel, Dächer und Fensterkranz", "Kuppel, Laterne und goldenes Kreuz"], etienne: ["Fundament und Portal", "Kapellen und bunte Fenster", "Rosette, Strebebögen und Dach", "Spitzgiebel und Glockenturm"], colonne: ["Marmorsockel und Gitter", "Bronzesockel mit Löwe und Hähnen", "Säule mit goldenen Namen", "Kapitell, Galerie und goldener Geist der Freiheit"], hoteldeville: ["Fundament und Sockel", "Fenster, Säulen und Figuren", "Uhr, Balustraden und Gesimse", "steile Dächer und Glockentürmchen"], pontneuf: ["Pfeiler im Fluss", "die runden Bögen", "Kanzeln, Fahrbahn und Brüstung", "Laternen und König Heinrich zu Pferd"], cuttysark: ["Kiel und Kupferrumpf", "der schwarze Rumpf", "Deck, Boote und Galionsfigur", "Masten und Rahen"], camdentown: ["Fundament und Schächte", "rote Kacheln und Eingänge", "halbrunde Fenster und Namensband", "Ziegelgeschoss und Dach"], stables: ["Pflaster und Fundamente", "Torbogen und Buden", "Ziegelhäuser und Läden in den Bögen", "Dächer, Schirme und Roboter"], roundhouse: ["Fundament im Kreis", "Ziegelmauer und Strebepfeiler", "Türen, Plakate und Anbau", "Kegeldach und Laterne"], camdenlock: ["Ufer und Fundamente", "Gewölbe und Schleusenhaus", "Dingwall-Haus und Terrasse", "Dächer und Trauerweiden"], greenwichmarket: ["Fundament und Pflaster", "Eingangshaus und Stände", "das Glasdach", "das Glasdach"], sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
+  const PH_TYP = { sully: ["Fundament und Torbau", "Hof und Fenster", "Reliefs und Lukarnen", "Steildächer und Kamine"], stpaul: ["Fundament und rote Portale", "Kapellen und Säulen", "Schauseite mit Uhr", "Dach, Kuppel und Laterne"], carnavalet: ["Fundament und Gärten", "Bögen und Fenster", "Reliefs und Giebel", "Dächer und Kamine"], palaisroyal: ["Fundament und Säulengänge", "Bogenfenster und Pilaster", "Brüstungen, Uhr und Figuren", "Dächer, Kuppel und Kamine"], auxerrois: ["Fundament und Vorhalle", "Kapellen und Seitenschiffe", "Strebebögen und Rose", "Dach und Türme"], bourse: ["Fundament und Bögen", "Fenster und Pilaster", "Ringdach und Säulenvorbau", "Glaskuppel und Medici-Säule"], pontdesarts: ["Pfeiler im Fluss", "Stahlbögen", "Holzboden", "Geländer, Bänke und Laternen"], luxembourg: ["Fundament und Arkaden", "Fenster und Pilaster", "Balustraden, Saal und Uhr", "Steildächer, Kamine und Fahne"], medicis: ["Stufen und langes Becken", "Säulen mit Tropfsteinen", "Grotte mit dem Riesen Polyphem", "Wappen und Flussgötter"], sorbonne: ["Fundament und Säulen", "Kapellen und Fenster", "Giebel und Dächer", "Kuppel mit Rippen und goldenes Kreuz"], valdegrace: ["Fundament und Vorhalle", "Kapellen und Fenster", "Giebel, Dächer und Fensterkranz", "Kuppel, Laterne und goldenes Kreuz"], etienne: ["Fundament und Portal", "Kapellen und bunte Fenster", "Rosette, Strebebögen und Dach", "Spitzgiebel und Glockenturm"], colonne: ["Marmorsockel und Gitter", "Bronzesockel mit Löwe und Hähnen", "Säule mit goldenen Namen", "Kapitell, Galerie und goldener Geist der Freiheit"], hoteldeville: ["Fundament und Sockel", "Fenster, Säulen und Figuren", "Uhr, Balustraden und Gesimse", "steile Dächer und Glockentürmchen"], pontneuf: ["Pfeiler im Fluss", "die runden Bögen", "Kanzeln, Fahrbahn und Brüstung", "Laternen und König Heinrich zu Pferd"], cuttysark: ["Kiel und Kupferrumpf", "der schwarze Rumpf", "Deck, Boote und Galionsfigur", "Masten und Rahen"], camdentown: ["Fundament und Schächte", "rote Kacheln und Eingänge", "halbrunde Fenster und Namensband", "Ziegelgeschoss und Dach"], stables: ["Pflaster und Fundamente", "Torbogen und Buden", "Ziegelhäuser und Läden in den Bögen", "Dächer, Schirme und Roboter"], roundhouse: ["Fundament im Kreis", "Ziegelmauer und Strebepfeiler", "Türen, Plakate und Anbau", "Kegeldach und Laterne"], camdenlock: ["Ufer und Fundamente", "Gewölbe und Schleusenhaus", "Dingwall-Haus und Terrasse", "Dächer und Trauerweiden"], greenwichmarket: ["Fundament und Pflaster", "Eingangshaus und Stände", "das Glasdach", "das Glasdach"], sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
     pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"],
     carrousel: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Quadriga"], eustache: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "der Turm"],
     pompidou: ["Fundament", "Stahlgerüst", "Glasfassade", "Rohre und Rolltreppe"], vosges: ["Fundament", "Sockel", "Gesims und Reiterstandbild", "das Reiterstandbild"] },
     PHASEN_OF = s => PH_TYP[s.mk.type] || ["Fundament", "Mauern", "Dach", "der Turm"], phaseOf = (s, p) => p < .15 ? 0 : p < .5 ? 1 : p < .85 || !s.hasT ? 2 : 3;
-  function siteLevel(s, p) {
+  function siteLevel(s, p) { if (BRUECKE.has(s.mk.name)) BRUECKE.get(s.mk.name).visible = p < .8;
     const cA = s.cutAt(0, p), cT = s.cutAt(1, p), y = Math.max(cA, s.hasT ? cT : cA);
     s.bauU.uCutA.value = cA; s.bauU.uCutT.value = cT; s.plane.constant = p >= 1 ? 1e6 : s.o.position.y + y + .01;
     s.clones.forEach(m => { const sd = p >= 1 ? m.userData.side0 : THREE.DoubleSide; if (m.side !== sd) { m.side = sd; m.needsUpdate = true; } });
@@ -3877,7 +3711,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     else if (bauNext) $("#s-goal").innerHTML = `<div class="r"><span>🏗️ Baustelle</span><span>noch <b>${steineTxt(bauNext.left)}</b></span></div><b class="n">${esc(bauNext.m.name)}</b><div class="s-bar"><i style="width:${Math.round(bauNext.p * 100)}%"></i></div>`;
     else if (!next) $("#s-goal").innerHTML = shownD < DIST.length - 1 ? `<div class="r"><span>Alle Wahrzeichen hier stehen</span></div><b class="n">Schaff eine Unit, dann lichtet sich der Nebel über ${esc(DIST[shownD + 1][0])}</b>`
       : `<b class="n">Ganz ${esc(data.name)} ist offen!</b><div class="r"><span>${esc(T_.weiter || "Jedes neue Wort baut weiter.")}</span></div>`;
-    marks.forEach(o => { const mk = o.userData.mk, on = markOn(mk) && (W.mk.includes(mk.name) || !!mk.bau); o.visible = on; if (BRUECKE.has(mk.name)) BRUECKE.get(mk.name).visible = !on; });
+    marks.forEach(o => { const mk = o.userData.mk, on = markOn(mk) && (W.mk.includes(mk.name) || !!mk.bau); o.visible = on; if (BRUECKE.has(mk.name)) BRUECKE.get(mk.name).visible = !on || (o.userData.site ? o.userData.site.p : bauP(mk)) < .8; });   // die einfache Brücke trägt den Verkehr, bis die neue fast fertig ist
   }
 
   // Schilder über Wahrzeichen und aufsteigende Wörter
