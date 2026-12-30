@@ -3919,7 +3919,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const MARKD = new Map(), MZ = 2;
   function markRaster(g) { let R = MARKD.get(g); if (R) return R; g.updateWorldMatrix(true, true); const box = new THREE.Box3().setFromObject(g); MARKD.set(g, R = { box, G: null }); return R; }
   function markFuellen(g, R) { const G = R.G = new Map(), im = new THREE.Matrix4(), mm = new THREE.Matrix4(), v = new THREE.Vector3(), oben = hAt(g.position.x, g.position.z) + 25;
-    const lauf = o => { if (!o.visible && !(o.userData.lv > 0) || o.name === "kabine" || o.userData.laub || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
+    const lauf = o => { if (!o.visible && !(o.userData.lv > 0) || o.name === "kabine" || o.userData.laub || o.userData.zier || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
       if (!o.isMesh || !pos || mat.blending === THREE.AdditiveBlending || mat.transparent && mat.opacity < .15) return; const idx = o.geometry.index, n = idx ? idx.count : pos.count, W = new Float32Array(pos.count * 3);
       for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) { if (o.isInstancedMesh) { o.getMatrixAt(k, im); mm.multiplyMatrices(o.matrixWorld, im); } else mm.copy(o.matrixWorld);
         for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mm); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
