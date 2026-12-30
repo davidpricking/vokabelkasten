@@ -22,10 +22,10 @@
  "busfarbe": "#C8102E",
  "linksverkehr": true,
  "moebel": "london",
- "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}, "camden": {"Camden Lock": {"type": "camdenlock", "x": -214.5, "z": -208.6, "rot": 0.547, "bau": 26}, "The Roundhouse": {"type": "roundhouse", "x": -642.4, "z": -444.4, "rot": 0, "bau": 24}}},
+ "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}, "camden": {"Camden Lock": {"type": "camdenlock", "x": -214.5, "z": -208.6, "rot": 0.547, "bau": 26}, "The Roundhouse": {"type": "roundhouse", "x": -642.4, "z": -444.4, "rot": 0, "bau": 24}, "Camden Town Station": {"type": "camdentown", "x": -4, "z": -22, "rot": 0, "bau": 22}}},
  "kanal": {"camden": "kanal-camden.json"},
  "bahn": {"camden": {"datei": "bahn-camden.json", "schild": {"x": -218, "z": -289, "text": ["CAMDEN", "LOCK"]}}},
- "ersetzt": {"greenwich": {"Greenwich Market": [323]}, "camden": {"Camden Lock": [719, 736, 742, 752, 546, 1014, 1167], "The Roundhouse": [3546]}},
+ "ersetzt": {"greenwich": {"Greenwich Market": [323]}, "camden": {"Camden Lock": [719, 736, 742, 752, 546, 1014, 1167], "The Roundhouse": [3546], "Camden Town Station": [0, 1]}},
  "netze": {
   "cuttysark": "nannie-1.vkm"
  },
