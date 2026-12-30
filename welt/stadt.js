@@ -6,6 +6,7 @@ import * as THREE from "../vendor/three.module.min.js";
 import { blattTextur } from "./blaetter.js";
 import { dachBau, ueblich } from "./dach.js";
 import { kanalLesen, kanalBauen } from "./kanal.js";
+import { bahnLesen, bahnBauen } from "./bahn.js";
 
 const SIT = 3;                                            // ab diesem Fach sitzt ein Wort
 const tierOf = lv => lv >= 7 ? 3 : lv >= 5 ? 2 : lv >= SIT ? 1 : 0;   // 0 grau, 1 steht, 2 Geranien und Laden offen, 3 goldenes Dach
@@ -372,6 +373,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     data = await (await fetch(new URL(teilFile, cityUrl))).json(); const dd = await dp; if (dd?.d?.length === data.b.length) data.dach = dd.d;
     markenNeu(city, teilFile, data);
     if (city.kanal?.[TK(teilFile)]) data.kanal = await fetch(new URL(city.kanal[TK(teilFile)], cityUrl)).then(r => r.ok ? r.json() : null).catch(() => null);   // Kanal mit Schleusen; ohne Datei bleibt der Boden zu
+    if (city.bahn?.[TK(teilFile)]) data.bahn = await fetch(new URL(city.bahn[TK(teilFile)].datei, cityUrl)).then(r => r.ok ? r.json() : null).catch(() => null);   // Bahnviadukt
     if (city.netze) await netzeLaden(city, cityUrl, data.landmarks);
   } catch (e) {
     el.querySelector(".s-load").textContent = "Die Welt konnte nicht geladen werden.";
@@ -802,11 +804,11 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     G.g.visible = !!an; G.pl.constant = G.m.lo + .3 + (G.m.top + 9 - G.m.lo) * p; } }
 
   // ---------- Boden: Hang, Straßen, Grün als Bild von oben ----------
-  const EXT = EXTW, GN = GNW, KANAL = data.kanal ? kanalLesen(data.kanal, EXTW) : null;
+  const EXT = EXTW, GN = GNW, KANAL = data.kanal ? kanalLesen(data.kanal, EXTW) : null, BAHN = data.bahn ? bahnLesen(data.bahn) : null, FEST = [];   // FEST: feste Bauten, die keine Wahrzeichen sind (Kanal, Viadukt), Wände und Hindernisse beim Gehen und Fliegen
   // Bodenbild: Grün, Fluss, Plätze und Wege. Einmal grob für das ganze Viertel, dazu ein scharfes Nahbild rund um den Blickpunkt (bodenNah)
   const bbx = p => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, z] of p) { if (x < a) a = x; if (x > c) c = x; if (z < b) b = z; if (z > d) d = z; } return [a, b, c, d]; };
   const BD = { green: data.green.map(a => ({ k: a[0], p: decode(a, 1) })), plazas: (data.plazas || []).map(a => ({ p: decode(a, 0) })), water: (data.water || []).map(a => ({ p: decode(a, 0) })),
-    roads: data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })), rail: data.rail.map(a => ({ p: decode(a, 0) })) };
+    roads: data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })), rail: data.rail.map(a => ({ p: decode(a, 0) })).filter(a => !BAHN?.nah(...a.p[a.p.length >> 1])) };   // unter dem Viadukt liegen keine Gleise
   for (const l of Object.values(BD)) for (const o of l) o.b = bbx(o.p);
   function paintGround(g, TXp, x0, z0, span) {
     const S = TXp / span, XX = x => (x - x0) * S, XZ = z => (z - z0) * S, M = 12, inB = o => o.b[2] > x0 - M && o.b[0] < x0 + span + M && o.b[3] > z0 - M && o.b[1] < z0 + span + M, sel = l => l.filter(inB);
@@ -926,7 +928,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   outgoingLight += uSoF * (exp(-q * q * 220.0) * (0.3 + 1.1 * gl) + exp(-q * q * 14.0) * 0.16); }
 #include <opaque_fragment>`); };
     wm.customProgramCacheKey = () => "wellen2"; return wm; };
-  if (KANAL) { const km = wellen("#6B7D70"); km.opacity = 1; km.emissive.set("#141C18"); km.emissiveIntensity = .5; km.transparent = false; kanalBauen(KANAL, { scene, wasserMat: km, hGround, hash, lite: small }); }
+  if (KANAL) { const km = wellen("#6B7D70"); km.opacity = 1; km.emissive.set("#141C18"); km.emissiveIntensity = .5; km.transparent = false; FEST.push(kanalBauen(KANAL, { scene, wasserMat: km, hGround, hash, lite: small })); }
   if (WL != null) { const wm = wellen("#4F7FA3");
     const wp = new THREE.Mesh(new THREE.PlaneGeometry(2 * EXT, 2 * EXT, 1, 1).rotateX(-Math.PI / 2).translate(0, WL + .15, 0), wm); wp.receiveShadow = true; scene.add(wp); }
   // Boote auf dem Fluss: Schnellboot (wie die Linienboote auf der Themse), Ausflugsschiff, Lastkahn. Sie halten einen festen Abstand zum Ufer
@@ -1120,7 +1122,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
 
   // Bäume (OSM) und Laternen
   const funiPts = data.funi.flatMap(a => decode(a, 0)), nearFuni = (x, z) => funiPts.some((q, k) => k && Math.hypot(x - q[0], z - q[1]) < 60 && (() => { const p0 = funiPts[k - 1], dx = q[0] - p0[0], dz = q[1] - p0[1], l = dx * dx + dz * dz || 1, t = clamp(((x - p0[0]) * dx + (z - p0[1]) * dz) / l, 0, 1); return Math.hypot(x - p0[0] - t * dx, z - p0[1] - t * dz) < 7; })());
-  const treePts = decode(data.trees, 0).map((p, k) => [p[0], p[1], (data.treeH?.[k] || 0) / 10]).filter(([x, z]) => !nearFuni(x, z) && !(data.landmarks || []).some(m => ({ wall: 9, carousel: 10, windmill: 8, redmill: 14 })[m.type] > Math.hypot(x - m.x, z - m.z)));   // Wahrzeichen frei halten     // Höhe aus LiDAR, wenn vorhanden    // keine Bäume auf den Gleisen
+  const treePts = decode(data.trees, 0).map((p, k) => [p[0], p[1], (data.treeH?.[k] || 0) / 10]).filter(([x, z]) => !nearFuni(x, z) && !KANAL?.nass(x, z) && !BAHN?.nah(x, z, 6) && !(data.landmarks || []).some(m => ({ wall: 9, carousel: 10, windmill: 8, redmill: 14 })[m.type] > Math.hypot(x - m.x, z - m.z)));   // Wahrzeichen frei halten     // Höhe aus LiDAR, wenn vorhanden    // keine Bäume auf den Gleisen
   const BAUMUP = new THREE.Vector3(0, 1, 0), ZERO4 = new THREE.Matrix4().makeScale(0, 0, 0), _fcB = new THREE.Color();
   // Krone aus mehreren kantigen Blätterbüscheln (Licht oben, Schatten innen/unten), Stamm einer Platane mit Rindenflecken und Astgabel – alles im Code, 0 KB
   function krone() { const parts = [[0, .02, 0, .82], [.52, .2, .12, .56], [-.46, .14, -.24, .6], [-.04, .48, .34, .54]];
@@ -1487,6 +1489,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const L = c => new THREE.MeshLambertMaterial({ color: c });
   const stone = new THREE.MeshLambertMaterial({ color: "#F6F1E6", emissive: C("#FFE9C2"), emissiveIntensity: 0 });
   const glowing = [...fernMats];                               // Materialien, die nachts leuchten: [Material, Stärke]
+  if (BAHN) FEST.push(bahnBauen(BAHN, { scene, hGround, hash, lite: small, glowing, canvasTex, dispose, schild: city.bahn[teilFile.replace(/\.json$/, "")].schild }));
   if (lampHead) glowing.push([lampHead, 1]);
   if (streetGlow) glowing.push([streetGlow, 1]);
   // Bauteile einer Detailstufe zuordnen: alles, was f() neu an g hängt, bekommt die Stufe n (1 mittel, 2 nah)
@@ -3155,7 +3158,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     s.adopt = c => { clip(c); s.clones = [...clones.values()]; siteLevel(s, s.p); };          // später geladene Teile (Foto-Reliefs) mitschneiden
     o.userData.site = s; sites.push(s); s.p = W.mk.includes(mk.name) ? 1 : bauP(mk); s.pGoal = s.pRes = s.p; s.finished = s.p >= 1; siteLevel(s, s.p); return s;
   }
-  const PH_TYP = { cuttysark: ["Kiel und Kupferrumpf", "der schwarze Rumpf", "Deck, Boote und Galionsfigur", "Masten und Rahen"], greenwichmarket: ["Fundament und Pflaster", "Eingangshaus und Stände", "das Glasdach", "das Glasdach"], sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
+  const PH_TYP = { cuttysark: ["Kiel und Kupferrumpf", "der schwarze Rumpf", "Deck, Boote und Galionsfigur", "Masten und Rahen"], camdenlock: ["Ufer und Fundamente", "Gewölbe und Schleusenhaus", "Dingwall-Haus und Terrasse", "Dächer und Trauerweiden"], greenwichmarket: ["Fundament und Pflaster", "Eingangshaus und Stände", "das Glasdach", "das Glasdach"], sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
     pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"],
@@ -3959,7 +3962,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   // Steckt eine kleine Kugel (rund 60 cm) an dieser Stelle in Boden, Haus, Wahrzeichen, Baumkrone, Zaun oder Laterne?
   function belegt(x, y, z, ohneKrone) { const g = boden(x, z); if (y < g + .5) return true;
     for (const [a, b] of [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]]) { const m = hausBei(x + a, z + b); if (m && y < m.top + 2.5) return true; }
-    for (const o of marks) { if (!o.visible || o.userData.grow < 1) continue; const R = markVox(o), b = R.box; if (x < b.min.x || x > b.max.x || y < b.min.y || y > b.max.y || z < b.min.z || z > b.max.z) continue; if (!R.S) voxFuellen(o, R);
+    for (const o of FEST.length ? marks.concat(FEST) : marks) { if (!o.visible || o.userData.grow < 1) continue; const R = markVox(o), b = R.box; if (x < b.min.x || x > b.max.x || y < b.min.y || y > b.max.y || z < b.min.z || z > b.max.z) continue; if (!R.S) voxFuellen(o, R);
       if (y > g + 2 ? R.S.has(vk(x, y, z)) || R.S.has(vk(x, y - .6, z)) || R.S.has(vk(x + .6, y, z)) || R.S.has(vk(x - .6, y, z)) || R.S.has(vk(x, y, z + .6)) || R.S.has(vk(x, y, z - .6)) : R.S.has(vk(x, y + .4, z))) return true; }
     if (y < g + 4) for (const o of HIND.bei(x, z)) { if (o.r != null) { if (Math.hypot(x - o.x, z - o.z) < o.r + .4) return true; } else if (y < g + 2) { const f = clamp(((x - o.ax) * o.dx + (z - o.az) * o.dz) / (o.dx * o.dx + o.dz * o.dz || 1), 0, 1); if (Math.hypot(x - o.ax - o.dx * f, z - o.az - o.dz * f) < o.w + .3) return true; } }
     if (!ohneKrone) for (const o of KRONEN.bei(x, z)) if ((x - o.x) ** 2 + (z - o.z) ** 2 + (y - o.y) ** 2 < o.r * o.r) return true;
@@ -4052,7 +4055,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const MARKD = new Map(), MZ = 2;
   function markRaster(g) { let R = MARKD.get(g); if (R) return R; g.updateWorldMatrix(true, true); const box = new THREE.Box3().setFromObject(g); MARKD.set(g, R = { box, G: null }); return R; }
   function markFuellen(g, R) { const G = R.G = new Map(), im = new THREE.Matrix4(), mm = new THREE.Matrix4(), v = new THREE.Vector3(), oben = hAt(g.position.x, g.position.z) + 25;
-    const lauf = o => { if (!o.visible && !(o.userData.lv > 0) || o.name === "kabine" || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
+    const lauf = o => { if (!o.visible && !(o.userData.lv > 0) || o.name === "kabine" || o.userData.laub || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
       if (!o.isMesh || !pos || mat.blending === THREE.AdditiveBlending || mat.transparent && mat.opacity < .15) return; const idx = o.geometry.index, n = idx ? idx.count : pos.count, W = new Float32Array(pos.count * 3);
       for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) { if (o.isInstancedMesh) { o.getMatrixAt(k, im); mm.multiplyMatrices(o.matrixWorld, im); } else mm.copy(o.matrixWorld);
         for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mm); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
@@ -4060,7 +4063,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
           const t = [W[a], W[a + 1], W[a + 2], W[b], W[b + 1], W[b + 2], W[c], W[c + 1], W[c + 2]], x1 = Math.floor(Math.max(t[0], t[3], t[6]) / MZ), z1 = Math.floor(Math.max(t[2], t[5], t[8]) / MZ);
           for (let x = Math.floor(Math.min(t[0], t[3], t[6]) / MZ); x <= x1; x++) for (let z = Math.floor(Math.min(t[2], t[5], t[8]) / MZ); z <= z1; z++) { const q = x * 100003 + z, L = G.get(q); L ? L.push(t) : G.set(q, [t]); } } } };
     lauf(g); }
-  const markBei = (x, z) => { const out = []; for (const g of marks) { if (!g.visible) continue; const R = markRaster(g), b = R.box; if (x < b.min.x - 1 || x > b.max.x + 1 || z < b.min.z - 1 || z > b.max.z + 1) continue; if (!R.G) markFuellen(g, R); const L = R.G.get(Math.floor(x / MZ) * 100003 + Math.floor(z / MZ)); if (L) out.push(L); } return out; };
+  const markBei = (x, z) => { const out = []; for (const g of FEST.length ? marks.concat(FEST) : marks) { if (!g.visible) continue; const R = markRaster(g), b = R.box; if (x < b.min.x - 1 || x > b.max.x + 1 || z < b.min.z - 1 || z > b.max.z + 1) continue; if (!R.G) markFuellen(g, R); const L = R.G.get(Math.floor(x / MZ) * 100003 + Math.floor(z / MZ)); if (L) out.push(L); } return out; };
   // Worauf steht man bei (x, z), wenn man von der Höhe y kommt? Gelände oder die höchste Fläche eines Wahrzeichens, die höchstens eine Stufe (45 cm) höher liegt
   function fussBei(x, z, y) { let h = hAt(x, z); for (const L of markBei(x, z)) for (const t of L) { const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]); if (Math.abs(d) < 1e-5) continue;
       const u = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, w = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d; if (u < 0 || w < 0 || u + w > 1) continue; const q = u * t[1] + w * t[4] + (1 - u - w) * t[7]; if (q > h && q <= y + .45) h = q; }
@@ -4077,7 +4080,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (let d = Math.min(w, .25); ; d = Math.min(w, d + .25)) { const a = x + sx * d, b = z + sz * d; if (!drin && hausBei(a, b)) return false; const y0 = y, g = hAt(a, b); y = fussBei(a, b, y);
       const erhoeht = y > g + 1.2;                                       // auf einer Terrasse oder Treppe: dort zählt nicht, was unten steht (Zäune sind etwa 1 m hoch)
       if (!erhoeht) for (const o of HIND.bei(a, b)) if (netz ? o.r == null && kreuzt(x, z, a, b, o) >= 0 : ab(o, a, b) < 0 && ab(o, a, b) < ab(o, x, z)) return false;
-      if (!netz) { if (aufBelag && !erhoeht && !belagBei(a, b) || !imWasser && nass(a, b) || y0 - y > 1) return false; const R = Math.hypot(a, b); if (R > data.radius && R > Math.hypot(x, z)) return false; }
+      if (!netz) { if (aufBelag && !erhoeht && !belagBei(a, b) || !imWasser && nass(a, b) && y < g + .8 || y0 - y > 1) return false; const R = Math.hypot(a, b); if (R > data.radius && R > Math.hypot(x, z)) return false; }
       const yh = Math.max(y0, y); if (wandBei(xa, za, a, b, yh + .6) || wandBei(xa, za, a, b, yh + 1.3)) return false; xa = a; za = b;
       if (d >= w) break; }
     return true; }
@@ -4888,7 +4891,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     if (!geh.an) { const nr = TIEF.w > 0 || cam.dist < 60 ? clamp(cam.dist * .05 - .4, .3, 2) : clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > (nr < 2 ? .1 : .5)) { camera.near = nr; camera.far = nr < 2 ? 3000 : 6000; camera.updateProjectionMatrix(); } }   // tief unten wie beim Spazieren: kurze Sichtweite, sonst flackert die Ferne
-    WT.value += dt; BOOTE.schritt?.(dt); KANAL?.schritt?.(dt, WT.value); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); kulStep(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); KANAL?.schritt?.(dt, WT.value); BAHN?.schritt?.(dt); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); kulStep(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;

@@ -85,7 +85,7 @@ export function kanalBauen(K, { scene, wasserMat, hGround, hash, lite, frei = ()
   // Ein Boot fährt den Kanal entlang, dreht am Ende um und kommt zurück
   const W = K.weg.p, cum = [0]; for (let i = 1; i < W.length; i++) cum.push(cum[i - 1] + Math.hypot(W[i][0] - W[i - 1][0], W[i][1] - W[i - 1][1])); const G = cum.at(-1);
   const auf = d => { d = Math.max(0, Math.min(G, d)); let i = 1; while (i < W.length - 1 && cum[i] < d) i++; const t = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [W[i - 1][0] + (W[i][0] - W[i - 1][0]) * t, W[i - 1][1] + (W[i][1] - W[i - 1][1]) * t]; };
-  const fahr = new THREE.Mesh(muster[1], mat); fahr.castShadow = true; grp.add(fahr); let d = G - 60, r = -1, yaw = null; const TEMPO = 1.8;   // etwa 6 km/h
+  const fahr = new THREE.Mesh(muster[1], mat); fahr.castShadow = true; fahr.name = "kabine"; grp.add(fahr); let d = G - 60, r = -1, yaw = null; const TEMPO = 1.8;   // etwa 6 km/h
   K.schritt = (dt, T) => { d += r * TEMPO * dt; if (d < 30 || d > G - 26) { r = d < 30 ? 1 : -1; } const [x, z] = auf(d), [vx, vz] = auf(d + r * 7), [hx, hz] = auf(d - r * 7), z2 = Math.atan2(-(vz - hz), vx - hx); if (yaw === null) yaw = z2; let q = z2 - yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); yaw += Math.sign(q) * Math.min(Math.abs(q), dt * .22);
     fahr.position.set(x, K.weg.y + Math.sin(T * 1.1) * .02, z); fahr.rotation.y = yaw; boote.forEach((b, i) => { b.rotation.x = Math.sin(T * .7 + i) * .008; }); };
   K.schritt(0, 0); K.gruppe = grp; K.boote = boote; return grp; }

@@ -22,9 +22,10 @@
  "busfarbe": "#C8102E",
  "linksverkehr": true,
  "moebel": "london",
- "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}},
+ "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}, "camden": {"Camden Lock": {"type": "camdenlock", "x": -214.5, "z": -208.6, "rot": 0.547, "bau": 26}}},
  "kanal": {"camden": "kanal-camden.json"},
- "ersetzt": {"greenwich": {"Greenwich Market": [323]}},
+ "bahn": {"camden": {"datei": "bahn-camden.json", "schild": {"x": -218, "z": -289, "text": ["CAMDEN", "LOCK"]}}},
+ "ersetzt": {"greenwich": {"Greenwich Market": [323]}, "camden": {"Camden Lock": [719, 736, 742, 752, 546, 1014, 1167]}},
  "netze": {
   "cuttysark": "nannie-1.vkm"
  },
@@ -290,7 +291,7 @@
   "Vorbilder für Royal Observatory und Zeitball (nur angesehen, nicht eingebaut): 136 Fotos von Wikimedia Commons (CC0, gemeinfrei, CC BY, CC BY-SA), Urheber und Lizenzen je Foto in tools/staedte/fotos-greenwich-observatory-quellen.tsv im Repo",
   "Goldenes Schnitzwerk am Bug der Cutty Sark: aus dem Foto „Cutty Sark 26-06-2012“ von Karen Roe, Wikimedia Commons, CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/), entzerrt, freigestellt und umgefärbt, https://commons.wikimedia.org/wiki/File:Cutty_Sark_26-06-2012_(7471554346).jpg",
   "Vorbilder für Cutty Sark und Greenwich Market (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-london2-quellen.tsv im Repo",
-  "Vorbild für Meridian-Haus und Hof (nur angesehen, nicht eingebaut): 3D-Scan „20211229_Greenwich_Observatory [Quick Scene]“ von nari4d auf Sketchfab, CC BY 4.0"
+  "Vorbilder für Camden Lock, Kanal und Eisenbahnbrücke (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons, Urheber und Lizenzen je Foto in tools/staedte/fotos-camden-quellen.tsv im Repo", "Kanal, Schleusen und Bahnviadukt in Camden: Overture Maps Foundation, Daten © OpenStreetMap-Mitwirkende, ODbL 1.0", "Vorbild für Meridian-Haus und Hof (nur angesehen, nicht eingebaut): 3D-Scan „20211229_Greenwich_Observatory [Quick Scene]“ von nari4d auf Sketchfab, CC BY 4.0"
  ],
  "wahrzeichen": {
   "Cutty Sark": "Der schnelle Teeklipper von 1869. Er brachte Tee aus China nach London und steht heute über einem Dach aus Glas.",
