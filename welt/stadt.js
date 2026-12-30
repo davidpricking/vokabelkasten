@@ -280,7 +280,8 @@ export function makeWorld(cityUrl, opt = {}) {
 // "VKM2": Kopf, Kasten, Punkte als 16 bit, Indizes, Farben je Punkt (tools/modelle/)
 const NETZ = {};
 // Neuer Bautyp oder Platz für ein Wahrzeichen (stadt.json „marken“): So bleiben die großen Viertel-Dateien unverändert und kein Gerät lädt sie neu
-function markenNeu(city, teil, d) { const neu = city.marken?.[teil.replace(/\.json$/, "")]; if (neu) for (const m of d.landmarks || []) if (neu[m.name]) Object.assign(m, neu[m.name]); }
+function markenNeu(city, teil, d) { const neu = city.marken?.[teil.replace(/\.json$/, "")]; if (neu) for (const m of d.landmarks || []) if (neu[m.name]) Object.assign(m, neu[m.name]);
+  for (const [i, r] of Object.entries(city.strassen?.[teil.replace(/\.json$/, "")] || {})) if (d.roads?.[i]) d.roads[i] = r; }   // einzelne Straßen mit berichtigtem Verlauf (abgeschnittene Brückenrampen)
 async function netzeLaden(city, cityUrl, marken) {
   await Promise.all([...new Set(marken.map(m => m.type))].filter(t => city.netze?.[t] && !NETZ[t]).map(async t => { try {
     const r = await fetch(new URL("modelle/" + city.netze[t], cityUrl)); if (!r.ok) throw r.status; const b = await r.arrayBuffer(), dv = new DataView(b), nv = dv.getUint32(4, true), ni = dv.getUint32(8, true);
@@ -421,7 +422,7 @@ async function openCity(cityUrl, root, api, opt = {}) {
     : HL ? (x, z) => { const dx = x - HL.xz[0], dz = z - HL.xz[1]; return HL.height * Math.exp(-Math.pow((dx * dx + dz * dz) / (HL.sigma * HL.sigma), (HL.power || 2) / 2)); } : () => 0;
 
   // Brücken (OSM bridge=yes): Fahrbahn gerade von Ufer zu Ufer, mindestens 5 m über dem Wasser; Autos und Leute gehen darüber, das Gelände darunter bleibt
-  const WL = data.waterLevel != null ? data.waterLevel / 10 : null, BR = [], BRB = new Map(), BRC = 16;
+  const WL = data.waterLevel != null ? data.waterLevel / 10 : null, BR = [], BRB = new Map(), BRC = 16, BRUECKE = new Map();
   (data.bridges || []).forEach(i => { const r = data.roads[i]; if (!r) return; const p = decode(r, 2), w = r[0] / 10 / 2 + .6; let L = 0; const cum = [0];
     for (let k = 1; k < p.length; k++) cum.push(L += Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1])); if (L < 4) return;
     const lift = h => WL != null && h < WL + 3 ? WL + 6 : h, h0 = lift(hGround(...p[0])), h1 = lift(hGround(...p.at(-1))), deck = d => { const t = d / L, lin = h0 + (h1 - h0) * t; return WL != null && L > 40 ? Math.max(lin, WL + 5 + 1.2 * Math.sin(Math.PI * t)) : lin; };
@@ -971,14 +972,15 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         b.g.position.set(b.x, WL + .1 + Math.sin(T * 1.3 + b.v) * .05, b.z); b.g.rotation.set(Math.sin(T * .9 + b.v) * .015, Math.atan2(b.dx, b.dz), 0); } }; } }
   // Brücken: Fahrbahnplatte, Brüstung und Pfeiler im Wasser
   if (BR.length) { const drueber = (q, x, z) => { const dx = q.bx - q.ax, dz = q.bz - q.az, t = clamp(((x - q.ax) * dx + (z - q.az) * dz) / (q.l * q.l), 0, 1); return Math.hypot(x - q.ax - dx * t, z - q.az - dz * t) < q.w; };   // keine Brüstung mitten auf einer breiten Brücke aus mehreren Straßen
-    const bb = Bag(), sc = C("#CDBFA6"), pc = C("#BBAE95"), rc = C("#6F6B66");
-    BR.forEach(b => { const ry = Math.atan2(b.bx - b.ax, b.bz - b.az), n = Math.max(1, Math.ceil(b.l / 3)), nx = (b.bz - b.az) / b.l, nz = -(b.bx - b.ax) / b.l;
+    const eigene = Object.entries((city.brueckenbau || {})[teilFile.replace(/\.json$/, "")] || {}), sack = new Map(eigene.map(([n]) => [n, Bag()])), allg = Bag(), sackVon = i => { const e = eigene.find(e => e[1].includes(i)); return e ? sack.get(e[0]) : allg; };   // Brücken, die ein Wahrzeichen selbst baut: die einfache Form weicht, sobald es steht
+    const sc = C("#CDBFA6"), pc = C("#BBAE95"), rc = C("#6F6B66");
+    BR.forEach(b => { const bb = sackVon(b.ri), ry = Math.atan2(b.bx - b.ax, b.bz - b.az), n = Math.max(1, Math.ceil(b.l / 3)), nx = (b.bz - b.az) / b.l, nz = -(b.bx - b.ax) / b.l;
       for (let j = 0; j < n; j++) { const t = (j + .5) / n, x = b.ax + (b.bx - b.ax) * t, z = b.az + (b.bz - b.az) * t, h = b.deck(b.d0 + t * b.l), g = hGround(x, z); if (h - g < .8) continue;
         box(bb, x, h - 1.4, z, ry, b.w * 2, 1.38, b.l / n + .05, sc, 0); box(bb, x, h - .02, z, ry, b.w * 2 - 2.4, .04, b.l / n + .05, rc, 0);
         for (const sd of [-1, 1]) if (!KANAL || !BR.some(q => q.ri !== b.ri && drueber(q, x + nx * (b.w - .2) * sd, z + nz * (b.w - .2) * sd))) box(bb, x + nx * (b.w - .25) * sd, h, z + nz * (b.w - .25) * sd, ry, .5, 1.05, b.l / n + .05, pc, 0); }
       for (let d = 12; d < b.l; d += 26) { const t = d / b.l, x = b.ax + (b.bx - b.ax) * t, z = b.az + (b.bz - b.az) * t, h = b.deck(b.d0 + d), g = hGround(x, z); if (h - g < 4) continue;
         box(bb, x, g - 1, z, ry, b.w * 2 + .6, h - 1.4 - g + 1, 3.2, pc, 0); } });
-    const bm = meshOf(bb, flatMat); bm.castShadow = bm.receiveShadow = true; scene.add(bm); }
+    for (const [n, bb] of [[null, allg], ...sack]) if (bb.p.length) { const bm = meshOf(bb, flatMat); bm.castShadow = bm.receiveShadow = true; scene.add(bm); if (n) BRUECKE.set(n, bm); } }
   // Treppen (OSM) als echte Stufen mit Wangen links und rechts
   { const st = [], ch = [];
     data.roads.filter(r => r[1] === 4).forEach(r => { const p = decode(r, 2), w = r[0] / 10;
@@ -1237,7 +1239,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const g2 = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(P2, 3)).setAttribute("color", new THREE.Float32BufferAttribute(C2, 3));
     xmas = new THREE.Points(g2, new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false })); scene.add(xmas); }
   const glowT = glowTexMake(); dispose.push(glowT);
-  const lampPts = decode(data.lamps, 0); let lampHead = null;
+  // Laternen, die ein Wahrzeichen selbst mitbringt (Streifen [x1, z1, x2, z2, Abstand]), und solche mitten im Fluss entfallen
+  const ohneL = city.ohneLaternen?.[teilFile.replace(/\.json$/, "")] || [], nass = (x, z) => WL != null && hAt(x, z) <= WL;
+  const lampPts = decode(data.lamps, 0).filter(([x, z]) => !ohneL.some(([a, b, c, d, r]) => { const t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2), 0, 1); return Math.hypot(x - a - t * (c - a), z - b - t * (d - b)) < r; }) && !nass(x, z)); let lampHead = null;
   // Laternen: dunkelgrüner (Paris) bzw. schwarzer Mast (London, city.laternenfarbe) mit Laternenkopf (Licht kommt nachts dazu)
   if (lampPts.length) { const LAMPC = city.laternenfarbe || "#2E3B33", post = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .13, 4.4, 6).translate(0, 2.2, 0), new THREE.MeshLambertMaterial({ color: LAMPC }), lampPts.length),
       head = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32, .18, .6, 6).translate(0, 4.75, 0), new THREE.MeshLambertMaterial({ color: "#F5E7B8", emissive: C("#FFD98A"), emissiveIntensity: .15 }), lampPts.length),
@@ -3007,7 +3011,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     g.setAttribute("position", new THREE.BufferAttribute(n.pos.slice(), 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(n.idx.slice(), 1)); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (!(Math.abs(N.getX(i)) + Math.abs(N.getY(i)) + Math.abs(N.getZ(i)) > 1e-6)) N.setXYZ(i, 0, 1, 0);   // entartete Dreiecke: sonst schwarze Punkte
     return g; };
   netz.rumpf = t => NETZ[t]?.rumpf;
-  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz }));
+  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz, WL }));
   // Wahrzeichen in Vierteln, über denen noch Nebel liegt, sind nicht zu sehen: Dort steht nur ein leerer Platzhalter (David 23.12.: schneller laden).
   // Neue Viertel öffnen sich nur beim Öffnen der Welt (openD), darum fehlt später nichts; stilApi „alle“ baut sie nach.
   const markLeer = mk => { const o = new THREE.Group(); o.position.set(mk.x, hAt(mk.x, mk.z), mk.z); Object.assign(o.userData, { mk, leer: true, grow: W.mk.includes(mk.name) ? 1 : 0 }); o.visible = false; scene.add(o); return o; };
@@ -3173,7 +3177,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     s.adopt = c => { clip(c); s.clones = [...clones.values()]; siteLevel(s, s.p); };          // später geladene Teile (Foto-Reliefs) mitschneiden
     o.userData.site = s; sites.push(s); s.p = W.mk.includes(mk.name) ? 1 : bauP(mk); s.pGoal = s.pRes = s.p; s.finished = s.p >= 1; siteLevel(s, s.p); return s;
   }
-  const PH_TYP = { cuttysark: ["Kiel und Kupferrumpf", "der schwarze Rumpf", "Deck, Boote und Galionsfigur", "Masten und Rahen"], camdentown: ["Fundament und Schächte", "rote Kacheln und Eingänge", "halbrunde Fenster und Namensband", "Ziegelgeschoss und Dach"], stables: ["Pflaster und Fundamente", "Torbogen und Buden", "Ziegelhäuser und Läden in den Bögen", "Dächer, Schirme und Roboter"], roundhouse: ["Fundament im Kreis", "Ziegelmauer und Strebepfeiler", "Türen, Plakate und Anbau", "Kegeldach und Laterne"], camdenlock: ["Ufer und Fundamente", "Gewölbe und Schleusenhaus", "Dingwall-Haus und Terrasse", "Dächer und Trauerweiden"], greenwichmarket: ["Fundament und Pflaster", "Eingangshaus und Stände", "das Glasdach", "das Glasdach"], sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
+  const PH_TYP = { hoteldeville: ["Fundament und Sockel", "Fenster, Säulen und Figuren", "Uhr, Balustraden und Gesimse", "steile Dächer und Glockentürmchen"], pontneuf: ["Pfeiler im Fluss", "die runden Bögen", "Kanzeln, Fahrbahn und Brüstung", "Laternen und König Heinrich zu Pferd"], cuttysark: ["Kiel und Kupferrumpf", "der schwarze Rumpf", "Deck, Boote und Galionsfigur", "Masten und Rahen"], camdentown: ["Fundament und Schächte", "rote Kacheln und Eingänge", "halbrunde Fenster und Namensband", "Ziegelgeschoss und Dach"], stables: ["Pflaster und Fundamente", "Torbogen und Buden", "Ziegelhäuser und Läden in den Bögen", "Dächer, Schirme und Roboter"], roundhouse: ["Fundament im Kreis", "Ziegelmauer und Strebepfeiler", "Türen, Plakate und Anbau", "Kegeldach und Laterne"], camdenlock: ["Ufer und Fundamente", "Gewölbe und Schleusenhaus", "Dingwall-Haus und Terrasse", "Dächer und Trauerweiden"], greenwichmarket: ["Fundament und Pflaster", "Eingangshaus und Stände", "das Glasdach", "das Glasdach"], sagrada: ["Krypta und Fundament", "Fassaden und Kirchenschiff", "Dach und kleine Türme", "die großen Türme mit dem Kreuz"], sacrecoeur: ["Fundament und Krypta", "Mauern und Kirchenschiff", "die Kuppeln", "der Glockenturm"], notredame: ["Fundament", "Mauern und Kirchenschiff", "Dach und Strebebögen", "die Türme"],
     chapelle: ["Fundament", "Unterkapelle", "Oberkapelle mit Glasfenstern", "der Dachreiter"], conciergerie: ["Fundament", "Mauern", "Dächer", "die Türme"], eiffel: ["Fundament und Pfeiler", "die erste Etage", "die zweite Etage", "die Spitze"],
     arc: ["Fundament", "Pfeiler und Bögen", "Gesims und Reliefs", "die Attika"], chaillot: ["Fundament", "Mauern", "Dächer und Terrassen", "die Pavillons"], birhakeim: ["Fundament", "Pfeiler", "Fahrbahn", "die Metro-Brücke"],
     pyramide: ["Baugrube und Halle", "Stahlgerüst", "Glasscheiben", "die Spitze"], pantheon: ["Fundament und Krypta", "Mauern und Säulenhalle", "Tambour mit Säulenkranz", "die Kuppel"], redmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"], windmill: ["Fundament", "Mauern", "Dach", "die Mühlenflügel"],
@@ -3871,7 +3875,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     else if (bauNext) $("#s-goal").innerHTML = `<div class="r"><span>🏗️ Baustelle</span><span>noch <b>${steineTxt(bauNext.left)}</b></span></div><b class="n">${esc(bauNext.m.name)}</b><div class="s-bar"><i style="width:${Math.round(bauNext.p * 100)}%"></i></div>`;
     else if (!next) $("#s-goal").innerHTML = shownD < DIST.length - 1 ? `<div class="r"><span>Alle Wahrzeichen hier stehen</span></div><b class="n">Schaff eine Unit, dann lichtet sich der Nebel über ${esc(DIST[shownD + 1][0])}</b>`
       : `<b class="n">Ganz ${esc(data.name)} ist offen!</b><div class="r"><span>${esc(T_.weiter || "Jedes neue Wort baut weiter.")}</span></div>`;
-    marks.forEach(o => { const mk = o.userData.mk, on = markOn(mk) && (W.mk.includes(mk.name) || !!mk.bau); o.visible = on; });
+    marks.forEach(o => { const mk = o.userData.mk, on = markOn(mk) && (W.mk.includes(mk.name) || !!mk.bau); o.visible = on; if (BRUECKE.has(mk.name)) BRUECKE.get(mk.name).visible = !on; });
   }
 
   // Schilder über Wahrzeichen und aufsteigende Wörter
