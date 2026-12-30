@@ -7,6 +7,7 @@ import { blattTextur } from "./blaetter.js";
 import { dachBau, ueblich } from "./dach.js";
 import { kanalLesen, kanalBauen } from "./kanal.js";
 import { bahnLesen, bahnBauen } from "./bahn.js";
+import { laedenBauen } from "./laeden.js";
 
 const SIT = 3;                                            // ab diesem Fach sitzt ein Wort
 const tierOf = lv => lv >= 7 ? 3 : lv >= 5 ? 2 : lv >= SIT ? 1 : 0;   // 0 grau, 1 steht, 2 Geranien und Laden offen, 3 goldenes Dach
@@ -772,6 +773,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   let modellLook = false; try { modellLook = localStorage.getItem("vokabelkasten.welt.look") === "modell"; } catch (e) {}
   const ML = { t: 0, sp: [], m: null };
   let city3 = null, city3F = null, cityG = null, cityOther = null, cityRoof = null, plates = null, groundBag = null;
+  let LAEDEN = null; const LSTEHT = i => isBuilt(i) && !growing.some(g => g.i === i);   // bunte Ladenfronten (stadt.json „laeden“) hängen nur an Häusern, die fertig sind
   function rebuild() {
     const walls = Bag(), wallsF = Bag(), other = Bag(), roofs = Bag(), pl = Bag(); groundBag = Bag();
     for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t, undefined, undefined, roofs); }
@@ -786,7 +788,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (let d = 0; d <= shownD; d++) for (const i of order[d]) if (!isBuilt(i) && !markHide.has(i) && !sW) { const m = meta[i]; const tri = THREE.ShapeUtils.triangulateShape(m.pts.map(p => new THREE.Vector2(p[0], p[1])), []); const c = C("#E9E2D3"); tri.forEach(t => [t[0], t[2], t[1]].forEach(k => vert(pl, m.pts[k][0], hAt(m.pts[k][0], m.pts[k][1]) + .35, m.pts[k][1], 0, 1, 0, c, i))); }
     [city3, city3F, cityG, cityOther, cityRoof, plates].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
     city3 = meshOf(walls, wallMat); city3F = meshOf(wallsF, wallMatF); cityG = meshOf(groundBag, groundMat); cityOther = meshOf(other, flatMat); cityRoof = meshOf(roofs, roofMat); plates = meshOf(pl, Object.assign(flatMat.clone(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), false); plates.receiveShadow = true;
-    scene.add(city3, city3F, cityG, cityOther, cityRoof, plates); if (ML.bereit) weissStep();
+    scene.add(city3, city3F, cityG, cityOther, cityRoof, plates); if (ML.bereit) weissStep(); LAEDEN?.zeigen(LSTEHT);
   }
   const markHide = new Set(ERSETZT);
   // „Modell + Licht“: alle Häuser des Viertels stehen von Anfang an weiß da (Davids Wahl 23.12.2026), jedes Wort gibt einem Haus Farbe. Einmal gebaut, danach nur ein- und ausgeblendet.
@@ -1491,6 +1493,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const stone = new THREE.MeshLambertMaterial({ color: "#F6F1E6", emissive: C("#FFE9C2"), emissiveIntensity: 0 });
   const glowing = [...fernMats];                               // Materialien, die nachts leuchten: [Material, Stärke]
   if (BAHN) FEST.push(bahnBauen(BAHN, { scene, hGround, hash, lite: small, glowing, canvasTex, dispose, schild: city.bahn[teilFile.replace(/\.json$/, "")].schild }));
+  { const l = (city.laeden || {})[teilFile.replace(/\.json$/, "")]; if (l) { LAEDEN = laedenBauen(l, { scene, haus: i => meta[i], hGround, lite: small, glowing, dispose }); LAEDEN.zeigen(LSTEHT); } }
   if (lampHead) glowing.push([lampHead, 1]);
   if (streetGlow) glowing.push([streetGlow, 1]);
   // Bauteile einer Detailstufe zuordnen: alles, was f() neu an g hängt, bekommt die Stufe n (1 mittel, 2 nah)
@@ -4893,7 +4896,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
     if (!geh.an) { const nr = TIEF.w > 0 || cam.dist < 60 ? clamp(cam.dist * .05 - .4, .3, 2) : clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > (nr < 2 ? .1 : .5)) { camera.near = nr; camera.far = nr < 2 ? 3000 : 6000; camera.updateProjectionMatrix(); } }   // tief unten wie beim Spazieren: kurze Sichtweite, sonst flackert die Ferne
-    WT.value += dt; BOOTE.schritt?.(dt); KANAL?.schritt?.(dt, WT.value); BAHN?.schritt?.(dt); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); kulStep(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
+    WT.value += dt; BOOTE.schritt?.(dt); KANAL?.schritt?.(dt, WT.value); BAHN?.schritt?.(dt); LAEDEN?.schritt(camera.position); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); kulStep(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
     marks.forEach(o => { if (!o.visible) return; const d = camera.position.distanceTo(o.position), t = o.userData.top || 20, n1 = Math.max(200, t * 3.6) * (small ? .8 : 1), n2 = Math.max(600, t * 8) * (small ? .8 : 1), L2 = d < n1 ? 2 : d < n2 ? 1 : 0;
