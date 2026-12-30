@@ -8,6 +8,7 @@ import { dachBau, ueblich } from "./dach.js";
 import { kanalLesen, kanalBauen } from "./kanal.js";
 import { bahnLesen, bahnBauen } from "./bahn.js";
 import { laedenBauen } from "./laeden.js";
+import { fernBauen } from "./fernformen.js";
 
 const SIT = 3;                                            // ab diesem Fach sitzt ein Wort
 const tierOf = lv => lv >= 7 ? 3 : lv >= 5 ? 2 : lv >= SIT ? 1 : 0;   // 0 grau, 1 steht, 2 Geranien und Laden offen, 3 goldenes Dach
@@ -1363,6 +1364,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(v2, hs)) { for (const q of [a, d, b]) RP.push(all[q].x, y, all[q].y); for (let k = 0; k < 3; k++) RC.push(c.r, c.g, c.b); } };
     // Berühmte Bauten (city.fern): Pyramide ersetzt den OSM-Glasblock, Opéra-Haus bekommt die Höhe unter der Kuppel
     const FERN = (city.fern || []).map(f => ({ ...f, x: (f.lon - LON) * kxT, z: -(f.lat - LAT) * 110540 }));
+    for (const f of FERN.slice()) for (const [tx, tz, b, t] of f.tuerme || []) FERN.push({ art: "weg", rw: Math.min(b, t) / 2, x: f.x + tx, z: f.z + tz });   // Hochhäuser aus fernformen.js: kein OSM-Klotz an derselben Stelle
     if (city.horizont) FERN.push({ art: "weg", rw: 75, x: (city.horizont.lon - LON) * kxT, z: -(city.horizont.lat - LAT) * 110540 });   // Eiffelturm ist in OSM ein Haus: kein 210-m-Klotz
     const baseY = (x, z) => hAt(clamp(x, -EXTW, EXTW), clamp(z, -EXTW, EXTW)) - 2.2;
     // Häuser des eigenen Viertels reichen über den Radius hinaus: dieselben OSM-Häuser aus den Kacheln dort weglassen (sonst doppelte Wände, Flackern)
@@ -1476,11 +1478,14 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (const o of fernBlass) { const an = o.d < KUL.uR.value; if (an === o.an) continue; const neu = o.an === false && an && w; o.an = an;
       for (const [m, c, gl] of o.mats) { m.color.copy(an ? c : BLASS); if (gl) { gl[1] = an ? o.licht : 0; m.emissiveIntensity = gl[1] * ab(.45, .62); } } if (neu) kulNeu.push(o.f.name); }
     if (kulNeu.length && !w) { banner(`🎨 ${kulNeu.slice(0, 3).join(", ")}`, "Deine Farbe ist dort angekommen", 2800); kulNeu.length = 0; } }
+  // Was unter dem Horizont liegt, versinkt im Dunst (je nach Blickhöhe). Sonst schweben ferne Bauten, weil der Boden dort schon die Farbe des Himmels hat.
+  const versinken = (m, k) => { m.onBeforeCompile = sh => { sh.uniforms.uDf = { value: scene.fog.color }; sh.uniforms.uDk = { value: k }; sh.vertexShader = "varying vec3 vDw;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvDw = (modelMatrix * vec4(position, 1.)).xyz;");
+      sh.fragmentShader = "varying vec3 vDw; uniform vec3 uDf; uniform float uDk;\n" + sh.fragmentShader.replace("#include <colorspace_fragment>", "{ vec3 d = vDw - cameraPosition; gl_FragColor.rgb = mix(gl_FragColor.rgb, uDf, uDk * (1. - smoothstep(-.012, .004, d.y / length(d.xz)))); }\n#include <colorspace_fragment>"); }; m.customProgramCacheKey = () => "versinken"; };
   if (city.kacheln) (city.fern || []).forEach(f => { const dx = (f.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(f.lat - LAT) * 110540, l = Math.hypot(dx, dz);
     if ((data.landmarks || []).some(m => m.x != null && Math.hypot(m.x - dx, m.z - dz) < 90) || l < data.radius + 60) return;   // im Viertel selbst: echtes Wahrzeichen bzw. Häuser wachsen erst mit den Wörtern
-    const far = l > 2600, haze = clamp((l - 2600) / 3000, 0, .55), M = (col, em) => { const m = new THREE.MeshLambertMaterial({ color: C(col).lerp(C("#CFE7F7"), haze), emissive: C(em || "#FFC27A"), emissiveIntensity: 0, fog: !far }); fernMats.push([m, f.licht ?? .35]); return m; };
-    const g = new THREE.Group(), y0 = hAt(clamp(dx, -EXTW, EXTW), clamp(dz, -EXTW, EXTW)) - 2;
-    if (f.art === "pyramide") { const py = new THREE.Mesh(new THREE.ConeGeometry(f.b * .7071, f.h, 4, 1, true).rotateY(Math.PI / 4).translate(0, f.h / 2 + 2, 0), M("#9FB4C4", "#FFE6B0")); py.rotation.y = -(f.dreh || 0) * Math.PI / 180; g.add(py); }
+    const far = l > 2600, haze = clamp((l - 2600) / 3000, 0, .55), M = (col, em, map, nacht) => { const m = new THREE.MeshLambertMaterial({ color: C(col).lerp(C("#CFE7F7"), haze), emissive: C(em || "#FFC27A"), emissiveIntensity: 0, fog: !far, ...(map && { map, emissiveMap: nacht || map }) }); if (far) versinken(m, l > 3600 ? 1 : .45); fernMats.push([m, f.licht ?? .35]); return m; };
+    const form = fernBauen(THREE, f, M, canvasTex), g = form || new THREE.Group(), y0 = hAt(clamp(dx, -EXTW, EXTW), clamp(dz, -EXTW, EXTW)) - 2;
+    if (form); else if (f.art === "pyramide") { const py = new THREE.Mesh(new THREE.ConeGeometry(f.b * .7071, f.h, 4, 1, true).rotateY(Math.PI / 4).translate(0, f.h / 2 + 2, 0), M("#9FB4C4", "#FFE6B0")); py.rotation.y = -(f.dreh || 0) * Math.PI / 180; g.add(py); }
     else { const dm = M(f.farbe, f.farbe === "#D9B03C" ? "#FFD36A" : null), st = M("#E6DCC6");
       g.add(new THREE.Mesh(new THREE.CylinderGeometry(f.r + 2, f.r + 3, f.dt, 20).translate(0, f.dt / 2, 0), st));
       const cap = new THREE.Mesh(new THREE.SphereGeometry(f.r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), dm); cap.scale.y = f.sy; cap.position.y = f.dt; g.add(cap);
