@@ -2,7 +2,7 @@
 // Jede Fassade besteht aus gleichen Fensterachsen. Eine Achse (STIL) wird einmal gebaut und dann als Instanz wiederholt, das hält Speicher und Zeichenaufwand klein.
 // Koordinaten: x Osten, z Süden, y Höhe über dem Platz. Ein Rahmen (Winkel, Ursprung) macht daraus gerade Achsen u (nach rechts) und v (nach Süden).
 // farbe.ganz: alles in einem einzigen Abschnitt (für einzelne Wahrzeichen, deren Einzelheiten stadt.js nach Abstand schaltet).
-// Benutzt von louvre.js und bauten.js.
+// Benutzt von louvre.js, bauten.js, kirchen.js und palais.js.
 export function steinbau({ THREE, C, canvasTex, glowing, dispose, lite }, farbe = {}) {
   const PI = Math.PI, hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
   const rep = t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; dispose.push(t); return t; };
