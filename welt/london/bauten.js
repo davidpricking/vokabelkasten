@@ -2,7 +2,7 @@
 // und den Grundrissen aus OpenStreetMap. Freie 3D-Scans dieser Bauten gibt es nicht (Sketchfab-Funde sind Google-Earth-Kopien oder nur Kleinteile).
 // Wird von welt/london.js an makeWorld übergeben: stadt.js ruft bauten(helfer) auf und hängt die Bauarten an BUILD an.
 // Achsen wie überall: x nach Osten, z nach Süden, y nach oben; mk.rot dreht das Ganze (lokal +x zeigt nach (cos rot, −sin rot)).
-export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt }) {
+export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz }) {
   const rep = (t, n = 4) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = n; dispose.push(t); return t; };
   const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
   // Material, das nachts angestrahlt wirkt (warmes Selbstleuchten), wahlweise mit Weltkoordinaten-Textur (tri = Kachelgröße in Metern)
@@ -36,8 +36,8 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
     // bis zur Wasserlinie. Drei Masten (Fock 39 m, Groß 44,5 m, Besan 33 m über Deck), schwarze Rahen ohne Segel, Wanten und Stage, Bugspriet mit Klüverbaum, Galionsfigur Nannie.
     cuttysark() {
       const g = new THREE.Group(), { M, box, cyl, inst } = helper(g);
-      const black = lit("#17191C", .25), copper = L("#B07A3E"), gold = lit(GOLD, .5), white = lit("#EEEBE2", .45), teak = L("#8A5A35"), deckM = L("#B79A72"), mast = lit("#E4E0D6", .3), yard = L("#1E1E1E");
-      const WL = 2.4, KEEL = WL - 5.6, NS = lite ? 36 : 64, NT = lite ? 8 : 14;
+      const black = lit("#22252A", .5, null, 0, "#2A2F38"), copper = lit("#D9A05A", .5), gold = lit(GOLD, .5), white = lit("#EEEBE2", .45), teak = L("#8A5A35"), deckM = lit("#FFFFFF", .12, rep(canvasTex(128, 128, c => { for (let k = 0; k < 8; k++) { c.fillStyle = ["#B99C74", "#B0936A", "#BFA37C", "#B4976F"][k * 3 % 4]; c.fillRect(0, k * 16, 128, 16); c.fillStyle = "#6E5A40"; c.fillRect(0, k * 16, 128, 1.5); c.fillRect((k * 47) % 128, k * 16, 1.5, 16); } })), 2.2), mast = lit("#E4E0D6", .3), yard = L("#1E1E1E"), spiere = L("#8A5636");
+      const WL = 3.2, KEEL = WL - 5.6, NS = lite ? 36 : 64, NT = lite ? 8 : 14;
       const top = x => WL + 4.9 + .9 * (x / 33) ** 2 + .5 * Math.max(0, x / 33);          // Oberkante Schanzkleid mit Sprung (vorn höher)
       const xs = t => -27.5 - 5 * t ** 1.4, xb = t => 27 + 6.6 * t ** 1.1, S0 = .47;     // Heck mit Gilling, gerader schräger Steven
       const pt = (s, t) => { const x = xs(t) + s * (xb(t) - xs(t)); let f, e;
@@ -62,27 +62,43 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
         const n = P.length / 3; for (let k = 0; k < n; k++) P.push(P[k * 3], P[k * 3 + 1], -P[k * 3 + 2]);
         for (let i = 0; i < NS; i++) { const a = i * 2; I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3, n + a, n + a + 2, n + a + 1, n + a + 2, n + a + 3, n + a + 1); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals(); M(geo, m, lv); };
-      gold.side = THREE.DoubleSide; band(1.25, .22, gold);
+      gold.side = white.side = THREE.DoubleSide; band(1.3, .12, gold); band(3.1, .1, white, 1);
       // Deck mit Sprung, 1 m unter der Schanzkleid-Oberkante
       { const P = [], I = []; for (let i = 0; i <= NS; i++) { const s = .01 + .98 * i / NS, x0 = pt(s, 1)[0], yd = top(x0) - 1, [x, y, w] = pt(s, tAtY(s, yd)); P.push(x, y, w - .12, x, y, -(w - .12)); }
         for (let i = 0; i < NS; i++) { const a = i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
         const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals(); M(geo, deckM); }
       const deckY = x => top(x) - 1;
-      // Back (vorn) und Poop (hinten) als erhöhte Decks, Deckshäuser aus Teak mit weißem Dachrand, zwei weiße Beiboote
-      box(teak, -22, -13.5, deckY(-18), deckY(-18) + 1.7, -2.4, 2.4); box(white, -22.2, -13.3, deckY(-18) + 1.7, deckY(-18) + 1.85, -2.6, 2.6);
-      box(teak, 3.5, 10.5, deckY(7), deckY(7) + 2.2, -2.1, 2.1); box(white, 3.3, 10.7, deckY(7) + 2.2, deckY(7) + 2.35, -2.3, 2.3);
-      for (const z of [-2.9, 2.9]) { const b = M(new THREE.SphereGeometry(1, 12, 6).scale(3.2, .55, .85).translate(-17.8, deckY(-18) + 2.55, z), white); b.userData.lv = 1; }
-      box(teak, 18, 20, deckY(19), deckY(19) + 1.6, -1.2, 1.2, 1);                                   // Kombüse
+      // Deckshäuser: weiß gestrichene Füllungen in Teakrahmen, Türen und Bullaugen (Fotos), weißer Dachrand; Boote kieloben bzw. auf Böcken
+      const haus = (x0, x1, b, h) => { const y0 = deckY((x0 + x1) / 2) - .15, l = x1 - x0; box(white, x0, x1, y0, y0 + h, -b, b); box(teak, x0 - .25, x1 + .25, y0 + h, y0 + h + .16, -b - .25, b + .25);
+        const n = Math.round(l / 1.15); for (const sd of [-1, 1]) { box(teak, x0 - .04, x1 + .04, y0, y0 + .3, sd * b - .05, sd * b + .05, 1); for (let k = 0; k <= n; k++) { const x = x0 + k * l / n; box(teak, x - .06, x + .06, y0 + .3, y0 + h, sd * b - .04, sd * b + .04, 1); }
+          for (let k = 0; k < n; k++) M(new THREE.CylinderGeometry(.17, .17, .1, 12).rotateX(Math.PI / 2).translate(x0 + (k + .5) * l / n, y0 + h * .66, sd * b), k % 3 === 1 ? gold : yard, 2); }
+        for (const x of [x0, x1]) box(teak, x - .05, x + .05, y0, y0 + h - .15, -.42, .42, 1); return y0 + h + .16; };
+      const boot = (x, y, z, l = 3.3) => { const o = M(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(l, .95, .95).translate(x, y + 1, z), white, 1); o.material.side = THREE.DoubleSide;
+        M(new THREE.TorusGeometry(1, .035, 5, 24).rotateX(Math.PI / 2).scale(l, 1.6, .95).translate(x, y + 1, z), teak, 1); for (const d of [-1.6, 0, 1.6]) box(teak, x + d - .12, x + d + .12, y + .72, y + .8, z - .78, z + .78, 2); for (const d of [-1.5, 1.5]) box(teak, x + d - .1, x + d + .1, y - .06, y + .35, z - .7, z + .7, 1); };
+      const hd = haus(3.5, 10.5, 2.1, 2.15), ha = haus(-21, -14.6 - 1.2, 2.3, 1.8); for (const z of [-1.15, 1.15]) boot(7, hd, z); boot(-6.5, haus(-9.6, -3.4, 1.7, 1.9), 0, 3);
+      { const y = deckY(20.5); box(teak, 19.3, 21.7, y - .1, y + .55, -1.2, 1.2, 1); box(yard, 19.2, 21.8, y + .55, y + .62, -1.3, 1.3, 1);                                // Ladeluke
+        const y2 = deckY(-23.4); box(teak, -24.3, -22.5, y2 - .1, y2 + .6, -.8, .8, 1); for (const z of [-.42, .42]) M(new THREE.BoxGeometry(1.7, .06, .95).rotateX(Math.sign(z) * .5).translate(-23.4, y2 + .82, z), yard, 1); }   // Oberlicht der Kajüte
+      // Steuerrad mit zehn Speichen auf der Poop, dahinter der Kasten der Ruderanlage; Gangspill auf der Back
+      { const x = -27, y = deckY(x) + 1.05; M(new THREE.TorusGeometry(.72, .055, 6, 28).rotateY(Math.PI / 2).translate(x, y, 0), teak, 1); M(new THREE.TorusGeometry(.5, .03, 5, 24).rotateY(Math.PI / 2).translate(x + .02, y, 0), gold, 2);
+        for (let k = 0; k < 5; k++) M(new THREE.CylinderGeometry(.03, .03, 2, 5).rotateX(k * Math.PI / 5).translate(x, y, 0), teak, 1); M(new THREE.CylinderGeometry(.14, .14, .3, 10).rotateZ(Math.PI / 2).translate(x, y, 0), gold, 1);
+        box(teak, x - 1.7, x - .25, y - 1.1, y + .1, -.5, .5, 1); box(white, x - 1.8, x - .2, y + .1, y + .2, -.6, .6, 1);
+        const c = 27.5, yc = deckY(c); M(new THREE.LatheGeometry([[.6, 0], [.6, .12], [.34, .25], [.28, .75], [.5, .95], [.5, 1.15], [0, 1.2]].map(([r, h]) => new THREE.Vector2(r, h)), 14).translate(c, yc, 0), teak, 1); }
+      // Handlauf aus Teak auf dem Schanzkleid und weiße Reling auf Back und Poop
+      const kante = (x, dw = 0) => { let lo = 0, hi = 1; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (pt(m, 1)[0] < x) lo = m; else hi = m; } return [x, top(x), pt(lo, 1)[2] + dw]; };
+      { const st = [], stab = (A, B, r, m, lv) => { const d = new THREE.Vector3(B[0] - A[0], B[1] - A[1], B[2] - A[2]), l = d.length(); const o = new THREE.CylinderGeometry(r, r, l, 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2); M(o, m, lv); };
+        for (const sd of [-1, 1]) { let v = null; for (let x = -32; x <= 33.01; x += 65 / 40) { const [a, y, w] = kante(x, -.06), p = [a, y + .05, sd * w]; if (v) stab(v, p, .1, teak, 1); v = p; }
+          for (const [x0, x1] of [[-32, -19], [23, 33]]) { v = null; for (let x = x0; x <= x1 + .01; x += (x1 - x0) / 9) { const [a, y, w] = kante(x, -.12); st.push([a, y + .55, sd * w]); const p = [a, y + 1.08, sd * w]; if (v) for (const d of [0, .5]) stab([v[0], v[1] - d, v[2]], [p[0], p[1] - d, p[2]], .03, white, 1); v = p; } } }
+        inst(new THREE.CylinderGeometry(.035, .035, 1.08, 5), white, st, 1); }
       // Masten (leicht nach achtern geneigt), Marse, Saling, Rahen
       const ropes = [], rat = [], MAST = [[14.5, 39, .95, 6], [.5, 44.5, 1, 6], [-14, 33, .78, 5]];
       const tilt = .045, mp = (mx, y) => [mx - tilt * y, y];
       for (const [mx, H, sc, ny] of MAST) { const y0 = deckY(mx), L1 = .43 * H, L2 = .72 * H, mq = new THREE.Group(); mq.rotation.z = tilt; mq.position.set(mx, y0, 0); g.add(mq);
         const MM = (geo, m, lv = 0) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; if (lv) o.userData.lv = lv; mq.add(o); return o; };
         MM(new THREE.CylinderGeometry(.5 * sc, .42 * sc + .1, L1 + .5, 10).translate(0, (L1 + .5) / 2, 0), mast);
-        MM(new THREE.CylinderGeometry(.3 * sc, .38 * sc, L2 - L1 + 3, 8).translate(0, L1 + (L2 - L1 + 3) / 2 - 1.6, 0), mast);
-        MM(new THREE.CylinderGeometry(.14, .26 * sc, H - L2 + 2.5, 6).translate(0, L2 + (H - L2 + 2.5) / 2 - 1.5, 0), mast);
+        MM(new THREE.CylinderGeometry(.3 * sc, .38 * sc, L2 - L1 + 3, 8).translate(0, L1 + (L2 - L1 + 3) / 2 - 1.6, 0), spiere);
+        MM(new THREE.CylinderGeometry(.14, .26 * sc, H - L2 + 2.5, 6).translate(0, L2 + (H - L2 + 2.5) / 2 - 1.5, 0), spiere);
         MM(new THREE.BoxGeometry(4.2 * sc, .28, 5 * sc).translate(-.4, L1 - .3, 0), teak); MM(new THREE.BoxGeometry(1.3, .2, 3.4 * sc).translate(0, L2 - .3, 0), teak, 1);
-        MM(new THREE.SphereGeometry(.3, 8, 6).translate(0, H + 1, 0), white, 1);
+        MM(new THREE.SphereGeometry(.26, 8, 6).translate(0, H + 1, 0), gold, 1);
         const YH = [.34, .48, .6, .76, .9].slice(0, ny), YL = [24, 21.5, 19, 14.5, 10.5];
         YH.forEach((f, k) => { const l = YL[k] * (sc === 1 ? 1 : sc + .05), r = .26 - k * .03; MM(new THREE.CylinderGeometry(r * .55, r, l / 2, 6).rotateX(Math.PI / 2).translate(.55, f * H, l / 4), yard); MM(new THREE.CylinderGeometry(r, r * .55, l / 2, 6).rotateX(Math.PI / 2).translate(.55, f * H, -l / 4), yard);
           ropes.push([[mx + .55 - tilt * f * H, y0 + f * H, l / 2], [mx - tilt * (f * H + 3), y0 + Math.min(H, f * H + 3), 0]], [[mx + .55 - tilt * f * H, y0 + f * H, -l / 2], [mx - tilt * (f * H + 3), y0 + Math.min(H, f * H + 3), 0]]); });
@@ -94,37 +110,141 @@ export function bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, 
           for (let k = 0; k < 2; k++) { const [ax, ay] = mp(mx, L2 - .2), [bx, by] = mp(mx, H - 1); ropes.push([[ax - .4 + k * .8, y0 + ay, sd * 1.6 * sc], [bx, y0 + by, sd * .2]]); }
           for (const f of [L2, H - 1]) { const [bx, by] = mp(mx, f), cx = mx - 6 - f * .12; ropes.push([[bx, y0 + by, 0], [cx, deckY(cx) + .4, sd * w(sOf(cx))]]); } } }
       // Bugspriet und Klüverbaum, Stage nach vorn
-      const BX = 31.5, BY = deckY(31.5) + .4, BA = .2, bow = l => [BX + Math.cos(BA) * l, BY + Math.sin(BA) * l, 0];
-      M(new THREE.CylinderGeometry(.22, .45, 17, 8).rotateZ(-Math.PI / 2 + BA).translate(...bow(7.5)), mast);
-      M(new THREE.CylinderGeometry(.08, .12, 3.5, 5).translate(...bow(12)).translate(0, -1.8, 0), mast, 1);          // Stampfstock
+      const BX = 31.5, BY = deckY(31.5) + .4, BA = .32, bow = l => [BX + Math.cos(BA) * l, BY + Math.sin(BA) * l, 0];
+      M(new THREE.CylinderGeometry(.44, .52, 11, 12).rotateZ(-Math.PI / 2 + BA).translate(...bow(3.6)), mast); M(new THREE.CylinderGeometry(.13, .27, 13, 8).rotateZ(-Math.PI / 2 + BA).translate(...bow(11.6)).translate(0, .5, 0), spiere); M(new THREE.CylinderGeometry(.56, .56, .35, 12).rotateZ(-Math.PI / 2 + BA).translate(...bow(8.9)), mast, 1);
+      M(new THREE.CylinderGeometry(.05, .08, 4, 5).translate(...bow(12)).translate(0, -1.4, 0), mast, 1);          // Stampfstock
       const head = (mx, f, H) => { const [x, y] = mp(mx, f * H); return [x, deckY(mx) + y, 0]; };
       ropes.push([head(14.5, .43, 39), bow(1)], [head(14.5, .72, 39), bow(9)], [head(14.5, .9, 39), bow(15.5)], [bow(15.5), bow(12).map((v, i) => i === 1 ? v - 3.4 : v)], [bow(12).map((v, i) => i === 1 ? v - 3.4 : v), [BX - .5, BY - 2.5, 0]]);
       ropes.push([head(.5, .43, 44.5), [14.5, deckY(14.5) + 1, 0]], [head(.5, .72, 44.5), head(14.5, .43, 39)], [head(.5, .9, 44.5), head(14.5, .72, 39)], [head(.5, 1, 44.5), head(14.5, 1, 39)]);
       ropes.push([head(-14, .43, 33), [.5, deckY(.5) + 1, 0]], [head(-14, .72, 33), head(.5, .43, 44.5)], [head(-14, 1, 33), head(.5, .72, 44.5)]);
-      // Galionsfigur Nannie (weiß, ausgestreckter Arm) und Goldschnitzwerk am Bug, Name am Heck
-      { const nx = 32.3, ny = deckY(32) - 1.3; M(new THREE.CapsuleGeometry(.32, 1.5, 4, 8).rotateZ(-1.05).translate(nx, ny, 0), white, 1); M(new THREE.SphereGeometry(.26, 8, 6).translate(nx + .75, ny + .55, 0), white, 1);
-        M(new THREE.CylinderGeometry(.06, .08, 1.1, 5).rotateZ(-1.35).translate(nx + 1.1, ny + .5, .2), white, 2); }
-      const zier = canvasTex(256, 64, c => { c.clearRect(0, 0, 256, 64); c.strokeStyle = "#E2B83A"; c.lineWidth = 5; for (let k = 0; k < 4; k++) { c.beginPath(); c.arc(40 + k * 55, 34, 18, .4, Math.PI * 1.7); c.stroke(); } c.beginPath(); c.moveTo(4, 34); c.lineTo(250, 30); c.stroke(); }); dispose.push(zier);
-      const zm = new THREE.MeshLambertMaterial({ map: zier, transparent: true, alphaTest: .4, side: THREE.DoubleSide, emissive: C("#FFE2B0"), emissiveIntensity: 0 }); glowing.push([zm, .5]);
-      for (const sd of [-1, 1]) { const s = .93, [x, y, w] = pt(s, tAtY(s, top(30) - .9)), p = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.2), zm); p.position.set(x - 1.6, y, sd * (w + .12)); p.rotation.y = sd * -.28; p.userData.lv = 1; g.add(p); }
+      // Galion nach Fotos: scharfer schwarzer Vorsteven, der im Bogen bis unter den Bugspriet auslädt, darauf das goldene Schnitzwerk und vorn Nannie mit dem Pferdeschweif
+      const TX = 36.9, TY = WL + 4.75, kurve = P => x => { let k = 0; while (k < P.length - 2 && x > P[k + 1][0]) k++; const [x0, y0] = P[k], [x1, y1] = P[k + 1], f = Math.min(1, Math.max(0, (x - x0) / (x1 - x0))); return y0 + (y1 - y0) * f; };
+      const glatt = (f, d = .7) => x => (f(x - d) + 2 * f(x - d / 2) + 2 * f(x) + 2 * f(x + d / 2) + f(x + d)) / 8;
+      const unten = glatt(kurve([[29.4, WL + .15], [31.6, WL + .75], [33.6, WL + 1.7], [35.2, WL + 2.9], [TX, TY - .5], [TX + 1, TY]])), oben = glatt(kurve([[29, WL + 5.2], [32.5, WL + 5.35], [TX, TY + .75], [TX + 1, TY + .8]]), .5);
+      const rumpfZ = (x, y) => { let lo = 0, hi = 1; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (pt(m, tAtY(m, y))[0] < x) lo = m; else hi = m; } return hi > .999 ? 0 : pt(lo, tAtY(lo, y))[2]; };
+      const an = {}, dicke = (x, y) => { const k = Math.floor(y * 20), an0 = i => an[i] ??= rumpfZ(30, i / 20) * .97, d0 = an0(k) + (an0(k + 1) - an0(k)) * (y * 20 - k); return x < 30 ? d0 * .94 : .2 + (d0 - .2) * Math.max(0, (TX - .3 - x) / (TX - 30.3)) ** 1.35; };   // wächst glatt aus dem Rumpf heraus
+      const haut = (x, y) => Math.max(rumpfZ(x, y), dicke(x, y));
+      const netzAus = (n, m, f, mat, lv, uv) => { for (const sd of [-1, 1]) { const P = [], U = [], I = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const [x, y, z] = f(i / n, j / m); P.push(x, y, sd * z); U.push(uv && sd < 0 ? 1 - i / n : i / n, j / m); }
+          for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + m + 1; if (sd > 0) I.push(a, b, a + 1, a + 1, b, b + 1); else I.push(a, a + 1, b, b, a + 1, b + 1); }
+          const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); geo.setIndex(I); geo.computeVertexNormals(); M(geo, mat, lv); } };
+      netzAus(36, 10, (u, v) => { const x = 29.4 + (TX + .1 - 29.4) * u, y = unten(x) + (oben(x) - unten(x)) * v; return [x, y, dicke(x, y)]; }, black, 0);
+      { const P = [], I = [], n = 36; for (const f of [unten, oben]) { const o = P.length / 3; for (let i = 0; i <= n; i++) { const x = 29.4 + (TX + .1 - 29.4) * i / n, y = f(x), d = dicke(x, y); P.push(x, y, d, x, y, -d); } for (let i = 0; i < n; i++) { const a = o + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+        const o = P.length / 3; P.push(TX + .1, unten(TX + .1), dicke(TX, TY), TX + .1, unten(TX + .1), -dicke(TX, TY), TX + .1, oben(TX + .1), dicke(TX, TY), TX + .1, oben(TX + .1), -dicke(TX, TY)); I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3);
+        const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals(); M(geo, black); }
+      const bild = f => { const t = new THREE.TextureLoader().load(new URL("modelle/" + f, import.meta.url).href); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; dispose.push(t); return t; }, zier = lit("#FFFFFF", .5, bild("bugzier.webp")); zier.emissiveMap = zier.map;
+      const zo = glatt(kurve([[26.8, WL + 2.75], [29.8, WL + 2.95], [31.4, WL + 3.15], [33.6, WL + 3.65], [35.2, WL + 4.4], [TX, TY + .52], [TX + 1, TY + .9]]), .5), zu = glatt(kurve([[26.8, WL + 1.75], [29.8, WL + 2.0], [31.4, WL + 2.15], [33.6, WL + 2.6], [35.2, WL + 3.35], [TX, TY - .38], [TX + 1, TY]]), .5);
+      netzAus(40, 5, (u, v) => { const x = 26.8 + (TX - 26.8) * u, y = zu(x) + (zo(x) - zu(x)) * v; return [x, y, haut(x, y) + .085]; }, zier, 0);
+      // Namenszug am Bug in goldenem Rahmen mit Rautenband, an beiden Seiten lesbar; Goldzweige am Heck
+      const zug = rep(canvasTex(1024, 96, c => { c.fillStyle = "#17191C"; c.fillRect(0, 0, 1024, 96); c.strokeStyle = c.fillStyle = "#E2B83A"; c.lineWidth = 4; c.beginPath(); c.moveTo(250, 48); c.lineTo(290, 14); c.lineTo(734, 14); c.lineTo(774, 48); c.lineTo(734, 82); c.lineTo(290, 82); c.closePath(); c.stroke();
+        c.font = "bold 54px Georgia, serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("C U T T Y   S A R K", 512, 50, 400); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const x = 512 + s * (300 + k * 56); c.beginPath(); c.moveTo(x - 26, 48); c.lineTo(x, 36); c.lineTo(x + 26, 48); c.lineTo(x, 60); c.closePath(); c.stroke(); } c.fillRect(0, 46, 100, 4); c.fillRect(924, 46, 100, 4); })), zugM = lit("#FFFFFF", .5, zug); zugM.emissiveMap = zug;
+      netzAus(20, 2, (u, v) => { const x = 24.6 + 8 * u, y = top(x) - 1.12 + .74 * v; return [x, y, haut(x, y) + .05]; }, zugM, 0, true);
+      { const geoU = o => { for (let i = 0; i < o.count; i++) o.setX(i, o.getX(i) * .285); }; const vor = g.children.length; netzAus(16, 3, (u, v) => { const x = -31.6 + 7.4 * u, y = top(x) - 2.75 + 1.15 * v; return [x, y, haut(x, y) + .05]; }, zier, 1); g.children.slice(vor).forEach(o => geoU(o.geometry.attributes.uv)); }
+      { const geo = netz && netz("cuttysark"); if (geo) { const m = lit("#FFFFFF", .45); m.vertexColors = true; const o = M(geo, m); o.userData.netz = true; o.position.set(TX - .15, TY + .12, 0); } }
+      for (const d of [0, .7]) ropes.push([[33.2, WL + 1.7 - d * .5, 0], bow(8.9 + d * 8)]);                                                                              // Wasserstage
       const name = canvasTex(512, 128, c => { c.fillStyle = "#17191C"; c.fillRect(0, 0, 512, 128); c.fillStyle = "#E2B83A"; c.font = "bold 62px Georgia, serif"; c.textAlign = "center"; c.fillText("CUTTY SARK", 256, 64); c.font = "bold 34px Georgia, serif"; c.fillText("LONDON", 256, 112); }); dispose.push(name);
-      { const p = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .85), lit("#FFFFFF", .5, name)); const tq = tAtY(0, top(xs(1)) - 1.5), [x, y] = pt(0, tq); p.position.set(x - .1, y, 0); p.rotation.y = -Math.PI / 2; p.rotation.x = 0; p.userData.lv = 1; g.add(p); }
-      // gläsernes „Meer“ um das Schiff: vom Boden bis zur Wasserlinie (rund 9 m breit), mit Stahlrauten
-      { const ring = []; for (let i = 0; i <= NS; i++) { const s = i / NS, [x, , w] = pt(s, tAtY(s, WL)); ring.push([x, w]); } for (let i = NS; i >= 0; i--) ring.push([ring[i][0], -ring[i][1]]);
-        const P = [], I = [], cx = 0, n = ring.length; ring.forEach(([x, z], k) => { const a = ring[(k + n - 1) % n], b = ring[(k + 1) % n]; let nx = b[1] - a[1], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
-          if (nx * (x - cx) + nz * z < 0) { nx = -nx; nz = -nz; } P.push(x, WL - .05, z, x + nx * 9, .25, z + nz * 9); });
-        for (let k = 0; k < n; k++) { const a = k * 2, b = ((k + 1) % n) * 2; I.push(a, a + 1, b, b, a + 1, b + 1); }
-        const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setIndex(I); geo.computeVertexNormals();
-        // Fotos: blau spiegelndes Glas, fast undurchsichtig, in Rauten geteilt
-        const glas = new THREE.MeshPhongMaterial({ color: "#5F86A0", specular: "#E8F2FA", shininess: 90, transparent: true, opacity: .86, depthWrite: false, side: THREE.DoubleSide, emissive: C("#FFD9A0"), emissiveIntensity: 0 }); glowing.push([glas, .35]);
-        const o = new THREE.Mesh(geo, glas); o.renderOrder = 2; g.add(o);
-        const ln = []; for (let k = 0; k < n - 1; k += 2) { const a = k * 2, b = ((k + 2) % (n - 1)) * 2; ln.push([P.slice(a * 3, a * 3 + 3), P.slice(b * 3 + 3, b * 3 + 6)], [P.slice(a * 3 + 3, a * 3 + 6), P.slice(b * 3, b * 3 + 3)]); }
-        ln.forEach(([a, b]) => ropes.push([a, b])); }
+      { const p = new THREE.Mesh(new THREE.PlaneGeometry(3.4, .85), (() => { const m = lit("#FFFFFF", .5, name); m.emissiveMap = name; return m; })()); const tq = tAtY(0, top(xs(1)) - 1.5), y = pt(0, tq)[1], x = pt(0, tAtY(0, y + .45))[0]; p.position.set(x - .05, y, 0); p.rotation.y = -Math.PI / 2; p.rotation.x = 0; p.userData.lv = 1; g.add(p); }
+      // gläsernes „Meer“ um das Schiff: wölbt sich ab der Wasserlinie nach außen, endet an einer überstehenden Kante, darunter steht eine senkrechte Glaswand. Der Kupferrumpf scheint durch.
+      const stahl = [];
+      { const NG = 22, ring = []; for (let i = 0; i <= NG; i++) { const s = i / NG, [x, , w] = pt(s, tAtY(s, WL)); ring.push([x, w]); } for (let i = NG; i >= 0; i--) ring.push([ring[i][0], -ring[i][1]]);
+        const n = ring.length, nr = ring.map(([x, z], k) => { const a = ring[(k + n - 1) % n], b = ring[(k + 1) % n]; let nx = b[1] - a[1], nz = -(b[0] - a[0]); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; return nx * x + nz * z < 0 ? [-nx, -nz] : [nx, nz]; });
+        const Q = [[0, WL + .04], [2.2, WL - .02], [4.5, WL - .42], [6.6, WL - 1.2]], P = (k, j) => { k = (k + n) % n; return [ring[k][0] + nr[k][0] * Q[j][0], Q[j][1], ring[k][1] + nr[k][1] * Q[j][0]]; };
+        // Dreiecksfelder wie in echt: jede zweite Reihe um ein halbes Feld versetzt
+        const R = (k, j) => { if (!(j % 2)) return P(k, j); const a = P(k, j), b = P(k + 1, j); return a.map((v, i) => (v + b[i]) / 2); }, V = [], W = [];
+        for (let k = 0; k < n; k++) { for (let j = 0; j < 3; j++) { const a = R(k, j), b = R(k + 1, j), c = R(k, j + 1), d = R(k + 1, j + 1); if (j % 2) V.push(...a, ...b, ...d, ...a, ...d, ...c); else V.push(...a, ...b, ...c, ...b, ...d, ...c);
+            stahl.push([a, c], j % 2 ? [a, d] : [b, c], [c, d]); }
+          const a = R(k, 3), b = R(k + 1, 3), e = v => [v[0] * .985, v[1], v[2] * .955], u = v => [v[0] * .985, -1, v[2] * .955]; W.push(...e(a), ...e(b), ...u(a), ...e(b), ...u(b), ...u(a)); stahl.push([e(a), u(a)]); }
+        const geoV = v => { const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); o.computeVertexNormals(); return o; };
+        const glas = (col, op) => { const m = new THREE.MeshPhongMaterial({ color: col, specular: "#E8F2FA", shininess: 60, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, emissive: C("#FFD9A0"), emissiveIntensity: 0 }); glowing.push([m, .16]); return m; };
+        const o = new THREE.Mesh(geoV(V), glas("#7FA9C4", .56)); o.renderOrder = 2; g.add(o); const w = new THREE.Mesh(geoV(W), glas("#2F4A5E", .7)); w.renderOrder = 1; g.add(w); }
       // Tauwerk als Linien (scharf auf jede Entfernung); erscheint erst, wenn das Schiff fertig ist
       const rig = new THREE.Group(), seg = (list, col) => { const P = []; list.forEach(([a, b]) => P.push(...a, ...b)); const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: col })); };
-      rig.add(seg(ropes, "#2B2723")); if (!lite) { const r = seg(rat, "#3A342C"); r.userData.lv = 2; rig.add(r); } g.add(rig);
-      g.userData.spin = rig; g.userData.speed = 0; g.userData.top = 52;   // spin: bleibt beim Verschweißen einzeln (dreht sich nicht, speed 0)
+      rig.add(seg(ropes, "#2B2723"), seg(stahl, "#C9D2D8")); if (!lite) { const r = seg(rat, "#3A342C"); r.userData.lv = 2; rig.add(r); } g.add(rig);
+      g.userData.spin = rig; g.userData.speed = 0; g.userData.top = 53;   // spin: bleibt beim Verschweißen einzeln (dreht sich nicht, speed 0)
       g.userData.tick = () => { const st = g.userData.site; rig.visible = !st || st.p >= .97; };
+      return g;
+    },
+
+    // ---------- Greenwich Market (1831): Eingangshaus am College Approach und Markthalle mit Glasdach ----------
+    // lokal +x die Halle entlang nach Süden, ±z zu den Ladenzeilen; Eingangshaus x −43,2 bis −34, Halle x −30 bis 28, 19 m breit. Nach freien Fotos (Geograph/Commons).
+    greenwichmarket() {
+      const g = new THREE.Group(), { M, box, cyl, inst } = helper(g);
+      const putz = lit("#EFD9B4", .45), creme = lit("#F6EAD2", .5), sockel = L("#2B2B2D"), dach = L("#7C8388"), rahmen = lit("#F4F1E8", .3), glasF = L("#46545E"), innen = L("#CDB68F"), blau = lit("#27407F", .3, null, 0, "#5A78C8"), stein = L("#A9A59B"), tuer = L("#1F2A2C");
+      // Eingangshaus: Durchgang in der Mitte offen (Straße bis Halle), links und rechts Podeste mit Säulenreihen, darüber ein Geschoss
+      const X0 = -43.2, X1 = -34, ZB = 8.7, D = 4.4, H1 = 4.7, H2 = 9.4;
+      for (const sd of [-1, 1]) { const z = (a, b) => [Math.min(sd * a, sd * b), Math.max(sd * a, sd * b)]; box(putz, X0, X1, -1.4, H1, ...z(D, ZB)); box(sockel, X0 - .06, X1 + .06, -1.4, .55, ...z(D + .02, ZB + .06));
+        box(stein, X0 + .1, X1 - .1, -1.4, .28, ...z(1.75, D));                                                                          // Podest
+        // Seitentür mit Rundbogenfenster
+        for (const [x, w] of [[X0, -1], [X1, 1]]) { const zc = sd * 6.6; box(tuer, x - .12, x + .12, -.4, 2.5, zc - .75, zc + .75); M(new THREE.CylinderGeometry(.95, .95, .14, 20, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(x, 2.75, zc), glasF); 
+          M(new THREE.TorusGeometry(1.03, .1, 6, 18, Math.PI).rotateY(Math.PI / 2).translate(x + w * .1, 2.75, zc), creme, 1); for (const a of [.6, 1.05, 1.57, 2.09, 2.54]) M(new THREE.BoxGeometry(.05, .95, .05).translate(0, .47, 0).rotateX(a - Math.PI / 2).translate(x + w * .1, 2.75, zc), rahmen, 2); box(creme, x - .1, x + .1, 2.6, 2.75, zc - 1.1, zc + 1.1, 1); } }
+      box(putz, X0, X1, H1, H2, -ZB, ZB); box(creme, X0 - .3, X1 + .3, H2, H2 + .28, -ZB - .25, ZB + .25); box(putz, X0 + .1, X1 - .1, H2 + .28, H2 + 1, -ZB + .1, ZB - .1); box(dach, X0 + .5, X1 - .5, H2 + 1, H2 + 1.12, -ZB + .5, ZB - .5);
+      // Mittelrisalit mit Portikus zur Straße: Gebälk mit Namen auf vier toskanischen Säulen
+      box(putz, X0 - .7, X0, H1 + .9, H2 - .02, -D - .5, D + .5); box(creme, X0 - 1, X0, H2, H2 + .3, -D - .75, D + .75); box(putz, X0 - .6, X0, H2 + .3, H2 + 1.05, -D - .4, D + .4);
+      box(creme, X0 - 1.05, X0 + .1, H1 - .75, H1 + .72, -D - .75, D + .75); box(creme, X0 - 1.3, X0, H1 + .72, H1 + .92, -D - 1, D + 1);
+      const saeule = (x, z, h, r = .33) => { cyl(sockel, x, -1.2, .55, z, r + .08); cyl(creme, x, .55, h - .32, z, r, r * .86, 16); cyl(creme, x, h - .32, h - .16, z, r * 1.18, r * 1.25, 16, 1); box(creme, x - r * 1.3, x + r * 1.3, h - .16, h, z - r * 1.3, z + r * 1.3, 1); };
+      for (const z of [-4.35, -1.85, 1.85, 4.35]) saeule(X0 - .55, z, H1 - .75); for (let x = X0 + 2; x < X1 - .5; x += 2.2) for (const z of [-2.1, 2.1]) saeule(x, z, H1, .24);
+      const tafel = (w, h, f, m = .5) => { const t = canvasTex(Math.round(w * 96), Math.round(h * 96), f); t.anisotropy = 8; dispose.push(t); const k = lit("#FFFFFF", m, t); k.emissiveMap = t; return k; };
+      const schrift = (c, w, h, txt, px, y, farbe = "#2A2A2C", ab = 0) => { c.fillStyle = farbe; c.font = `600 ${px}px Georgia, serif`; c.textAlign = "center"; c.textBaseline = "middle"; if (ab) c.letterSpacing = ab + "px"; c.fillText(txt, w / 2, y, w * .95); };
+      { const m = tafel(8.6, 1.3, c => { c.fillStyle = "#F6EAD2"; c.fillRect(0, 0, 826, 125); schrift(c, 826, 125, "GREENWICH MARKET", 52, 46, "#33302C", 9); schrift(c, 826, 125, "ERECTED   MDCCCXXXI", 19, 98, "#33302C", 3); }); M(new THREE.PlaneGeometry(8.6, 1.3).rotateY(-Math.PI / 2).translate(X0 - 1.14, H1 - .01, 0), m); }
+      // Innen über dem Durchgang steht der Spruch der Markthändler (Sprüche 11,1)
+      { const m = tafel(9, .95, c => { c.fillStyle = "#F3EBDA"; c.fillRect(0, 0, 864, 91); schrift(c, 864, 91, "A FALSE BALANCE IS ABOMINATION TO THE LORD", 27, 27, "#2D3F6B", 2); schrift(c, 864, 91, "BUT A JUST WEIGHT IS HIS DELIGHT", 27, 64, "#2D3F6B", 2); }); M(new THREE.PlaneGeometry(9, .95).rotateY(Math.PI / 2).translate(X1 + .06, H1 + .75, 0), m, 1); }
+      // Schiebefenster im Obergeschoss: drei über dem Portikus, je eins außen mit Verdachung
+      const fenster = (x, w, z, y, b = 1.15, h = 2.2, dachl = false) => { box(rahmen, x - .08, x + .08, y - .08, y + h + .08, z - b / 2 - .08, z + b / 2 + .08); box(glasF, x + (w < 0 ? -.13 : .06), x + (w < 0 ? -.06 : .13), y, y + h, z - b / 2, z + b / 2);
+        const xs = x + w * .15; for (const f of [1 / 3, 2 / 3]) box(rahmen, xs - .02, xs + .02, y, y + h, z - b / 2 + b * f - .025, z - b / 2 + b * f + .025, 2); for (const f of [.17, .34, .5, .67, .84]) box(rahmen, xs - .02, xs + .02, y + h * f - (f === .5 ? .05 : .025), y + h * f + (f === .5 ? .05 : .025), z - b / 2, z + b / 2, 2);
+        box(creme, x - .2, x + .2, y - .2, y - .08, z - b / 2 - .2, z + b / 2 + .2, 1); if (dachl) box(creme, x - .28, x + .28, y + h + .25, y + h + .42, z - b / 2 - .3, z + b / 2 + .3, 1); };
+      for (const z of [-2.9, 0, 2.9]) fenster(X0 - .7, -1, z, 6.1); for (const z of [-6.8, 6.8]) { fenster(X0, -1, z, 6.1, 1.15, 2.2, true); fenster(X1, 1, z, 6.1, 1.1, 2); } for (const z of [-2.4, 0, 2.4]) fenster(X1, 1, z, 6.5, 1.1, 1.8);
+      // Blumenampeln und zwei Union Jacks am Portikus
+      const gruen = L("#3F7A35"), korb = [], blueten = []; for (const z of [-3.1, 3.1]) { M(new THREE.SphereGeometry(.42, 10, 7).scale(1, .8, 1).translate(X0 - .55, 3.05, z), gruen, 1); M(new THREE.CylinderGeometry(.015, .015, .8, 4).translate(X0 - .55, 3.6, z), sockel, 2); for (let k = 0; k < 16; k++) { const a = k * 2.4, h = .1 + .25 * hash(k + z); blueten.push([X0 - .55 + Math.cos(a) * .4, 2.95 + h, z + Math.sin(a) * .4]); } }
+      inst(new THREE.IcosahedronGeometry(.09, 0), L("#C2417C"), blueten, 2);
+      const jack = canvasTex(192, 96, c => { c.fillStyle = "#1F3A7A"; c.fillRect(0, 0, 192, 96); const x = (w, f) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); c.moveTo(0, 0); c.lineTo(192, 96); c.moveTo(192, 0); c.lineTo(0, 96); c.stroke(); }; x(20, "#F5F5F2"); x(7, "#C8202F"); c.fillStyle = "#F5F5F2"; c.fillRect(80, 0, 32, 96); c.fillRect(0, 32, 192, 32); c.fillStyle = "#C8202F"; c.fillRect(86, 0, 20, 96); c.fillRect(0, 38, 192, 20); }); dispose.push(jack);
+      const jackM = new THREE.MeshLambertMaterial({ map: jack, side: THREE.DoubleSide }); for (const z of [-1.85, 1.85]) M(new THREE.PlaneGeometry(1.5, .8).rotateZ(-Math.PI / 2).rotateY(-Math.PI / 2).translate(X0 - .98, 3, z), jackM, 1);
+
+      // ---------- Halle: dunkelblaue Eisenstützen und Fachwerkbinder, Dach in Streifen aus Glas und Wellblech ----------
+      const A = -30, B = 28, NB = 11, ZS = 7.3, ZT = 9.5, YE = 4.9, YF = 8.3, yD = z => YF - (YF - YE) * Math.abs(z) / ZT, stab = (a, b, r = .06, m = blau, lv = 0) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(); M(new THREE.BoxGeometry(r * 2, l, r * 2).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), m, lv); };
+      const pf = rep(canvasTex(128, 128, c => { c.fillStyle = "#77736B"; c.fillRect(0, 0, 128, 128); for (let r = 0; r < 8; r++) for (let k = -1; k < 6; k++) { c.fillStyle = ["#8E8A81", "#98938A", "#837F77", "#A09B91"][(r * 3 + k * 5 + 20) % 4]; c.fillRect(k * 24 + (r % 2) * 12 + 1, r * 16 + 1, 22, 14); } }));
+      const boden = lit("#FFFFFF", .32, pf, 2); boden.color.setScalar(1.7); boden.emissiveMap = pf; box(boden, X1 - .4, B + 1, -.6, .17, -ZT - .3, ZT + .3);
+      for (let i = 0; i <= NB; i++) { const x = A + (B - A) * i / NB, yb = yD(ZS) - .35; for (const sd of [-1, 1]) { cyl(sockel, x, .1, .8, sd * ZS, .2, .17, 10); cyl(blau, x, .8, yb, sd * ZS, .11, .11, 10); stab([x, yD(ZT) - .19, sd * ZT], [x, YF - .19, 0], .09); stab([x, yb - .9, sd * ZS], [x, yD(ZS - 1.3) - .15, sd * (ZS - 1.3)], .045, blau, 1);
+          const kn = [ZS, 4.9, 2.45, 0]; for (let k = 0; k < 3; k++) { const a = kn[k], b = kn[k + 1]; stab([x, yb, sd * b], [x, yD(b) - .15, sd * b], .04, blau, 1); stab([x, yb, sd * a], [x, yD(b) - .15, sd * b], .04, blau, 1); } } stab([x, yb, -ZS], [x, yb, ZS], .07); }
+      for (const z of [-ZS, -4.9, -2.45, 2.45, 4.9, ZS]) stab([A, yD(z) - .14, z], [B, yD(z) - .14, z], .05, blau, 1);
+      // Dachbahnen je Seite: First Glas, dunkler Streifen, Glas, Wellblech an der Traufe
+      const scheibe = rep(canvasTex(64, 64, c => { c.clearRect(0, 0, 64, 64); c.fillStyle = "rgba(214,232,240,.42)"; c.fillRect(0, 0, 64, 64); c.fillStyle = "rgba(236,240,240,1)"; c.fillRect(0, 0, 5, 64); c.fillRect(32, 0, 3, 64); c.fillRect(0, 0, 64, 3); })), glasD = new THREE.MeshLambertMaterial({ map: scheibe, transparent: true, side: THREE.DoubleSide, depthWrite: false, emissive: C("#FFD9A0"), emissiveIntensity: 0 }); glowing.push([glasD, .3]);
+      const blech = lit("#8C9297", .1); blech.side = THREE.DoubleSide;
+      for (const sd of [-1, 1]) for (const [f0, f1, gl] of [[0, .4, 1], [.4, .55, 0], [.55, .84, 1], [.84, 1.04, 0]]) { const z0 = f0 * ZT, z1 = f1 * ZT, P = [[A - .4, yD(z0), sd * z0], [B + .4, yD(z0), sd * z0], [A - .4, yD(z1), sd * z1], [B + .4, yD(z1), sd * z1]], geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(P.flat(), 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 48, 0, 0, (z1 - z0) / 1.3, 48, (z1 - z0) / 1.3], 2)); geo.setIndex(sd > 0 ? [0, 2, 1, 1, 2, 3] : [0, 1, 2, 1, 3, 2]); geo.computeVertexNormals(); const o = M(geo, gl ? glasD : blech); if (gl) { o.castShadow = false; o.renderOrder = 2; } }
+      box(blau, A - .4, B + .4, YF - .02, YF + .16, -.18, .18);
+      // Giebel im Süden: verglast mit blauem Rahmen und Schriftband
+      for (const x of [A - .3, B + .3]) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute([x, YE, -ZT, x, YE, ZT, x, YF - .1, 0], 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 14, 0, 7, 2.6], 2)); geo.computeVertexNormals(); const o = M(geo, glasD); o.castShadow = false; o.renderOrder = 2; stab([x, YE, -ZT], [x, YE, ZT], .1); for (const sd of [-1, 1]) stab([x, YE, sd * ZT], [x, YF, 0], .11); for (const z of [-4.7, 0, 4.7]) stab([x, YE, z], [x, yD(z), z], .05, blau, 1); }
+      { const m = tafel(7, .8, c => { c.fillStyle = "#F5F2E8"; c.fillRect(0, 0, 672, 77); c.strokeStyle = "#27407F"; c.lineWidth = 6; c.strokeRect(4, 4, 664, 69); schrift(c, 672, 77, "GREENWICH MARKET", 42, 40, "#27407F", 5); }); M(new THREE.PlaneGeometry(7, .8).rotateY(Math.PI / 2).translate(B + .55, YE + .02, 0), m); M(new THREE.PlaneGeometry(7, .8).rotateY(-Math.PI / 2).translate(A - .55, YE + .02, 0), m, 1); }
+
+      // ---------- Leben: Stände mit gestreiften Markisen, Waren, Kleiderständer, roter Imbisswagen, Wimpel, Herzen, Lichterketten ----------
+      const bunt = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: C("#FFE2B0"), emissiveIntensity: 0 }); glowing.push([bunt, .5]);
+      bunt.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;"); }; bunt.color.setScalar(1.3); bunt.userData.eigen = "bunt"; bunt.customProgramCacheKey = () => "bunt";   // nachts leuchtet jede Farbe in ihrem Ton
+      const BP = [], BC = [], tri = (a, b, c, col) => { BP.push(...a, ...b, ...c); const k = C(col); for (let i = 0; i < 3; i++) BC.push(k.r, k.g, k.b); }, vier = (a, b, c, d, col) => { tri(a, b, c, col); tri(a, c, d, col); };
+      const quader = (x, y, z, a, h, b, col) => { const q = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([i, j]) => [x + i / 2, z + j / 2]); for (let k = 0; k < 4; k++) { const p = q[k], n = q[(k + 1) % 4]; vier([n[0], y, n[1]], [p[0], y, p[1]], [p[0], y + h, p[1]], [n[0], y + h, n[1]], col); } vier(...[3, 2, 1, 0].map(k => [q[k][0], y + h, q[k][1]]), col); };
+      const TUCH = ["#B3261E", "#1F5F8B", "#2E7D4F", "#D98E04", "#6A3D8A", "#C2417C", "#2A8C8C", "#A34A28"], WARE = ["#E2574C", "#F2B134", "#4E9F5B", "#4A7FC1", "#F4EBDD", "#8D5A3B", "#D96C9E", "#7FB7BE", "#E88D3A"], pf4 = [];
+      let nr = 0; const stand = (x, z, sd) => { const h = hash(++nr), t1 = TUCH[nr % 8], y = .17, L2 = 2.5, T = 1.15; quader(x, y, z, L2, .86, T, t1); quader(x, y + .86, z, L2 + .06, .05, T + .06, "#E9DEC8");
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pf4.push([x + a * L2 / 2, y + 1.22, z + b * (T / 2 + .25)]);
+        for (let k = 0; k < 8; k++) { const a = x - L2 / 2 - .1 + (L2 + .2) * k / 8, b = a + (L2 + .2) / 8, col = k % 2 ? "#F4F0E6" : t1, yo = y + 2.62, zu = T / 2 + .55; vier([a, yo, z], [b, yo, z], [b, yo - .45, z + zu], [a, yo - .45, z + zu], col); vier([a, yo - .45, z - zu], [b, yo - .45, z - zu], [b, yo, z], [a, yo, z], col); for (const s of [-1, 1]) vier([a, yo - .45, z + s * zu], [b, yo - .45, z + s * zu], [b, yo - .63, z + s * zu], [a, yo - .63, z + s * zu], col); }
+        const art = nr % 3; if (art === 0) for (let k = 0; k < 7; k++) { const a = x - 1.05 + k * .35, c = WARE[(k * 5 + nr) % 9]; vier([a - .13, y + 1.25, z + sd * .62], [a + .13, y + 1.25, z + sd * .62], [a + .13, y + 1.95, z + sd * .62], [a - .13, y + 1.95, z + sd * .62], c); for (const s of [-1, 1]) tri([a + s * .13, y + 1.95, z + sd * .62], [a + s * .24, y + 1.68, z + sd * .62], [a + s * .13, y + 1.72, z + sd * .62], c); }   // T-Shirts
+        for (let k = 0; k < (art === 1 ? 15 : 9); k++) { const a = x - 1.05 + (k % 5) * .52, b = z - .36 + Math.floor(k / 5) * .36, s = art === 1 ? .28 : .2 + .2 * hash(nr * 9 + k); quader(a, y + .91, b, art === 1 ? .4 : s, art === 1 ? .12 : .12 + .28 * hash(k + nr * 3), s, WARE[Math.floor(hash(nr * 7 + k) * 9)]); } };
+      for (let i = 0; i < 10; i++) { const x = A + 4.6 + i * 5.27; if (i !== 4) for (const sd of [-1, 1]) if (!(i === 8 && sd > 0)) stand(x, sd * 4.75, -sd); }
+      { const x = A + 4.6 + 8 * 5.27, z = 4.9, y = .17; quader(x, y + .45, z, 4, 1.75, 1.9, "#C4201F"); quader(x, y + 2.2, z, 4.1, .16, 2, "#E9B93A"); quader(x - 2.4, y + .45, z, .9, 1, 1.7, "#C4201F"); vier([x - 2, y + 1.45, z - .85], [x - 2, y + 1.45, z + .85], [x - 2.02, y + 2.15, z + .85], [x - 2.02, y + 2.15, z - .85], "#A9C4D2");
+        vier([x + 1.4, y + 1.2, z - .97], [x - 1.2, y + 1.2, z - .97], [x - 1.2, y + 2, z - .97], [x + 1.4, y + 2, z - .97], "#F7E3A8"); quader(x + .1, y + 1.12, z - 1.12, 2.8, .06, .35, "#EFE6D2"); for (const a of [-1.7, 1.3]) for (const b of [-.92, .92]) M(new THREE.CylinderGeometry(.36, .36, .2, 14).rotateX(Math.PI / 2).translate(x + a, y + .36, z + b), sockel, 1); }
+      // Wimpelketten quer durch die Halle und Union-Jack-Farben am Eingang
+      const WF = ["#E2413A", "#F4B63A", "#3E9E5A", "#3F78C6", "#E2659A", "#F28A2E", "#8656B0"], schnur = []; const kette = (p, q, n, hang, f) => { let v = null; for (let k = 0; k <= n; k++) { const t = k / n, y = p[1] + (q[1] - p[1]) * t - hang * 4 * t * (1 - t), c = [p[0] + (q[0] - p[0]) * t, y, p[2] + (q[2] - p[2]) * t]; if (v) { schnur.push([v, c]); const e = [(v[0] + c[0]) / 2, (v[1] + c[1]) / 2 - .34, (v[2] + c[2]) / 2], u = [v[0] + (c[0] - v[0]) * .12, v[1], v[2] + (c[2] - v[2]) * .12], w = [v[0] + (c[0] - v[0]) * .88, c[1], v[2] + (c[2] - v[2]) * .88]; tri(u, e, w, f[k % f.length]); } v = c; } };
+      for (let i = 0; i < NB; i++) { const x = A + (B - A) * (i + .5) / NB; kette([x, 4.6, -ZS], [x, 4.6, ZS], 26, .55, WF); } kette([X0 - 1.1, 3.75, -1.6], [X0 - 1.1, 3.75, 1.6], 11, .35, ["#C8202F", "#F5F5F2", "#1F3A7A"]);
+      const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(BP, 3)); bg.setAttribute("color", new THREE.Float32BufferAttribute(BC, 3)); bg.computeVertexNormals(); { const o = M(bg, bunt); o.userData.netz = true; }
+      inst(new THREE.CylinderGeometry(.025, .025, 2.45, 5), L("#D9D6CC"), pf4, 1); schnur.forEach(([a, b]) => stab(a, b, .008, sockel, 2));
+      const herz = new THREE.Shape(); herz.moveTo(0, -.5); herz.bezierCurveTo(-.9, .1, -.45, .7, 0, .28); herz.bezierCurveTo(.45, .7, .9, .1, 0, -.5); const hg = new THREE.ExtrudeGeometry(herz, { depth: .12, bevelEnabled: true, bevelSize: .05, bevelThickness: .05, bevelSegments: 1, curveSegments: 6 }).rotateY(Math.PI / 2), hp = [[], []];
+      for (let i = 0; i < 6; i++) { const x = A + 5 + i * 9.6; hp[i % 2].push([x, 5.1, -2 + (i % 3) * 1.6, 0, .85]); hp[(i + 1) % 2].push([x + 2, 5.45, 1.9 - (i % 2) * 1.2, .5, .6]); } inst(hg, lit("#E23A86", .6, null, 0, "#E23A86"), hp[0], 1); inst(hg, lit("#3D55C4", .6, null, 0, "#3D55C4"), hp[1], 1);
+      // Lichterketten (nachts) und warme Hängelampen
+      const lichtA = [], lichtB = []; for (let i = 0; i <= NB; i++) { const x = A + (B - A) * i / NB; for (let k = 0; k <= 46; k++) { const z = -ZS + 2 * ZS * k / 46, y = yD(ZS) - .48; (k % 2 ? lichtA : lichtB).push([x, y - .28 * hash(i * 50 + k), z]); } }
+      for (const sd of [-1, 1]) for (let k = 0; k < 110; k++) lichtB.push([A + (B - A) * k / 109, yD(ZS) - .3 - .2 * hash(k * 3 + sd), sd * (ZS + .12)]);
+      inst(new THREE.OctahedronGeometry(.05, 0), lit("#E9F0FF", 1.5, null, 0, "#BFD4FF"), lichtA, 2); inst(new THREE.OctahedronGeometry(.05, 0), lit("#FFF4D8", 1.5, null, 0, "#FFE0A0"), lichtB, 2);
+      const lampe = []; for (let i = 0; i < NB; i++) lampe.push([A + (B - A) * (i + .5) / NB, 5.35, 0]); inst(new THREE.SphereGeometry(.2, 10, 7), lit("#FFF1CF", 1.6, null, 0, "#FFCF80"), lampe, 1); inst(new THREE.CylinderGeometry(.012, .012, 2.8, 4), sockel, lampe.map(([x, y, z]) => [x, y + 1.5, z]), 2);
+      { const x = A + 4.6 + 4 * 5.27; box(L("#4A2E1C"), x - .55, x + .55, 5.5, 6.6, -.55, .55, 1); }   // Marktuhr
+      const uhr = canvasTex(96, 96, c => { c.fillStyle = "#4A2E1C"; c.fillRect(0, 0, 96, 96); c.fillStyle = "#F6F0DF"; c.beginPath(); c.arc(48, 48, 38, 0, 7); c.fill(); c.strokeStyle = "#222"; c.lineWidth = 3; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; c.beginPath(); c.moveTo(48 + Math.cos(a) * 29, 48 + Math.sin(a) * 29); c.lineTo(48 + Math.cos(a) * 35, 48 + Math.sin(a) * 35); c.stroke(); } c.lineWidth = 5; c.beginPath(); c.moveTo(48, 48); c.lineTo(48, 20); c.moveTo(48, 48); c.lineTo(28, 57); c.stroke(); }); dispose.push(uhr);
+      { const x = A + 4.6 + 4 * 5.27, m = lit("#FFFFFF", .7, uhr); m.emissiveMap = uhr; for (const s of [-1, 1]) M(new THREE.PlaneGeometry(1, 1).rotateY(s * Math.PI / 2).translate(x + s * .57, 6.05, 0), m, 1); }
+      g.userData.top = 11; g.userData.crowd = { rects: [[A, -2.6, B, 2.6, .17]], ok: () => true };
       return g;
     },
 
