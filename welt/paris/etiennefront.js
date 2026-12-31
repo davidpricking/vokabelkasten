@@ -3,7 +3,7 @@
 // x von der Mitte nach rechts, y über dem Pflaster, z aus der Wand heraus (0 = Wand des Portals).
 import { formen } from "./formen.js";
 import { scanbau } from "./scanbau.js";
-import { fotorelief, aufhellen } from "./fotorelief.js";
+import { altern, aufhellen, fotorelief } from "./fotorelief.js";
 export const FRONT = { x: 336.06, z: -65.46, w: 110 * Math.PI / 180 };      // Mitte der Portalwand in der Stadt, Richtung der Wand
 export function etiennefront(W, K) {
   const { neu, lege, platte, leiste, fenster, bogen } = formen(W), { quad, box, dreh } = K, PI = Math.PI, { THREE } = W;
@@ -68,7 +68,7 @@ export function etiennefront(W, K) {
     for (let i = 0, k = 0; i < q.p.length; i += 3, k += 2) { if (glatt.some(([a, e]) => i >= a && i < e)) { q.t[k] = (4 + q.p[i] * s * .1 + .5) / 11.4; q.t[k + 1] = (11 + q.p[i + 1] * .1) / 20.7; continue; } q.t[k] = (Math.abs(q.p[i]) * (q.p[i] * s < 0 ? -1 : 1) + .5) / 11.4; q.t[k + 1] = q.p[i + 1] / 20.7; } };
 
   // Stein der ganzen Kirche: ein Stück der rechten Wand aus dem Foto (Chabe01, CC BY-SA 4.0), gespiegelt wiederholt
-  const stein = () => { const t = new THREE.TextureLoader().load(new URL("./reliefs/et-stein.webp", import.meta.url).href); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.repeat.set(1.88, .84); W.dispose?.push(t); const m = K.MAT.stein; m.map = m.emissiveMap = t; m.color.set("#FFFFFF"); return m; };
+  const stein = () => { const t = new THREE.TextureLoader().load(new URL("./reliefs/et-stein.webp", import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.repeat.set(.94, .84); W.dispose?.push(t); const m = K.MAT.stein; m.map = m.emissiveMap = t; m.color.set("#FFFFFF"); altern(m, .85); return m; };
 
   // Fensterglas der Kirche von außen: dunkelgrau in Blei gefasst, nachts warm von innen
   const glas = () => { const mal = (r, f) => { const t = W.canvasTex(128, 128, c => { c.fillStyle = r; c.fillRect(0, 0, 128, 128); f(c); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); W.dispose?.push(t); return t; }, zu = n => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
@@ -76,7 +76,7 @@ export function etiennefront(W, K) {
     const t = mal("#1E1F20", c => raute(c, 1.1, h => `hsl(${190 - h * 130},5%,${27 + h * 16}%)`)), e = mal("#2A2018", c => raute(c, 1.1, h => h < .3 ? "#E8C48A" : "#FFE2B0")), m = new THREE.MeshLambertMaterial({ map: t, emissive: W.C("#FFCF8A"), emissiveMap: e, emissiveIntensity: 0 }); W.glowing.push([m, .8]); return m; };
 
   // Wand der Flügel: das entzerrte Foto selbst
-  const wand = () => { const t = new THREE.TextureLoader().load(new URL("./reliefs/et-fluegel.webp", import.meta.url).href); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; W.dispose?.push(t); const m = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, emissive: W.C("#FFD9A0"), emissiveMap: t, emissiveIntensity: 0 }); aufhellen(m, .85, [1.24, 1.18, 1.17]); W.glowing.push([m, .3]); return m; };
+  const wand = () => { const t = new THREE.TextureLoader().load(new URL("./reliefs/et-fluegel.webp", import.meta.url).href); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; W.dispose?.push(t); const m = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, emissive: W.C("#FFD9A0"), emissiveMap: t, emissiveIntensity: 0 }); aufhellen(m, .85, [1.24, 1.18, 1.17]); altern(m, .5); W.glowing.push([m, .3]); return m; };
 
   return { stein, glas, wand, baue(S, G, D, B, o, w) { const m = neu(), d = Object.assign(neu(), { k: D.k }); mitte(m, d); lege(m, S, o, w); lege(d, D, o, w); const c = Math.cos(w), s = Math.sin(w);
       for (const [sn, x, z, a] of [[1, 6.4, -.2, 15.5], [-1, -6.4, -.7, -14.7]]) { const q = neu(), g = neu(), v = neu(), e = Object.assign(neu(), { k: D.k }); fluegel(q, g, e, v, sn); const p = [o[0] + x * c - z * s, o[1] + x * s + z * c], r = w - a * PI / 180; lege(q, B, p, r); lege(v, S, p, r); lege(g, G, p, r); lege(e, D, p, r); } },

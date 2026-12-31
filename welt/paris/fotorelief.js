@@ -2,6 +2,17 @@
 // reliefs/<name>.webp = Farbe, reliefs/<name>.png = Netz (Rot/Grün Höhe 16 Bit zwischen z0 und z1, Blau Maske). Nah ein feines, fern ein grobes Netz.
 // Dunkle Aufnahmen aufhellen: hoch < 1 hebt vor allem die Schatten, mal (Zahl oder Rot, Grün, Blau) hellt insgesamt auf
 export const aufhellen = (m, hoch, mal) => { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>\ndiffuseColor.rgb = min(pow(diffuseColor.rgb, vec3(${hoch.toFixed(3)})) * vec3(${[].concat(mal, mal, mal).slice(0, 3).map(v => v.toFixed(3))}), vec3(.86));`); }; m.customProgramCacheKey = () => "auf" + hoch + "/" + mal; return m; };
+// Stein altern lassen: grobe Flecken, Regenbahnen, dunkle Oberseiten und ein grauer Fuß, aus dem Ort in der Welt gerechnet (kein Bild nötig). k = Stärke; der Bau steht mit y = 0 auf dem Boden
+export const altern = (m, k) => { const vor = m.onBeforeCompile, pk = m.customProgramCacheKey.call(m); m.userData.eigen = (m.userData.eigen || "") + "alt" + k; m.onBeforeCompile = (s, r) => { vor?.call(m, s, r); const f = v => v.toFixed(3);
+  s.vertexShader = "varying vec3 vAlP, vAlN; varying float vAlY;\n" + s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvAlP = (modelMatrix * vec4(transformed, 1.)).xyz; vAlN = mat3(modelMatrix) * objectNormal; vAlY = transformed.y;");
+  s.fragmentShader = `varying vec3 vAlP, vAlN; varying float vAlY;
+float alH(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+float alN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.); return mix(mix(mix(alH(i), alH(i + e.yxx), f.x), mix(alH(i + e.xyx), alH(i + e.yyx), f.x), f.y), mix(mix(alH(i + e.xxy), alH(i + e.yxy), f.x), mix(alH(i + e.xyy), alH(i + e.yyy), f.x), f.y), f.z); }
+` + s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+{ float oben = normalize(vAlN).y, seite = 1. - smoothstep(.25, .7, abs(oben)), g = alN(vAlP * vec3(.33, .21, .33)), h = alN(vAlP * vec3(1.7, 1.2, 1.7) + 9.);
+  float bahn = alN(vec3(vAlP.x * 2.4, vAlP.y * .13, vAlP.z * 2.4)) * .65 + alN(vec3(vAlP.x * 6.1, vAlP.y * .31, vAlP.z * 6.1)) * .35;
+  float schmutz = smoothstep(.44, .84, g * .55 + h * .45) * .34 + smoothstep(.5, .8, bahn) * smoothstep(.25, .7, g) * .5 * seite + smoothstep(.3, .8, oben) * (.4 + .3 * h) * smoothstep(1.5, 4., vAlY) + (1. - smoothstep(.0, 2.6, vAlY + h * 1.6)) * .28 * seite;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.36, .35, .345), clamp(schmutz * ${f(k)}, 0., .8)); }`); }; m.customProgramCacheKey = () => pk + "|alt" + k; return m; };
 export const fotorelief = W => (g, name, [x0, x1, y0, y1], [z0, z1], lege, o = {}) => { const { THREE, lite } = W, kopf = new THREE.Group(); lege(kopf); g.add(kopf);
   const hol = (d, srgb) => fetch(new URL("./reliefs/" + d, import.meta.url)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, srgb ? { imageOrientation: "flipY" } : { premultiplyAlpha: "none", colorSpaceConversion: "none" }));
   const fertig = Promise.all([hol(name + ".webp", true), hol(name + ".png")]).then(([farbe, hoehe]) => { const w = hoehe.width, h = hoehe.height, cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(hoehe, 0, 0); hoehe.close(); const px = c.getImageData(0, 0, w, h).data;
