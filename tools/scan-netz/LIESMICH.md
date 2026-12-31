@@ -7,3 +7,8 @@ Macht aus einem freien 3D-Scan ein leichtes Netz für `welt/paris/scans/` (glb m
 3. `bash mach.sh <name>` (braucht Blender, `trimesh`, `numba` und `gltfpack`; etwa eine Minute).
 
 Das leichte Relief für die Ferne macht `tools/foto-relief/portal.py` aus demselben Scan (Eintrag `scan` in `portale.py`).
+
+## Ganzer Bau aus einem Scan
+
+`bash mach-bau.sh arc` macht aus dem Scan des Arc de Triomphe ein leichtes Netz für die Stadt (zwei Stufen) und 25 feine Stücke für ganz nah (etwa 10 Minuten). Angaben je Bau stehen in `bau.py` unter `BAUTEN`: Lage, Trennebenen, was weg soll, was ergänzt wird. `welt/paris/scanbau.js` zeigt ihn.
+Einzelne Stücke noch einmal: `bash mach-bau.sh arc unten-no`. Ändert sich nur der Farbton, genügt `python3 bau.py packen arc`.
