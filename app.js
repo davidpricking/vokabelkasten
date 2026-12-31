@@ -148,6 +148,8 @@ function migrate(s) {
   s.langs.forEach(l => { if (s.cards.some(c => c.lang === l.id && c.book)) dropSample(s, l); });
   if (!s.backupAt) s.backupAt = Date.now();
   s.langs.forEach(l => { if (!l.code && !l.kind) { const p = LANG_PRESETS.find(x => x.name.toLowerCase() === String(l.name).trim().toLowerCase()); if (p && p.code) l.code = p.code; } });
+  // Schema 3 (Hilfe nach Fehlern): höchstes erreichtes Fach merken. Bei alten Ständen ist das jetzige Fach die beste Schätzung.
+  if (!(s.schema >= 3)) s.cards.forEach(c => { if (c.level > 0 && !(c.top >= c.level)) c.top = c.level; });
   return s;
 }
 // Die Beispiel-Unit ist nur zum Ausprobieren da. Sobald echte Buch-Wörter da sind, fliegt sie raus.
@@ -1051,6 +1053,8 @@ function renderCard() {
   if (!R.queue.length) return renderSummary();
   if (R.queue[0].startsWith("g|")) return renderRoundTask();
   if (R.queue[0].startsWith("s|")) return renderSpot(R.queue[0].slice(2));
+  if (R.queue[0].startsWith("p|")) return renderAgain(R.queue[0].slice(2));
+  if (R.queue[0].startsWith("t|")) return renderParts(R.queue[0]);
   const card = S.cards.find(c => c.id === R.queue[0]);
   if (!card) { R.queue.shift(); return renderCard(); }
   const fv = frVerbOf(card); if (fv) return renderFrVerb(card, fv);
@@ -1082,7 +1086,7 @@ function renderCard() {
     <div class="icard" id="icard">
       <div class="spread"><span class="eyebrow">${vf ? (S.verbPP ? "Simple past und past participle" : "Simple past") : dir === "hear" ? "Hörkarte · schreib, was du hörst" : cz ? "Lückensatz · welches Wort fehlt?" : dir === "de-en" ? `Deutsch → ${esc(lname)}` : `${esc(lname)} → Deutsch`}${label}</span>
         ${dir === "en-de" && canHear() ? `<button class="speak" id="hear">${ICON.speaker}Anhören</button>` : ""}</div>
-      ${card.level === 0 && fresh && !R.practice ? '<span class="newtag">Neues Wort</span>' : isMonster(card) ? `<span class="newtag montag">👾 Monster-Wort · noch ${Math.max(1, 3 - card.level)} ♥</span>` : ""}
+      ${card.level === 0 && fresh && !R.practice ? '<span class="newtag">Neues Wort</span>' : isMonster(card) ? `<span class="newtag montag">👾 Monster-Wort · noch ${Math.max(1, 3 - monK(card))} ♥</span>` : ""}
       ${mode === "speak" ? `<div class="flip" id="flip"><div class="face front"><div class="q">${qHtml}</div></div><div class="face back"><div class="q">${esc(sol)}</div></div></div>`
         : `<div class="q${cz ? " clozeq" : ""}">${qHtml}</div>${cz ? `<p class="pde">${esc(card.de)}</p>` : ""}`}
       ${vf ? `<p class="muted small vhint">${esc(vf[3])} · ${S.verbPP ? "Wie heißen die beiden anderen Formen?" : "Wie heißt die Vergangenheit?"}</p>` : ""}
@@ -1449,13 +1453,26 @@ function aiQuestion(card) {
 }
 // Eselsbrücke passend zum Fehler: Schreibfehler → Schreibweise, falsches Wort gewählt → Verwechslung, gar nicht gewusst → Bedeutung.
 function pickMnemonic(card, result, typed, dir) {
-  const m = card.mn; if (!m || result === "good") return null;
+  if (result === "good") return null;
+  const own = myMnemonic(card); if (own) return own;
+  const m = card.mn; if (!m) return null;
   const by = k => m.filter(x => x[0] === k);
   const t = norm(typed || "");
   const vs = t && by("v").find(x => x[3] && alts(x[3]).includes(t));
   if (vs) return vs;
   const spelling = dir === "de-en" && t && (result === "near" || lev(t, norm(tileTarget(card.en))) <= 3);
   return (spelling ? by("s")[0] : null) || by("b")[0] || by("s")[0] || by("v")[0] || null;
+}
+// Vom Kind gewählte Merkhilfe (Wortmonster): eigene (mo) oder eine der vorhandenen (mnp)
+function myMnemonic(card) {
+  if (card.mo) return ["b", "💡", card.mo];
+  return card.mn && Number.isInteger(card.mnp) && card.mn[card.mnp] || null;
+}
+// Das gesuchte Wort in einem Hinweis verdecken: neighbour → n________
+function maskWord(text, word) {
+  const w = String(word || "").trim(); if (!w) return text;
+  const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  return String(text || "").replace(re, m => m[0] + m.slice(1).replace(/[^\s]/g, "_"));
 }
 // Schwierige Stelle der Schreibweise: der fett markierte Teil der Schreib-Eselsbrücke, der im Wort vorkommt (gr**e**y → "e").
 function hotSpot(card, word) {
@@ -1497,6 +1514,16 @@ function answered(card, result, sol, dir, typed) {
   if (firstTime) { R.first[card.id] = result; if (result !== "bad") R.good++; if (!R.practice) grade(card, result); else if (R.unit === PICK && card.level === 0) { if (result !== "bad") grade(card, "good"); }   // Spezielles Üben: neue Wörter kommen in Fach 1, weiter geht es nur in der Tagesrunde
       else if (card.level > 0) { if (result === "bad") grade(card, "bad"); else if (result === "good") rest(card); } }
   if (firstTime && !R.practice && R.known && R.known[card.id] && from === 0 && result === "good") { card.level = 2; card.st = 4; card.df = 5; card.ivl = 3; card.due = spreadDue(2, 4); }
+  // Hilfe nach Fehlern: Fehler werden nach Tagen gezählt. Erster Fehlertag wie bisher, am zweiten gibt es Hilfe passend zum Fehler,
+  // am dritten wird das Wort zum Wortmonster. „Saß schon“ = war schon einmal in Fach 3 oder höher.
+  const sass = Math.max(card.top || 0, from) >= 3;
+  let stufe = 0;
+  if (firstTime && !R.practice && !R.mock && dir !== "verb" && !(result === "near" && R.helped)) {
+    const r = LERN.fehlerTag(card.fx, result, dayKey());
+    if (r.fx) card.fx = r.fx; else delete card.fx;
+    if (r.neu) stufe = r.stufe;
+  }
+  if (!R.practice) card.top = Math.max(card.top || 0, card.level);
   // Verwechslung: Die Antwort ist ein anderes Wort aus dem Kasten. Beide werden als Paar gemerkt und gleich zusammen abgefragt.
   const side = dir === "en-de" ? "de" : "en";
   const mix = result === "bad" && typed && dir !== "verb" ? cardsL().find(c => c.id !== card.id && c[side] && check(typed, c[side]) === "good") : null;
@@ -1517,6 +1544,17 @@ function answered(card, result, sol, dir, typed) {
   else if (firstTime) { R.combo++; R.best = Math.max(R.best, R.combo); }
   if (moved && from < 3 && to >= 3) { R.sat++; dl.sat = (dl.sat || 0) + 1; }
   if (firstTime && !R.practice && dir !== "en-de" && dir !== "verb") spellTrack(card, result, typed);
+  // Zweiter Fehlertag: Hilfe je nach Fehlerart (verwechselt: das Paar oben; falsch geschrieben: nur die Stelle;
+  // nicht gewusst: erst ein Hinweis, dann selbst; saß noch nie: noch einmal ganz ansehen und in Teilen schreiben)
+  let art = "";
+  if (stufe === 2 && !mix) {
+    const word = tileTarget(card.en), sp = dir === "de-en" && typed ? spotOf(typed, word) : null;
+    if (sp) {
+      art = "spell"; card.sp = sp; card.spell = 1; R.spot = R.spot || {}; R.spot[card.id] = 1;
+      if (!R.queue.includes("s|" + card.id)) R.queue.splice(Math.min(R.queue.length, 1), 0, "s|" + card.id);
+    } else if (result === "bad" && !sass) { art = "again"; R.queue.unshift("p|" + card.id); }
+    else if (result === "bad" && dir === "de-en") art = "hint";
+  }
   if (moved && to > from && result === "good") dl.up = (dl.up || 0) + 1;
   monsterHit(card, from, to, result, moved);
   if (result !== "bad" && firstTime) dl.combo = Math.max(dl.combo || 0, R.combo);
@@ -1527,6 +1565,7 @@ function answered(card, result, sol, dir, typed) {
     : to > from ? `Weiter in Fach ${to}, kommt ${whenText(card)} wieder.` : to < from ? `Zurück in Fach ${to}, kommt morgen wieder.` : `Bleibt in Fach ${to}, kommt ${whenText(card)} wieder.`;
   const msg = result === "good" ? ["good", "Richtig!", praiseFor(card, dir, firstTime, from)]
     : result === "near" && R.helped ? ["near", "Richtig, mit Hilfe.", "Bleibt im Fach. Nächstes Mal schaffst du es allein."]
+    : art === "spell" ? [result, result === "near" ? "Fast!" : "Noch nicht.", `Das war schon der zweite Fehler. Wir üben gleich nur die Stelle, die nicht klappt: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
     : result === "near" && card.spell && R.spot && R.spot[card.id] ? ["near", "Fast! Das ist jetzt ein Schreibwort.", `Wir üben gleich nur die schwierige Stelle: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
     : result === "near" && card.fv && !typed ? ["near", "Fast! Ein Fehler war dabei.", `So heißt die Reihe: <span class="sol">${esc(sol)}</span>`]
     : result === "near" ? ["near", "Fast!", `Achte auf die Schreibweise: <span class="sol">${typed ? markDiff(typed, sol) : esc(sol)}</span>`]
@@ -1538,23 +1577,139 @@ function answered(card, result, sol, dir, typed) {
   const hot = dir === "de-en" && hotSpot(card, sol);
   if (hot && result === "bad") msg[2] = msg[2].replace(`<span class="sol">${esc(sol)}</span>`, spellHtml(sol, hot, "sol mword"));
   if (hot && result === "good" && !mn) msg[2] = `Merk dir die Stelle: ${spellHtml(sol, hot, "sol mword")}`;
+  if (art === "again") msg[2] += `<span class="small">Das war schon der zweite Fehler. Gleich schaust du dir das Wort noch einmal in Ruhe an.</span>`;
+  const born = firstTime && (R.mon || []).some(x => x.id === card.id && x.born);
   const bot = BOTS[S.bot] || BOTS.chatgpt;
+  const show = () => {
   $("#fb").replaceChildren(h(`<div class="feedback ${msg[0]}"><strong>${msg[1]}</strong>${msg[2] ? `<span class="fbtext">${msg[2]}</span>` : ""}
       ${where ? `<span class="fachinfo">${where}</span>` : ""}${haus}
       ${dir === "hear" || dir === "cloze" ? `<span class="fbtext">= ${esc(card.de)}</span>` : ""}
       ${mix ? `<div class="pair"><b>Verwechselt mit:</b><span><b>${esc(mix.en)}</b> = ${esc(mix.de)}</span><span><b>${esc(card.en)}</b> = ${esc(card.de)}</span><span class="small">Gleich kommen beide noch einmal.</span></div>` : ""}
       ${mn ? mnemonicHtml(mn, tileTarget(card.en)) : ""}
       ${card.ex ? `<div class="extra"><i>${esc(card.ex)}</i></div>` : ""}
+      ${born ? newMnemonicHtml(card) : ""}
       <div class="row">${canHear() ? `<button class="speak" id="say2">${ICON.speaker}${esc(card.en)}</button>` : ""}
       ${S.aiHelp ? `<a class="speak" id="ask" href="${esc(bot.url(aiQuestion(card)))}" target="_blank" rel="noopener">Frag ${esc(bot.name)}</a>` : ""}</div></div>
     <button class="btn wide${result === "good" ? " auto" : ""}" id="next" style="margin-top:12px">Weiter</button>`));
   if (canHear()) { $("#say2").onclick = () => say(card.en); if (result !== "bad") say(card.en); }
   playMnemo($("#fb"));
   if ($("#ask") && bot.copyFirst) $("#ask").onclick = () => { copyText(aiQuestion(card)); toast("Frage kopiert. Füge sie im Chat ein."); };
+  if (born) bindNewMnemonic(card);
+  nextButton(result === "good" && !born);
+  };
+  if (art === "hint") hintFirst(card, sol, ok => {
+    if (ok) { msg[0] = "near"; msg[1] = "Mit dem Hinweis geschafft!"; msg[2] = `<span class="sol">${esc(sol)}</span><span class="small">Gleich kommt es noch einmal, dann ohne Hinweis.</span>`; }
+    show();
+  });
+  else show();
   addXp(result === "bad" ? 0 : !firstTime ? 4 : (result === "good" ? 10 : 6) + (result === "good" ? Math.min(R.combo - 1, 5) * 2 : 0));
   checkGoal(); checkBadges();
   save();
-  nextButton(result === "good");
+}
+// Nicht gewusst, obwohl das Wort schon saß: Lösung noch nicht zeigen, erst ein Hinweis und ein eigener Versuch
+function hintFirst(card, sol, done) {
+  const word = tileTarget(card.en), m = myMnemonic(card) || (card.mn && card.mn.find(x => x[0] === "b"));
+  const ex = card.ex && card.ex.toLowerCase().includes(word.toLowerCase()) ? maskWord(card.ex, word) : "";
+  const keys = accKeys();
+  $("#fb").replaceChildren(h(`<div class="feedback near"><strong>Noch nicht. Erst ein Hinweis.</strong>
+      <span class="fbtext">Du wusstest es schon einmal. Versuch es mit dem Hinweis noch einmal selbst.</span>
+      ${ex ? `<div class="extra"><i>${esc(ex)}</i></div>` : ""}
+      ${m ? mnemonicHtml(["b", m[1], maskWord(m[2], word)]) : ""}
+      <span class="fbtext">Es fängt mit <b>${esc(word[0])}</b> an und hat ${[...word.replace(/\s/g, "")].length} Buchstaben.</span>
+      <form id="hf" autocomplete="off" style="margin-top:8px"><input class="answer" id="hans" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Dein zweiter Versuch …" aria-label="Zweiter Versuch">
+      ${keys.length ? `<div class="frkeys acckeys">${keys.map(c => `<button type="button" data-c="${c}">${c}</button>`).join("")}</div>` : ""}
+      <button class="btn wide" type="submit" style="margin-top:12px">Prüfen</button></form></div>`));
+  playMnemo($("#fb"));
+  const inp = $("#hans"); setTimeout(() => inp.focus({ preventScroll: true }), 50);
+  $$("#hf .acckeys button").forEach(b => b.onclick = () => { const p = inp.selectionStart ?? inp.value.length; inp.value = inp.value.slice(0, p) + b.dataset.c + inp.value.slice(inp.selectionEnd ?? p); inp.focus(); inp.setSelectionRange(p + 1, p + 1); });
+  $("#hf").onsubmit = e => { e.preventDefault(); if (!inp.value.trim()) return; const ok = check(inp.value, sol) !== "bad"; sound(ok ? "good" : "bad"); done(ok); };
+}
+// Wortmonster: neue Merkhilfe aussuchen (eine andere vorhandene) oder selbst schreiben
+function newMnemonicHtml(card) {
+  const cur = myMnemonic(card), list = (card.mn || []).map((x, i) => [x, i]);
+  return `<div class="monhelp"><b>Such dir eine neue Merkhilfe aus</b>
+    <span class="small">„${esc(card.en)}“ war an drei Tagen falsch. Die alte Merkhilfe hat nicht gereicht.</span>
+    ${list.length > 1 || (list.length && card.mo) ? `<div class="choices">${list.map(([x, i]) => `<button type="button" class="choice${cur === x ? " right" : ""}" data-mi="${i}">${gmark(x[2])}</button>`).join("")}</div>` : ""}
+    <label class="small" for="ownmn">Oder schreib deine eigene:</label>
+    <textarea id="ownmn" rows="2" maxlength="200" placeholder="Meine Merkhilfe …">${esc(card.mo || "")}</textarea>
+    <button type="button" class="btn small" id="mnsave">Merkhilfe speichern</button></div>`;
+}
+function bindNewMnemonic(card) {
+  $$(".monhelp .choice").forEach(b => b.onclick = () => {
+    card.mnp = +b.dataset.mi; delete card.mo; save();
+    $$(".monhelp .choice").forEach(x => x.classList.toggle("right", x === b)); toast("Diese Merkhilfe kommt ab jetzt.");
+  });
+  $("#mnsave").onclick = () => {
+    const t = $("#ownmn").value.trim(); if (!t) return;
+    card.mo = t.slice(0, 200); delete card.mnp; save();
+    $$(".monhelp .choice").forEach(x => x.classList.remove("right")); toast("Deine Merkhilfe ist gespeichert.");
+  };
+}
+// Zweiter Fehlertag bei einem Wort, das noch nie saß: noch einmal ganz ansehen, dann in Teilen schreiben
+function renderAgain(id) {
+  const card = S.cards.find(c => c.id === id);
+  if (!card) { R.queue.shift(); return renderCard(); }
+  const word = tileTarget(card.en), hot = hardPart(card, word), m = myMnemonic(card) || (card.mn && (card.mn.find(x => x[0] === "b") || card.mn[0]));
+  app.replaceChildren(h(`${roundHead()}
+    <div class="icard" id="icard">
+      <div class="spread"><span class="eyebrow">Noch einmal ganz ansehen</span>
+        ${canHear() ? `<button class="speak" id="hear">${ICON.speaker}Anhören</button>` : ""}</div>
+      <p class="muted small">Dieses Wort war an zwei Tagen falsch. Schau es dir in Ruhe noch einmal an.</p>
+      <div class="q">${hot ? spellHtml(word, hot, "spellq") : esc(card.en)}</div>
+      <p class="pde">${esc(card.de)}</p>
+      ${card.ex ? `<div class="extra"><i>${esc(card.ex)}</i></div>` : ""}
+      ${m ? mnemonicHtml(m, word) : ""}
+      <p class="muted small" style="text-align:center">${hot ? "Gleich schreibst du es in Teilen." : "Gleich kommt es noch einmal."}</p>
+      <button class="btn wide" id="next">Hab ich mir angeschaut</button>
+    </div>`));
+  bindQuit(); playMnemo($("#icard"));
+  if (canHear()) { $("#hear").onclick = () => say(card.en); say(card.en); }
+  $("#next").onclick = () => { R.queue.shift(); if (hot && L().code && !/^\s*$/.test(word)) R.queue.unshift(`t|${id}|1`); renderCard(); };
+  $("#next").focus({ preventScroll: true });
+}
+// Schwere Stelle für das Schreiben in Teilen: aus der Schreib-Eselsbrücke, sonst eine typische Stelle (Doppelbuchstaben, Vokalpaare, gh, th …)
+function hardPart(card, word) {
+  if (word.length < 4 || word.length > 24) return null;
+  const hs = hotSpot(card, word); if (hs) return hs;
+  const re = /(.)\1|[aeiouyàâäéèêëîïôöùûüœáíóúñ]{2,}|gh|ph|th|ch|ck|qu|gn|wh|kn|wr|mb|sch/gi;
+  let m, best = null;
+  while ((m = re.exec(word))) { if (m.index > 0 || !best) { best = { at: m.index, len: m[0].length }; if (m.index > 0) break; } }
+  return best || { at: Math.floor(word.length / 3), len: 2 };
+}
+// Schreiben in Teilen: 1 = nur die schwere Stelle fehlt, 2 = die zweite Hälfte fehlt. Danach kommt das ganze Wort wie gewohnt.
+function renderParts(item) {
+  const [, id, st] = item.split("|"), step = +st, card = S.cards.find(c => c.id === id);
+  const word = card && tileTarget(card.en), hot = card && hardPart(card, word);
+  if (!hot) { R.queue.shift(); return renderCard(); }
+  const at = step === 1 ? hot.at : Math.ceil(word.length / 2), len = step === 1 ? hot.len : word.length - at, right = word.slice(at, at + len);
+  const gap = `<span class="spotgap" id="gap">${"_".repeat(len).split("").join(" ")}</span>`;
+  app.replaceChildren(h(`${roundHead()}
+    <div class="icard" id="icard">
+      <div class="spread"><span class="eyebrow">In Teilen schreiben · ${step === 1 ? "die schwere Stelle" : "das halbe Wort"}</span></div>
+      <p class="pde">${esc(card.de)}</p>
+      <div class="q spotword">${esc(word.slice(0, at))}${gap}${esc(word.slice(at + len))}</div>
+      <form id="f" autocomplete="off"><input class="answer" id="ans" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="${len + 3}" placeholder="nur die Lücke …" aria-label="Fehlende Buchstaben">
+      ${accKeys().length ? `<div class="frkeys acckeys">${accKeys().map(c => `<button type="button" data-c="${c}">${c}</button>`).join("")}</div>` : ""}
+      <button class="btn wide" type="submit" style="margin-top:12px">Prüfen</button></form><div id="fb"></div>
+    </div>`));
+  bindQuit();
+  const inp = $("#ans"); setTimeout(() => inp.focus({ preventScroll: true }), 50);
+  $$("#f .acckeys button").forEach(b => b.onclick = () => { const p = inp.selectionStart ?? inp.value.length; inp.value = inp.value.slice(0, p) + b.dataset.c + inp.value.slice(inp.selectionEnd ?? p); inp.focus(); inp.setSelectionRange(p + 1, p + 1); });
+  $("#f").onsubmit = e => {
+    e.preventDefault(); if (!inp.value.trim()) return;
+    tick(); const ok = inp.value.trim().toLowerCase() === right.toLowerCase();
+    inp.disabled = true; $$("#f button").forEach(b => b.hidden = true);
+    $("#gap").textContent = right; $("#gap").classList.add(ok ? "ok" : "no");
+    R.queue.shift();
+    if (ok && step === 1) R.queue.unshift(`t|${id}|2`);
+    else if (!ok) R.queue.unshift(item);
+    sound(ok ? "good" : "bad"); if (ok) addXp(4);
+    $("#fb").replaceChildren(h(`<div class="feedback ${ok ? "good" : "bad"}"><strong>${ok ? "Genau!" : "Noch nicht."}</strong>
+      <span class="fbtext">${ok ? (step === 1 ? "Jetzt fehlt mehr." : "Ein paar Karten später schreibst du das ganze Wort.") : `Richtig ist: ${spellHtml(word, { at, len }, "sol mword")}`}</span></div>
+      <button class="btn wide${ok ? " auto" : ""}" id="next" style="margin-top:12px">Weiter</button>`));
+    if (canHear()) say(card.en);
+    save(); nextButton(ok);
+  };
 }
 // Nach einer richtigen Antwort geht es von selbst weiter; wer in die Rückmeldung tippt, hält an.
 function nextButton(auto) {
@@ -3998,24 +4153,28 @@ function showMilestone(m) {
 }
 
 // ---------- Wortmonster: Wörter, die oft danebengehen, werden zu kleinen Monstern ----------
-// Jedes Fach weiter kostet das Monster ein Herz, in Fach 3 ist es besiegt und es gibt ein goldenes Päckchen.
+// Ein Wort wird zum Monster, wenn es an drei verschiedenen Tagen falsch war (card.fx.n, Hilfe nach Fehlern).
+// Jeder Tag, an dem es gleich richtig ist, kostet das Monster ein Herz. Nach drei Tagen ist es besiegt und es gibt ein goldenes Päckchen.
 const MONSTER_MISS = 3;
-function monsters() { return S.monsters || (S.monsters = {}); }        // Karten-id: { b: Tag geboren, s: Tag besiegt }
+function monsters() { return S.monsters || (S.monsters = {}); }        // Karten-id: { b: Tag geboren, s: Tag besiegt, k: richtige Tage, kd: letzter richtiger Tag }
 function isMonster(c) { const m = monsters()[c.id]; return !!m && !m.s; }
+function monK(c) { const m = monsters()[c.id]; return m ? Math.min(3, m.k || 0) : 0; }
 function wakeMonster(c) {
-  if ((c.miss || 0) < MONSTER_MISS || c.level >= 3 || monsters()[c.id]) return false;
-  monsters()[c.id] = { b: dayKey(), s: 0 }; return true;
+  const m = monsters()[c.id];
+  if (!c.fx || c.fx.n < MONSTER_MISS || (m && !m.s) || (m && m.s >= c.fx.d)) return false;
+  monsters()[c.id] = { b: dayKey(), s: 0, k: 0 }; return true;
 }
 // aus answered(): merkt sich, was in dieser Runde mit Monstern passiert ist
 function monsterHit(card, from, to, result, moved) {
   if (!R) return;
   R.mon = R.mon || [];
   if (result === "bad") { if (wakeMonster(card)) R.mon.push({ id: card.id, born: true }); return; }
-  const m = monsters()[card.id];
-  if (!m || m.s || !moved || to <= from) return;
-  const slain = to >= 3;
-  if (slain) { m.s = dayKey(); earnPack({ up: 6, sat: 2 }, true); }
-  R.mon = R.mon.filter(x => x.id !== card.id); R.mon.push({ id: card.id, from, to, slain });
+  const m = monsters()[card.id], dk = dayKey();
+  if (!m || m.s || !moved || result !== "good" || m.kd === dk) return;
+  const k0 = m.k || 0; m.k = k0 + 1; m.kd = dk;
+  const slain = m.k >= 3;
+  if (slain) { m.s = dk; earnPack({ up: 6, sat: 2 }, true); }
+  R.mon = R.mon.filter(x => x.id !== card.id); R.mon.push({ id: card.id, from: k0, to: m.k, slain });
 }
 function monsterSvg(id) {
   let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -4037,8 +4196,8 @@ function monsterSvg(id) {
     <path d="M12 60Q2 56 4 46" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M88 60Q98 56 96 46" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round"/>
   </g></svg>`;
 }
-function monsterHtml(c, cls = "", lv = c.level) {
-  const hearts = Math.max(0, 3 - lv);
+function monsterHtml(c, cls = "", k = monK(c)) {
+  const hearts = Math.max(0, 3 - k);
   return `<div class="mon ${cls}" aria-label="Wortmonster ${esc(c.en)}, noch ${hearts} ${hearts === 1 ? "Herz" : "Herzen"}">
     ${monsterSvg(c.id)}<span class="mon-hp" aria-hidden="true">${"♥".repeat(hearts)}<i>${"♥".repeat(3 - hearts)}</i></span><b class="mon-w">${esc(c.en)}</b></div>`;
 }
@@ -4048,17 +4207,17 @@ function monsterCard() {
   if (!act.length && !slain) return "";
   return `<section class="panel moncard">
     <div class="spread"><h2>Wortmonster</h2><span class="muted small">${slain} besiegt</span></div>
-    ${act.length ? `<div class="monrow">${act.slice(0, 6).map((c, i) => monsterHtml(c, "", c.level).replace('class="mon ', `style="--d:${i * .37}s" class="mon `)).join("")}</div>
+    ${act.length ? `<div class="monrow">${act.slice(0, 6).map((c, i) => monsterHtml(c, "").replace('class="mon ', `style="--d:${i * .37}s" class="mon `)).join("")}</div>
       ${act.length > 6 ? `<p class="muted small">… und noch ${act.length - 6} weitere.</p>` : ""}` : `<p class="moncheer">🏆 Alle Monster besiegt!</p>`}
-    <p class="muted small">Diese Wörter gehen oft daneben. Jedes Mal, wenn eins ein Fach weiterkommt, verliert sein Monster ein Herz. In Fach 3 ist es besiegt, dafür gibt es ein goldenes Päckchen.</p>
+    <p class="muted small">Diese Wörter waren an drei Tagen falsch. An jedem Tag, an dem du eins gleich richtig weißt, verliert sein Monster ein Herz. Nach drei Tagen ist es besiegt, dafür gibt es ein goldenes Päckchen.</p>
   </section>`;
 }
 function monsterSummary() {
   if (!R || !R.mon || !R.mon.length) return "";
   return `<div class="monsum">${R.mon.map(x => { const c = S.cards.find(k => k.id === x.id); if (!c) return "";
-    if (x.born) return `<div class="monline">${monsterHtml(c, "born")}<span><b>Ein Wortmonster ist aufgetaucht!</b><span class="small">„${esc(c.en)}“ ging oft daneben. Bring es bis Fach 3, dann besiegst du es.</span></span></div>`;
+    if (x.born) return `<div class="monline">${monsterHtml(c, "born")}<span><b>Ein Wortmonster ist aufgetaucht!</b><span class="small">„${esc(c.en)}“ war an drei Tagen falsch. Weißt du es an drei Tagen gleich richtig, ist es besiegt.</span></span></div>`;
     if (x.slain) return `<div class="monline">${monsterHtml(c, "slain", x.from)}<span><b>Monster besiegt!</b><span class="small">„${esc(c.en)}“ sitzt jetzt. Dafür gibt es ein goldenes Päckchen.</span></span></div>`;
-    return `<div class="monline">${monsterHtml(c, "hit", x.from).replace(/<span class="mon-hp"[^]*?<\/span>/, `<span class="mon-hp" aria-hidden="true">${"♥".repeat(3 - x.to)}<i class="lost">${"♥".repeat(x.to - x.from)}</i><i>${"♥".repeat(x.from)}</i></span>`)}<span><b>Treffer!</b><span class="small">„${esc(c.en)}“ ist jetzt in Fach ${x.to}. Noch ${3 - x.to} ${3 - x.to === 1 ? "Herz" : "Herzen"}.</span></span></div>`;
+    return `<div class="monline">${monsterHtml(c, "hit", x.from).replace(/<span class="mon-hp"[^]*?<\/span>/, `<span class="mon-hp" aria-hidden="true">${"♥".repeat(3 - x.to)}<i class="lost">${"♥".repeat(x.to - x.from)}</i><i>${"♥".repeat(x.from)}</i></span>`)}<span><b>Treffer!</b><span class="small">„${esc(c.en)}“ war heute gleich richtig, Tag ${x.to} von 3. Noch ${3 - x.to} ${3 - x.to === 1 ? "Herz" : "Herzen"}.</span></span></div>`;
   }).join("")}</div>`;
 }
 

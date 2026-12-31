@@ -674,6 +674,12 @@ body.weltopen .confetti{z-index:60}
 .cloze .clozegap{display:inline-block;color:var(--accent,#E07A00);letter-spacing:.05em}
 .speak.bighear{font-size:1.1rem;padding:12px 20px}
 .pair{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,#FFD43B 25%,transparent)}
+/* Wortmonster: neue Merkhilfe aussuchen oder selbst schreiben */
+.monhelp{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,#9B5DE5 14%,transparent);text-align:left}
+.monhelp .choices{grid-template-columns:1fr}
+.monhelp .choice{text-align:left;font-size:.95rem}
+.monhelp textarea{font:inherit;width:100%;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);resize:vertical}
+.monhelp .btn{align-self:flex-start}
 .exambar{height:10px;margin:8px 0 4px}
 .mocknote{font-weight:700;font-size:1.1rem}
 /* Startkacheln: Sprache wählen */

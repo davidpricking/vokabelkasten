@@ -96,6 +96,21 @@ await test("Alter Spielstand (vor der Sprachtrennung) wird übernommen", async (
   ok(s && s.xp === 120, "Punkte übernommen");
 });
 
+await test("Alter Spielstand (Schema 2) mit Wortmonster: Hilfe nach Fehlern übernimmt ihn", async ({ page }) => {
+  await page.goto(URL0);
+  await page.evaluate(() => {
+    localStorage.clear();
+    const cards = [["dog", "Hund", 4], ["cat", "Katze", 1], ["house", "Haus", 0]].map(([en, de, level], i) => ({ id: "c" + i, en, de, unit: "Unit 1", level, due: 0, miss: 5 }));
+    localStorage.setItem("vokabelkasten.v1", JSON.stringify({ schema: 2, name: "Alt", onboarded: true, cards, xp: 50, monsters: { c1: { b: "2026-12-01", s: 0 } } }));
+  });
+  await page.reload();
+  await page.waitForTimeout(500);
+  const s = await langState(page);
+  ok(s && s.cards.length === 3 && s.cards[0].top === 4 && s.cards[1].top === 1 && !("top" in s.cards[2]), "höchstes Fach aus dem jetzigen Fach übernommen");
+  ok(s && s.cards.every(c => !c.fx) && s.monsters && s.monsters.c1 && !s.monsters.c1.s, "keine erfundenen Fehlertage, altes Monster bleibt");
+  ok(s && !s.monsters.c0 && !s.monsters.c2, "alte Fehlerzahl allein macht kein neues Monster");
+});
+
 await test("Speichern scheitert: Warnung erscheint und geht wieder weg", async ({ page }) => {
   await onboard(page, 0);
   await page.evaluate(() => {
@@ -136,7 +151,7 @@ await test("Sicherung einspielen: prüfen, nachfragen, vorher sichern", async ({
   await page.waitForSelector("#go, .hero", { timeout: 8000 });
   await page.waitForTimeout(300);
   const s = JSON.parse((await store(page))["vokabelkasten.sprache.en"] || "null");
-  ok(s && s.cards.length === 30 && s.xp === 77 && s.schema === 2, "Sicherung ist eingespielt, mit Schema-Nummer");
+  ok(s && s.cards.length === 30 && s.xp === 77 && s.schema === 3, "Sicherung ist eingespielt, mit Schema-Nummer");
   ok(/HALLO, TESTKIND/i.test(await page.textContent("#app")), "App öffnet den eingespielten Stand");
 });
 
