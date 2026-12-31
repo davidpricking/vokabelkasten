@@ -53,3 +53,23 @@ WAND = [[.99995, 0, .01023], [.00039, .99926, -.03837], [-.01022, .03837, .99921
 BILDER['nd-gericht'] = dict(feld=(-6.5, 6.5, 0, 17.2), pm=88, scan=dict(kennung='67107732', R=WAND, z0=.412, px=[(-.95, .15), (6.88, 6.0)], m=[(-6.45, 6.94), (6.45, 17.0)], tz=1.68),
    kopie=[(-6.5, 6.5, .5, 1.95, (1, 0), (1, 1.32)), (-6.5, 6.5, 0, .52, (1, 0), (.02, 3.14)), (-2.46, -.32, 0, 2.15, (1, 0), (1, 2.5)), (.54, 2.74, 0, 2.15, (1, 0), (1, 2.5)), (-.3, .52, 0, 2.05, (1, 0), (.1, 2.75))],
    aussen=spitz(0, 12.7, 0, 7.55, .8), tief=3.6, licht=1.1, ausgleich=.5, bunt=.5, netzweite=.075)
+
+# Saint-Étienne-du-Mont, Fassade über dem Portal (das Portalgeschoss selbst ist ein 3D-Scan, tools/scan-netz). Meter: x von der Mitte, y über dem Pflaster, z = 0 an der Wand des Portals.
+# Maße: Scan und IGN-Laserhöhen (Spitze des Giebels 35,2 m, Kreuz 37,5 m). „flach“ legt die Gesimse und Rücklagen Schicht für Schicht übereinander.
+import math
+E = lambda t: foto('saint-etienne-gross', t); gr = lambda k, L: [(x * k, y * k) for x, y in L]; kreis = lambda x, y, r, n=48, q=1: [(x + math.cos(2 * math.pi * i / n) * r * q, y + math.sin(2 * math.pi * i / n) * r) for i in range(n)]
+R4 = lambda a, b, c, d: [(a, c), (b, c), (b, d), (a, d)]; beid = lambda P, z: [(P, z), ([(-x, y) for x, y in P], z)]
+nische = lambda x, w, y0, ys: [(x - w / 2, y0), (x + w / 2, y0)] + [(x + math.cos(math.pi * i / 16) * w / 2, ys + math.sin(math.pi * i / 16) * w / 2) for i in range(17)]
+dreieck = lambda e: [(-7.02 + 2.35 * e, 12.2 + e * .3), (7.08 - 2.35 * e, 12.2 + e * .3), (7.08 - 2.35 * e, 12.44 + e * .02), (0, 15.72 - e * 1.02), (-7.02 + 2.35 * e, 12.44 + e * .02)]
+segment = lambda e: [(-6.82 + e * 1.5, 20.95), (6.82 - e * 1.5, 20.95)] + [((9.05 - e) * math.sin(w), 15.1 + (9.05 - e) * math.cos(w) - .12 * math.sin(math.pi * min(1, abs(9.05 * math.sin(w)) / 6.82))) for i in range(41) for w in [(1 - i / 20) * math.acos(min(1, 5.85 / (9.05 - e)))]]
+BILDER.update({
+ 'et-dreieck': dict(feld=(-7.4, 7.4, 11.7, 15.95), pm=130, px=gr(4387 / 1600, [(68, 398), (1590, 378), (803, 28), (830, 533)]), m=[(-7.25, 12.3), (7.25, 12.3), (0, 15.72), (0, 10.89)],
+   fotos=[dict(foto=E('*Fassade_Giebel*'))], aussen=[(-6.6, 11.7), (6.6, 11.7), (6.6, 12.1), *dreieck(0)[1:4], dreieck(0)[4], dreieck(0)[0], (-6.6, 12.1)], tief=0, z=(-.1, 2), amp=.3, sigma=.5, netz=700, licht=.7, ausgleich=.4, netzweite=.05,
+   flach=[(R4(-7.4, 7.4, 11.7, 16), .75), (R4(-6.9, 6.9, 11.95, 12.3), 1.15), (dreieck(0), 1.55), (dreieck(.38), 1.3), (dreieck(.6), .95), (dreieck(.8), .55)]),
+ 'et-rose': dict(feld=(-7.2, 7.2, 13.7, 24.4), pm=130, px=gr(4536 / 1600, [(212, 985), (1345, 960), (210, 522), (1350, 490)]), m=[(-6.0, 15.33), (5.62, 15.33), (-6.0, 20.11), (5.62, 20.11)],
+   fotos=[dict(foto=E('*Fassade_Rosette*'))], aussen=[(-6.5, 13.7), (6.5, 13.7), (6.5, 20.4), *segment(0)[1:], segment(0)[0], (-6.5, 20.4)], tief=0, z=(-.9, 1.5), amp=.26, sigma=.45, netz=900, licht=.8, ausgleich=.4, netzweite=.055,
+   flach=[(R4(-7.2, 7.2, 13.7, 24.4), -.25), *beid(R4(2.85, 6.05, 13.7, 20.6), .1), *beid(R4(2.6, 6.4, 13.7, 14.55), .3), *beid(nische(4.32, 1.75, 16.05, 18.6), -.28), (R4(-2.6, 2.6, 15.55, 16.1), .3), (segment(0), .95), (segment(.42), .6), (segment(.72), .0), *beid(R4(2.35, 6.5, 20.45, 20.75), .55), *beid(R4(2.2, 6.85, 20.72, 21.02), .95), (kreis(0, 18.9, 2.62), .02), (kreis(0, 18.9, 2.4), -.25), (kreis(0, 18.9, 2.13), -.5)]),
+ 'et-spitz': dict(feld=(-6.5, 6.5, 23.0, 35.6), pm=100, px=gr(3278 / 1145, [(250, 851), (927, 823), (599, 190), (593, 600)]), m=[(-5.82, 24.07), (5.82, 24.07), (0, 35.19), (0, 28.14)],
+   fotos=[dict(foto=E('*Fassade_6*'))], aussen=[(-5.85, 23), (5.9, 23), (6.02, 25.9), (6.02, 26.55), (4.75, 26.6), (4.8, 26.85), (.35, 35.2), (-.35, 35.2), (-4.75, 26.85), (-4.7, 26.55), (-5.85, 26.45)], tief=0, z=(-1.3, .7), amp=.18, sigma=.4, netz=900, licht=.9, ausgleich=.4, netzweite=.06,
+   flach=[(R4(-6.5, 6.5, 23, 35.6), -.35), *beid(R4(2.35, 6.1, 23, 25.55), 0), *beid(R4(2.15, 6.3, 25.5, 25.92), .35), (R4(-.8, .8, 24.6, 25.9), -.1), *beid([(4.45, 26.6), (4.95, 26.65), (.38, 35.2), (0, 35.2)], -.1), *beid(R4(1.4, 1.95, 26.2, 30), -.2), ([(-2, 29.95), (2, 29.95), (1.2, 30.75), (0, 31.0), (-1.2, 30.75)], 0), (kreis(0, 28.14, 1.3, 40, .82), -.2), (kreis(0, 28.14, 1.12, 40, .76), -.75)]),
+})

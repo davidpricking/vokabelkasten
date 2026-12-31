@@ -1,6 +1,7 @@
 // Kirchen des Quartier Latin, am Louvre und im Marais, gebaut aus Steinbau- und Formenkasten. Maße aus den Laserdaten des IGN.
 import { formen } from "./formen.js";
 import { steinbau } from "./steinbau.js";
+import { etiennefront, FRONT } from "./etiennefront.js";
 export function kirchen(W) {
   const { alsWahrzeichen, lege, figur, zusatz, metall, neu, platte, leiste, fenster, bogen, wandstueck, korpus, dachfl, kirchenglas } = formen(W), PI = Math.PI;
 
@@ -15,8 +16,8 @@ export function kirchen(W) {
   // ---------- Saint-Étienne-du-Mont: Schauseite mit drei Giebeln, schlanker Glockenturm, Strebebögen, Chorumgang ----------
   // Achsen: u von der Schauseite zum Chor, v nach Süden; Ursprung in der Mitte der Schauseite
   function etienne(mk) {
-    const K = steinbau(W, { ganz: 1, stein: "#F3EBD9" }); K.Ab(); const S = neu(), G = neu(), D = Object.assign(neu(), { k: K.ST }), { quad, box, dreh } = K;
-    const M = -5, uf = v => .95 - .2125 * v, gs = (w, y0, ys, teile = 2, x = 0) => ({ x, w, y0, ys, teile, art: "s" });
+    const K = steinbau(W, { ganz: 1, stein: "#E9DABD" }); K.Ab(); const S = neu(), G = neu(), D = Object.assign(neu(), { k: K.ST }), { quad, box, dreh } = K;
+    const M = -5, uf = v => .5 - .119 * (v + 5.56), gs = (w, y0, ys, teile = 2, x = 0) => ({ x, w, y0, ys, teile, art: "s" });
     const spitze = (u, v, y, h, r = .28) => { dreh(S, u, v, [[r * 1.3, y], [r * 1.3, y + h * .32], [r * 1.6, y + h * .36], [r, y + h * .42], [r * .45, y + h * .82], [r * .75, y + h * .86], [0, y + h]], 6, 1.02); };
     // Mittelschiff mit Obergadenfenstern und vieleckigem Chorschluss
     const R1 = 6.6, C = [54, M], rund = (r, n, y) => [...Array(n + 1)].map((_, i) => { const w = PI * i / n; return [C[0] + Math.sin(w) * r, C[1] + Math.cos(w) * r]; });
@@ -50,24 +51,11 @@ export function kirchen(W) {
       for (let k = 0; k < 8; k++) { const w = (k + .5) * PI / 4; dreh(S, c[0] + Math.cos(w) * 1.75, c[1] + Math.sin(w) * 1.75, [[.3, 43], [.3, 43.6], [.2, 43.7], [.2, 47], [.32, 47.3]], 6, 1); } dreh(S, c[0], c[1], [[1.1, 43], [1.1, 47.3]], 8, .5); dreh(S, c[0], c[1], [[1.9, 47.2], [2.25, 47.4], [2.25, 47.8], [1.9, 47.9]], 16, 1.05); dreh(D, c[0], c[1], [[1.95, 47.9], [1.85, 48.7], [1.3, 49.8], [.6, 50.4], [.55, 51.2], [.75, 51.3], [.4, 52], [.08, 52.5], [.05, 54]], 12);
       dreh(S, c[0] + 3.1, c[1] - 2.9, [[1.25, 0], [1.25, 45], [1.5, 45.2], [1.5, 45.6], [1.2, 45.7]], 12, 1); dreh(D, c[0] + 3.1, c[1] - 2.9, [[1.4, 45.6], [1.1, 46.6], [.4, 47.4], [.05, 48.4]], 12); }
     // Kapelle links vom Turm
-    { const P = [[uf(-16.4) + 1.2, -16.4], [13.6, -16.4], [13.6, -24.2], [uf(-24.2) + 1.2, -24.2]]; korpus(K, S, G, P, 0, 14.6, (i, L) => i === 0 ? null : i === 3 ? [gs(2.4, 5, 9.4, 2, L / 2)] : [gs(2.2, 5, 9.4, 2, L / 2)], { dazu: (q, L) => { box(q, -.2, L + .2, 14.2, 14.7, 0, .35, 1.05); for (const x of [0, L]) box(q, x - .4, x + .4, 0, 13, 0, .6, 1, "hu"); } }); const m = [10, 18, -20.3]; for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; dachfl(K, D, [a[0], 14.7, a[1]], [b[0], 14.7, b[1]], m); } }
-    // Schauseite: Portal mit Säulen und Dreiecksgiebel, Rose unter Segmentgiebel, hoher Spitzgiebel
-    { const q = neu(), g = neu(), rose = { w: 5, ys: 15.4, art: "o", speichen: 12, rand: .4, tief: .7 }, oval = { w: 1.9, ys: 27.4, art: "o", speichen: 6, tief: .5 }, tor = { w: 2.7, y0: 0, ys: 4.9, art: "r" }, sf = [{ x: -9.4, w: 2, y0: 9.4, ys: 13.4, art: "s", teile: 2 }, { x: 10.9, w: 2.4, y0: 9, ys: 12.8, art: "s", teile: 2 }], st = [{ x: 10.9, w: 1.7, y0: 0, ys: 3.4, art: "r" }, { x: -9.4, w: 1.6, y0: 0, ys: 3.4, art: "r" }];
-      const U = [[-12, 0], [14.9, 0], [14.9, 16.2], [7.4, 21.4], [7.4, 24.4], [6.2, 25.2], [.5, 35], [-.5, 35], [-6.2, 25.2], [-7.4, 24.4], [-7.4, 21.4], [-12, 18.4]]; platte(K, q, U, -1.2, 0, 1, [rose, oval, tor, ...sf, ...st].map(bogen), { beid: 1, tief: .7 }); for (const f of [rose, oval, ...sf]) fenster(K, q, g, f);
-      const holz = [.42, .27, .18]; for (const t of [tor, ...st]) { const x = t.x || 0; box(q, x - t.w / 2, x + t.w / 2, 0, t.ys + t.w / 2, -1, -.62, holz, "hu"); box(q, x - .04, x + .04, .2, t.ys, -.62, -.56, .3, "hu"); for (const s of [-1, 1]) for (let k = 0; k < 3; k++) box(q, x + s * t.w / 4 - t.w * .17, x + s * t.w / 4 + t.w * .17, .4 + k * t.ys / 3, .4 + (k + .82) * t.ys / 3, -.62, -.55, [.5, .33, .22], "hu"); leiste(K, q, bogen(t).slice(1), .3, 0, .16, 1.06, false); }
-      for (let k = 0; k < 4; k++) box(q, -5.6 - k * .35, 5.6 + k * .35, 0, .72 - k * .18, 0, 1.9 + k * .38, .98, "hu");
-      // Säulen mit Bossenringen, Gebälk, Giebelrelief
-      for (const x of [-4.7, -2.6, 2.6, 4.7]) { box(q, x - .62, x + .62, .7, 1.7, .1, 1.5, 1.03, "hu"); dreh(q, x, .85, [[.55, 1.7], [.46, 1.95], [.44, 6.5], [.55, 6.7], [.7, 7.15]], 12, 1.04); for (const y of [2.5, 3.6, 4.7, 5.8]) dreh(q, x, .85, [[.44, y], [.54, y + .05], [.54, y + .5], [.44, y + .55]], 12, 1.08); box(q, x - .66, x + .66, 7.1, 7.35, .15, 1.55, 1.05, "h"); }
-      box(q, -5.6, 5.6, 7.35, 7.9, 0, 1.45, 1.02); box(q, -5.6, 5.6, 7.9, 8.4, 0, 1.35, .96); box(q, -5.9, 5.9, 8.4, 8.75, 0, 1.75, 1.06); const dr = (w, y, h, z) => { platte(K, q, [[-w, y], [w, y], [0, y + h]], 0, z * .7, .96); leiste(K, q, [[w, y], [0, y + h], [-w, y]], .32, 0, z, 1.06, false); }; dr(5.6, 8.75, 2.5, 1.5);
-      const fg = (x, y, s, z = 1.05) => K.statue(q, x, z, y, s); for (const [x, s] of [[-1.9, .34], [-.9, .48], [0, .62], [.9, .48], [1.9, .34]]) fg(x, 8.8, s, 1.1); for (const x of [-3.65, 3.65]) { box(q, x - .6, x + .6, 2.6, 2.85, 0, .6, 1.05, "h"); fg(x, 2.85, .82, .3); leiste(K, q, bogen({ x, w: 1.2, y0: 2.9, ys: 5.3, art: "r" }).slice(1), .16, 0, .2, 1.05, false); }
-      // zweites Geschoss
-      for (const x of [-6.6, -3.9, 3.9, 6.6]) { box(q, x - .5, x + .5, 11.6, 19, 0, .4, 1.03, "hu"); box(q, x - .65, x + .65, 18.3, 19, 0, .55, 1.06, "h"); } box(q, -7.5, 7.5, 11.2, 11.65, 0, .5, 1.05); box(q, -7.5, 7.5, 19, 19.6, 0, .55, .98); box(q, -7.8, 7.8, 19.6, 20, 0, .9, 1.06); { const P = []; for (let i = 0; i <= 12; i++) { const s = 1 - i / 6; P.push([s * 5, 20 + 2.3 * Math.sqrt(1 - s * s * .97)]); } platte(K, q, P, 0, .5, .97); leiste(K, q, P, .32, 0, .95, 1.06, false); } for (const x of [-1.2, 0, 1.2]) fg(x, 20.1, x ? .36 : .5, .7); for (const s of [-1, 1]) { box(q, s * 5.25 - .6, s * 5.25 + .6, 13.2, 13.45, 0, .55, 1.05, "h"); fg(s * 5.25, 13.45, .8, .3); }
-      // Spitzgiebel
-      box(q, -7.6, 7.6, 24.2, 24.7, 0, .5, 1.05); leiste(K, q, [[7.4, 24.4], [6.2, 25.2], [.5, 35], [-.5, 35], [-6.2, 25.2], [-7.4, 24.4]], .4, -1.3, .45, 1.06, false); for (let i = 1; i < 9; i++) for (const s of [-1, 1]) { const t = i / 9; dreh(q, s * (6.2 - 5.7 * t + .55), -.3, [[.1, 25.2 + 9.8 * t], [.3, 25.5 + 9.8 * t], [.12, 25.9 + 9.8 * t], [0, 26 + 9.8 * t]], 5, 1.04); } for (const x of [-2.6, 2.6]) box(q, x - .35, x + .35, 24.7, 28.4, 0, .3, 1.03, "hu"); leiste(K, q, [[14.9, 16.2], [7.4, 21.4]], .4, -1.3, .4, 1.06, false); leiste(K, q, [[-7.4, 21.4], [-12, 18.4]], .4, -1.3, .4, 1.06, false); for (const [x, z] of [[14.5, 0], [-11.6, 0], [7, 0], [-7, 0]]) box(q, x - .5, x + .5, 0, Math.abs(x) > 10 ? 15.3 : 24.2, z, .5, 1.01, "hu");
-      dreh(q, 0, -.4, [[.4, 35], [.25, 35.4], [.5, 35.7], [.12, 36.2], [0, 36.3]], 8, 1.05); box(q, -.07, .07, 36.1, 37.7, -.47, -.33, .5, ""); box(q, -.5, .5, 36.95, 37.1, -.47, -.33, .5, ""); box(q, -12, 14.9, 0, 1, 0, .25, .96, "hu"); const w = PI / 2 + Math.atan(.2125), O = [uf(M), M]; lege(q, S, O, w); lege(g, G, O, w); for (const [x, y] of [[14.6, 16.2], [-7.2, 24.4], [7.2, 24.4]]) spitze(O[0] + Math.cos(w) * x, O[1] + Math.sin(w) * x, y, 3.4, .34); }
+    { const P = [[3.6, -16.4], [13.6, -16.4], [13.6, -23.2], [6.4, -22.4]]; korpus(K, S, G, P, 0, 14.6, (i, L) => i === 0 || i === 3 ? null : [gs(2.2, 5, 9.4, 2, L / 2)], { dazu: (q, L) => { box(q, -.2, L + .2, 14.2, 14.7, 0, .35, 1.05); for (const x of [0, L]) box(q, x - .4, x + .4, 0, 13, 0, .6, 1, "hu"); } }); const m = [10, 18, -20.3]; for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; dachfl(K, D, [a[0], 14.7, a[1]], [b[0], 14.7, b[1]], m); } }
     // in die Welt drehen
     const w = 13.2 * PI / 180, o = [335 - mk.x, -60 - mk.z], A = K.A, GL = neu(); lege(S, A.stein, o, w); lege(D, A.dach, o, w); lege(G, GL, o, w);
-    const g = alsWahrzeichen(K, 54); zusatz(K, g)(GL, kirchenglas()); return g; }
+    const F = etiennefront(W, K), fo = [FRONT.x - mk.x, FRONT.z - mk.z], FS = neu(), FG = neu(); F.baue(FS, FG, A.dach, fo, FRONT.w);
+    const g = alsWahrzeichen(K, 54), glas = kirchenglas(), dazu = zusatz(K, g); dazu(GL, glas); dazu(FS, F.stein()); dazu(FG, F.glas()); const tick = F.bilder(g, fo, FRONT.w); g.userData.tick = (t, nacht, std, kamera) => tick(kamera, glas.emissiveIntensity / 1.7); return g; }
 
   // ---------- Val-de-Grâce: barocke Kuppelkirche; Achsen: u von der Schauseite zum Chor, v nach Süden, Ursprung unter der Kuppel ----------
   function valdegrace(mk) {

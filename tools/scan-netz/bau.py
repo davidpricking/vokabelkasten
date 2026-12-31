@@ -55,7 +55,15 @@ def michel():
     # Zugedeckte Lücken: Böden der Becken kommen weg (dort steht Wasser), alles andere bekommt die Farbe der Umgebung
     return dict(kennung='eaf9fe64', M=M, richten=richten, hell=lambda V: np.ones(len(V)), boden=0., stein=[196, 176, 150], teile=T, stadt=dict(stufen=[90000, 18000], bild=4096), flach=True, bronze=True, ton=(0., [1.12, 1.10, 1.06]),
                 falsch=lambda m, n, L: np.zeros(len(m), bool), glatt=lambda m, n: np.zeros(len(m), bool), weg=lambda m, n, e: (m[:, 1] < 4.6) & (m[:, 2] > .2) & (n[:, 1] > .25) | (m[:, 2] > .98) & (m[:, 1] < 2.2) | (np.abs(m[:, 0]) > 6.98) & (m[:, 1] < 18.4), stein_nur=lambda m: (m[:, 1] > 14.2) & (m[:, 1] < 15.6))
-BAUTEN = dict(arc=arc, michel=michel)
+def etienne():
+    # Portal von Saint-Étienne-du-Mont von Nicolas Diolez, CC BY 4.0. Lage: x nach rechts, y nach oben (0 = Pflaster), z aus der Wand heraus (0 = Wand). 1 Einheit = 1,12 m, abgeglichen mit den IGN-Laserhöhen
+    s = 1.12; M = np.c_[np.eye(3) * s, [-.06 * s, 0, 2.35 * s]]; INF = 99; X = dict(l=(-INF, -2.22), m=(-2.22, 2.22), r=(2.22, INF)); T = {}
+    for a in 'lmr': T['unten-' + a] = dict(k=(X[a], (0, 6.86), (-INF, INF)), n=42000, bild=2048); T['oben-' + a] = dict(k=(X[a], (6.86, INF), (-INF, INF)), n=60000 if a == 'm' else 45000, bild=3072 if a == 'm' else 2048)
+    # Treppe und Pflaster baut kirchen.js selbst, breiter als im Scan; dazu weg, was hinter der Wand und seitlich nur ausgefranst ist
+    def falsch(m, n, L): x, y, z = np.abs(m[:, 0]), m[:, 1], m[:, 2]; return (y < 1.36) & (z > .9) | (y < .5) | (z < -1.05) | (z < -.42) & (x > 5.6) | (x > 6.42) & (y < 10) & (z < .5) | (x > 6.44) | (x > 6.3) & (z < .25) | (y > 11.86) & (z < .2) | (n[:, 1] > .6) & (y < 1.36) & (z > .1)
+    return dict(kennung='6af08f6b', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=0., stein=[205, 192, 170], teile=T, stadt=dict(stufen=[80000, 14000], bild=4096), flach=True, bronze=True, ton=(0., [1.04, 1.02, .98]),
+                falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool), weg=lambda m, n, e: (m[:, 2] < -.3) & (e > .25))
+BAUTEN = dict(arc=arc, michel=michel, etienne=etienne)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):
