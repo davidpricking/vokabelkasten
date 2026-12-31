@@ -105,6 +105,28 @@ console.log("Sicherung prüfen");
   ok(fix.fixed >= 6, "Reparaturen werden gezählt");
 }
 
+console.log("Fehler nach Tagen");
+{
+  const F = L.fehlerTag;
+  let r = F(undefined, "bad", "2026-09-14");
+  ok(r.neu && r.stufe === 1 && r.fx.n === 1, "erster Fehler: Tag 1");
+  r = F(r.fx, "bad", "2026-09-14");
+  ok(!r.neu && r.fx.n === 1, "zweiter Fehler am selben Tag zählt nicht neu");
+  r = F(r.fx, "near", "2026-09-16");
+  ok(r.neu && r.stufe === 2, "Fehler an einem anderen Tag: Stufe 2 (auch ein Schreibfehler)");
+  r = F(r.fx, "good", "2026-09-17"); r = F(r.fx, "good", "2026-09-17");
+  ok(r.fx.k === 1, "richtig: ein Tag zählt nur einmal");
+  r = F(r.fx, "good", "2026-09-18");
+  ok(r.fx && r.fx.k === 2 && r.fx.n === 2, "zwei richtige Tage: Fehler bleiben gezählt");
+  ok(F(r.fx, "good", "2026-09-19").fx === null, "drei richtige Tage: Zählen beginnt von vorn");
+  ok(F(r.fx, "bad", "2026-09-19").fx.k === 0 && F(r.fx, "bad", "2026-09-19").stufe === 3, "Fehler setzt die richtigen Tage zurück, Stufe 3");
+  ok(F(undefined, "good", "2026-09-19").fx === null, "richtig ohne Fehler: nichts gespeichert");
+  const b = SP.checkBackup({ cards: [{ id: "a", en: "x", de: "y", level: 2, due: 0, top: 4, fx: { n: 2, d: "2026-09-14", k: 0, kd: "" }, mo: "Merk", mnp: 1 }, { id: "b", en: "x", de: "y", level: 2, due: 0, top: 9, fx: "kaputt", mo: 5, mnp: -1 }] });
+  const [c1, c2] = b.data.cards;
+  ok(c1.top === 4 && c1.fx.n === 2 && c1.mo === "Merk" && c1.mnp === 1, "Sicherung: gültige Fehler-Angaben bleiben");
+  ok(!("top" in c2) && !("fx" in c2) && !("mo" in c2) && !("mnp" in c2), "Sicherung: kaputte Fehler-Angaben werden entfernt");
+}
+
 console.log("Grammatik-Bausteine");
 {
   const g = L.grammatikBausteine;

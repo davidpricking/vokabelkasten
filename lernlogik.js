@@ -64,9 +64,23 @@
     for (const [l, lang] of Object.entries(gram || {})) for (const [id, t] of Object.entries(lang || {})) if (!Object.keys(((gcat || {})[l] || {})[id] || {}).length) n += wert(t && t.box);
     return n;
   }
+  // Fehler nach Tagen zählen (Hilfe nach Fehlern). fx = { n: Tage mit Fehler, d: letzter Fehlertag, k: richtige Tage seit dem letzten Fehler, kd: letzter richtiger Tag }
+  // Gezählt wird nur die erste Antwort eines Wortes in einer Runde. Ein zweiter Fehler am selben Tag zählt nicht neu.
+  // Nach drei richtigen Tagen beginnt das Zählen von vorn (fx: null). neu = heute ist ein neuer Fehlertag, stufe = wie vielter.
+  function fehlerTag(fx, result, dk) {
+    const f = Object.assign({ n: 0, d: "", k: 0, kd: "" }, fx || {});
+    if (result === "bad" || result === "near") {
+      const neu = f.d !== dk;
+      if (neu) { f.n++; f.d = dk; }
+      f.k = 0; f.kd = "";
+      return { fx: f, stufe: f.n, neu };
+    }
+    if (result === "good" && f.n && f.kd !== dk && f.d !== dk) { f.k++; f.kd = dk; if (f.k >= 3) return { fx: null, stufe: 0, neu: false }; }
+    return { fx: f.n ? f : null, stufe: f.n, neu: false };
+  }
   // Heute 0 Uhr (Ortszeit) zu einem Zeitpunkt
   function dayStart(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
 
-  const api = { DAY, INTERVAL, FACH_MAX, FW, fRecall, fIvl, fInit, fsrs, fachFor, gradeCard, restCard, isDue, dueOrder, dayStart, grammatikBausteine };
+  const api = { DAY, INTERVAL, FACH_MAX, FW, fRecall, fIvl, fInit, fsrs, fachFor, gradeCard, restCard, isDue, dueOrder, dayStart, grammatikBausteine, fehlerTag };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.LERN = api;
 })(typeof self !== "undefined" ? self : this);

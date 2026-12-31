@@ -4,8 +4,9 @@
 (function (root) {
   "use strict";
   // Schema-Nummer des Spielstands. Erhöhen, wenn sich das Format ändert, und in migrate() (app.js) einen Schritt ergänzen.
-  // 1 = Stand bis Dezember 2026 (ohne Nummer gespeichert), 2 = mit Nummer (2026-12-19).
-  const SCHEMA = 2;
+  // 1 = Stand bis Dezember 2026 (ohne Nummer gespeichert), 2 = mit Nummer (2026-12-19),
+  // 3 = Hilfe nach Fehlern (2026-12-31): je Wort top (höchstes erreichtes Fach), fx (Fehler nach Tagen), mo (eigene Merkhilfe), mnp (gewählte Merkhilfe).
+  const SCHEMA = 3;
   const MAX_DROP = 0.1;   // mehr als 10 % kaputte Wörter: Datei gilt als beschädigt
 
   const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
@@ -34,6 +35,10 @@
       ["st", "df", "seen", "ivl"].forEach(k => { if (k in c && !(num(c[k]) && c[k] > 0)) { delete c[k]; bad = true; } });
       ["ex", "unit", "lang"].forEach(k => { if (k in c && c[k] != null && typeof c[k] !== "string") { c[k] = String(c[k]); bad = true; } });
       if ("tags" in c && !Array.isArray(c.tags)) { delete c.tags; bad = true; }
+      if ("top" in c && !(Number.isInteger(c.top) && c.top >= 0 && c.top <= 7)) { delete c.top; bad = true; }
+      if ("fx" in c && !(isObj(c.fx) && Number.isInteger(c.fx.n) && c.fx.n >= 0 && typeof c.fx.d === "string")) { delete c.fx; bad = true; }
+      if ("mo" in c && typeof c.mo !== "string") { delete c.mo; bad = true; }
+      if ("mnp" in c && !(Number.isInteger(c.mnp) && c.mnp >= 0)) { delete c.mnp; bad = true; }
       if (bad) fixed++;
     });
     if (!isObj(d.log)) { if ("log" in d) fixed++; d.log = {}; }
