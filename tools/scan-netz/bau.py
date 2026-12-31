@@ -36,22 +36,51 @@ def arc():
     o = dict(kennung='f5096afb', M=M, dach=DACH, richten=richten, hell=hell, boden=BODEN, stein=[186, 183, 179], teile=T, stadt=dict(stufen=[130000, 24000], bild=4096),
                 falsch=lambda m, n, L: (m[:, 1] > 46.35) & (L > 172) | (m[:, 1] > 48.3) | (n[:, 1] > .3) & (m[:, 1] > 38.2) & (m[:, 1] < 40.35) | (np.abs(m[:, 0]) < 23.3) & (np.abs(m[:, 2]) < 12) & (m[:, 1] > 37.5) & (m[:, 1] < 40.2), glatt=lambda m, n: (n[:, 1] > .45) & ((m[:, 1] > 36) & (m[:, 1] < 40.6) | (m[:, 1] > 45.35) & (m[:, 1] < 46.35) | (m[:, 1] > 22.2) & (m[:, 1] < 23.6)))
     return o
-BAUTEN = dict(arc=arc)
+def michel():
+    # „Fontaine de Saint Michel - PBR“ von Dystopia, CC BY 4.0. Lage: x nach rechts, y nach oben (0 = Pflaster), z aus der Wand heraus. 1 Einheit = 1,5 m (26 m hoch)
+    s, mx = 1.5, 1.06; M = np.c_[np.eye(3) * s, [-mx, .30, 0]]; INF = 99
+    def richten(V, F, U, T, W, st):
+        m = W(); x = np.abs(m[:, 0]); k = (x < 7.02) | (m[:, 1] > 18.2) & (x < 7.2) | (m[:, 2] > 1.6) & (np.abs(m[:, 0]) < 8.3)
+        # Ausgefranste Reste, die michel.js selbst baut: Seiten der äußeren Säulen, zugedeckte Füße der Statuen, Seitenwände des Beckens
+        y, z = m[:, 1], m[:, 2]; c = np.where(m[:, 0] < 0, 6.66, 6.51); k &= ~((y > 6.75) & (y < 13.3) & ((x > c + .35) | (x > c) & (z < .05)))
+        k &= ~((y > 14.5) & (y < 15.02) & (z > -.12)) & ~((x > 4.2) & (z > 1.02) & (z < 4.75) & (y < 1.9))
+        # Das rechte Wandfeld neben dem Engel sah der Fotograf schlecht: das linke, gespiegelt
+        feld = lambda a: (a * m[:, 0] > 4.02) & (a * m[:, 0] < 6.12) & (m[:, 1] > 6.6) & (m[:, 1] < 14.1) & (m[:, 2] < .4); q = feld(-1); r = feld(1) & k; k &= ~r; n = len(V)      # das alte Feld bleibt 7 cm dahinter und schließt die Ritzen
+        F = np.r_[F[k], F[q][:, ::-1] + n, F[r] + 2 * n]; T = np.r_[T[k], T[q], T[r]]; V = np.r_[V, V * [-1, 1, 1], V - [0, 0, .07]]; U = np.r_[U, U, U]
+        import trimesh; q = np.unique((V * 500).round().astype(np.int64), axis=0, return_inverse=True)[1].ravel()[F]; e = np.sort(q[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), 1); i = np.repeat(np.arange(len(F)), 3); a = np.lexsort(e.T); w = (e[a][1:] == e[a][:-1]).all(1); c = trimesh.graph.connected_component_labels(np.c_[i[a][1:][w], i[a][:-1][w]], node_count=len(F)); g = np.bincount(c)[c] > 150; return V, F[g], U, T[g]      # lose Splitter weg
+    K = lambda x, y, z=(-INF, INF): (x, y, z); L, R = (-INF, -3.05), (3.05, INF); A = (-INF, INF); u, w, f = 4.4, 14.45, 18.95
+    T = {'greif-l': dict(k=K(L, (0, u), (4.3, INF)), n=40000, bild=2048), 'greif-r': dict(k=K(R, (0, u), (4.3, INF)), n=40000, bild=2048), 'ring': dict(k=K((-3.05, 3.05), (0, u), (4.3, INF)), n=9000, bild=1024),
+         'becken': dict(k=K(A, (0, u), (-INF, 4.3)), n=36000, bild=2048), 'engel': dict(k=K((-3.05, 3.05), (u, w)), n=75000, bild=3072), 'seite-l': dict(k=K(L, (u, w)), n=45000, bild=2048), 'seite-r': dict(k=K(R, (u, w)), n=45000, bild=2048),
+         'fries': dict(k=K(A, (w, f)), n=60000, bild=3072), 'oben': dict(k=K(A, (f, INF)), n=50000, bild=2048)}
+    # Zugedeckte Lücken: Böden der Becken kommen weg (dort steht Wasser), alles andere bekommt die Farbe der Umgebung
+    return dict(kennung='eaf9fe64', M=M, richten=richten, hell=lambda V: np.ones(len(V)), boden=0., stein=[196, 176, 150], teile=T, stadt=dict(stufen=[90000, 18000], bild=4096), flach=True, bronze=True, ton=(0., [1.12, 1.10, 1.06]),
+                falsch=lambda m, n, L: np.zeros(len(m), bool), glatt=lambda m, n: np.zeros(len(m), bool), weg=lambda m, n, e: (m[:, 1] < 4.6) & (m[:, 2] > .2) & (n[:, 1] > .25) | (m[:, 2] > .98) & (m[:, 1] < 2.2) | (np.abs(m[:, 0]) > 6.98) & (m[:, 1] < 18.4), stein_nur=lambda m: (m[:, 1] > 14.2) & (m[:, 1] < 15.6))
+BAUTEN = dict(arc=arc, michel=michel)
+def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):
-    import scan; o = BAUTEN[name](); Z = f'{ARB}/{name}'; os.makedirs(Z, exist_ok=True); V, F, U, T, Li = [], [], [], [], []; nv = 0; ohne = []
-    for i, (v, f, uv, t) in enumerate(scan.lade(o['kennung'])):
-        leer = t.shape[0] < 10; t = np.full((8, 8, 3), o['stein'], 'u1') if leer else t; Image.fromarray(t).save(f'{Z}/bild{i}.png', compress_level=1)
+    import scan; o = BAUTEN[name](); Z = f'{ARB}/{name}'; os.makedirs(Z, exist_ok=True); V, F, U, T, Li = [], [], [], [], []; nv = 0; ohne = []; schon = {}; i = -1
+    for v, f, uv, t in scan.lade(o['kennung']):
+        h = (t.shape, hash(t[::31, ::29].tobytes()))
+        if h in schon: j = schon[h]; g = t @ np.array([.3, .59, .11]); p = uv[f].mean(1); Li.append(uv_farbe(g, p)); V.append(v @ o['M'][:, :3].T + o['M'][:, 3]); U.append(uv); F.append(f + nv); T.append(np.full(len(f), j)); nv += len(v); continue      # mehrere Teile mit demselben Bild
+        i += 1; schon[h] = i; leer = t.shape[0] < 10; t = np.full((8, 8, 3), o['stein'], 'u1') if leer else t; Image.fromarray(t).save(f'{Z}/bild{i}.png', compress_level=1)
         g = t @ np.array([.3, .59, .11]); p = uv[f].mean(1) % 1; Li.append(np.full(len(f), 255.) if leer else g[((1 - p[:, 1]) * t.shape[0]).astype(int).clip(0, t.shape[0] - 1), (p[:, 0] * t.shape[1]).astype(int).clip(0, t.shape[1] - 1)])
         V.append(v @ o['M'][:, :3].T + o['M'][:, 3]); U.append(uv); F.append(f + nv); T.append(np.full(len(f), i)); nv += len(v); ohne.append(leer)
-    V, U, F, T, Li = map(np.concatenate, (V, U, F, T, Li)); st = ohne.index(True) if True in ohne else 0
+    V, U, F, T, Li = map(np.concatenate, (V, U, F, T, Li)); st = ohne.index(True) if True in ohne else len(ohne)
     p = V[F]; n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12; m = p.mean(1); k = ~o['falsch'](m, n, Li); T = np.where(o['glatt'](m, n), st, T); F, T = F[k], T[k]
+    if o.get('flach'):                                                         # zugedeckte Lücken: große Dreiecke mit einer einzigen Farbe
+        P = V[F]; e = np.max([np.linalg.norm(P[:, a] - P[:, a - 1], axis=1) for a in range(3)], 0); G4 = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [3, 3, 1], [1, 3, 3]], float); G4 /= G4.sum(1)[:, None]; fl = np.zeros(len(F), bool)
+        for t in np.unique(T): B = np.asarray(Image.open(f'{Z}/bild{t}.png').convert('RGB')); w = T == t; q = uv_farbe(B, np.einsum('ga,nad->ngd', G4, U[F[w]])).astype(float); fl[w] = q.std(1).max(1) < 1.6
+        fl &= e > .07; m = P.mean(1); n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12; T = np.where(fl, st, T); x = fl & o['weg'](m, n, e); print('zugedeckt', fl.sum(), 'davon weg', x.sum()); F, T = F[~x], T[~x]; k = np.ones(len(F), bool); p = V[F]; n = n[~x]; m = m[~x]
     # Löcher hat der Scan mit grauen Dreiecken gefüllt: Sie bekommen die Farbe der nächsten echten Stelle (eine kleine Farbtafel, ein Bildpunkt je Dreieck)
     grau = np.flatnonzero((T == st) & ~o['glatt'](m[k], n[k]))
     if len(grau):
-        from scipy.spatial import cKDTree; from scipy import ndimage as ni; echt = np.flatnonzero(T != st); q, i = cKDTree(V[F[echt]].mean(1)).query(V[F[grau]].mean(1), k=8); i = echt[i]; Fa = np.zeros((*i.shape, 3))
+        from scipy.spatial import cKDTree; from scipy import ndimage as ni; echt = np.flatnonzero(T != st); q, i = cKDTree(V[F[echt]].mean(1)).query(V[F[grau]].mean(1), k=8 if not o.get('flach') else 60); i = echt[i]; Fa = np.zeros((*i.shape, 3))
         for t in np.unique(T[i]): B = np.asarray(Image.open(f'{Z}/bild{t}.png').convert('RGB')); w = T[i] == t; p = U[F[i[w]]].mean(1) % 1; Fa[w] = B[((1 - p[:, 1]) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (p[:, 0] * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
-        tafel = np.full((256, 256, 3), o['stein'], 'u1'); j = np.arange(len(grau)); tafel[8 + j // 256, j % 256] = np.median(Fa, 1); Image.fromarray(tafel).save(f'{Z}/bild{st}.png'); e = len(V); V = np.r_[V, V[F[grau]].reshape(-1, 3)]; U = np.r_[U, np.repeat(np.c_[(j % 256 + .5) / 256, 1 - (8 + j // 256 + .5) / 256], 3, 0)]; F[grau] = e + np.arange(3 * len(grau)).reshape(-1, 3)
+        TB = 256 if len(grau) < 63000 else 1024; tafel = np.full((TB, TB, 3), o['stein'], 'u1'); j = np.arange(len(grau)); mf = np.median(Fa, 1)
+        if 'stein_nur' in o: w = o['stein_nur'](V[F[grau]].mean(1)); br = Fa[..., 0] < Fa[..., 2] * 1.12; Fb = np.where(br[..., None], np.nan, Fa); mf[w] = np.where((~br).sum(1)[w, None] > 5, np.nan_to_num(np.nanmedian(Fb[w], 1)), np.array(o['stein']) * .8)      # Gesims unter den Bronzefiguren: Stein, nicht Bronze
+        tafel[8 + j // TB, j % TB] = mf; Image.fromarray(tafel).save(f'{Z}/bild{st}.png'); e = len(V); V = np.r_[V, V[F[grau]].reshape(-1, 3)]; U = np.r_[U, np.repeat(np.c_[(j % TB + .5) / TB, 1 - (8 + j // TB + .5) / TB], 3, 0)]; F[grau] = e + np.arange(3 * len(grau)).reshape(-1, 3)
+    elif st == len(ohne): Image.fromarray(np.full((8, 8, 3), o['stein'], 'u1')).save(f'{Z}/bild{st}.png')
     ganz = np.flatnonzero((T == st) & o['glatt'](m[k], n[k])); e = len(V); V = np.r_[V, V[F[ganz]].reshape(-1, 3)]; U = np.r_[U, np.full((3 * len(ganz), 2), [.5, 1 - 3.5 / 256])]; F[ganz] = e + np.arange(3 * len(ganz)).reshape(-1, 3)
     V, F, U, T = o['richten'](V, F, U, T, lambda: V[F].mean(1), st); u, inv = np.unique(F, return_inverse=True); F = inv.reshape(-1, 3); V, U = V[u], U[u]
     G = o['hell'](V); i = (np.abs(U - [.5, 1 - 3.5 / 256]) < 1e-5).all(1); G[i & (np.abs(V[:, 0]) < 20.2) & (np.abs(V[:, 2]) < 9.7) & (V[:, 1] < 30)] = .2      # Simse in den Durchgängen: so dunkel wie die Wand daneben, sonst leuchten sie wie Schnee
@@ -70,7 +99,7 @@ class Licht:
         g, _ = self.feld(self.g, V, klein, 90, .45, -.75); return nm(klein * (.36 + .64 * eben)[:, None] + nm(g) * (.64 * (1 - eben))[:, None])
 def ecknormalen(P, L): f = L.reshape(-1, 3); q = P[f].astype(float); n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); s = np.zeros((len(P), 3)); [np.add.at(s, f[:, i], n) for i in range(3)]; return s / (np.linalg.norm(s, axis=1)[:, None] + 1e-12)
 def packen(name, nur):
-    import subprocess, trimesh; Z = f'{ARB}/{name}'; os.makedirs(ZIEL, exist_ok=True); licht = Licht(Z)
+    import subprocess, trimesh; Z = f'{ARB}/{name}'; os.makedirs(ZIEL, exist_ok=True); licht = Licht(Z); o = BAUTEN[name](); hoch, ton = o.get('ton', (-.22, [1.23, 1.165, 1.03]))
     for t in nur or ['stadt', *json.load(open(Z + '/plan.json'))['teile']]:
         d = np.load(f'{Z}/{t}.npz'); sz = trimesh.Scene(); zahl = 0; bild = Image.new('RGB', (2, 2))
         for g in sorted({k[2:] for k in d.files if k.startswith('V_')}):
@@ -88,8 +117,8 @@ def packen(name, nur):
             h = ok.shape[0] // 2; q = (b * ok[..., None]).reshape(h, 2, h, 2, -1).sum((1, 3)); z = ok.reshape(h, 2, h, 2).sum((1, 3)); k = fuellen(q / np.maximum(z, 1)[..., None], z > 0); return np.where(ok[..., None], b, k.repeat(2, 0).repeat(2, 1))
         c = fuellen(c, ok)
         # was die Fotos nicht sahen (Oberseiten von Figuren), ist im Scan himmelblau: auf den Ton des Steins bringen. Dunkles (Fenstergitter) bleibt
-        li = c @ [.3, .59, .11]; bl = np.clip((c[..., 2] / np.maximum(c[..., 0], .02) - 1.05) / .05, 0, 1) * np.clip((li - .22) / .1, 0, 1) * np.clip((.74 - li) / .1, 0, 1); c = c * (1 - bl)[..., None] + ((li * .3 + .43) * bl)[..., None] * np.array([1.04, 1, .90])
-        c = c * (np.maximum(c @ [.3, .59, .11], .02) / .7)[..., None] ** -.22 * np.array([1.23, 1.165, 1.03]); m2 = c.max(2); c = c * (np.where(m2 > .8, .8 + .16 * np.tanh((m2 - .8) / .16), m2) / np.maximum(m2, 1e-3))[..., None]; b = Image.fromarray((c.clip(0, 1) * 255).astype('u1')); b.save(aus + '.webp', quality=70 if t != 'stadt' else 74, method=6)
+        if not o.get('bronze'): li = c @ [.3, .59, .11]; bl = np.clip((c[..., 2] / np.maximum(c[..., 0], .02) - 1.05) / .05, 0, 1) * np.clip((li - .22) / .1, 0, 1) * np.clip((.74 - li) / .1, 0, 1); c = c * (1 - bl)[..., None] + ((li * .3 + .43) * bl)[..., None] * np.array([1.04, 1, .90])
+        c = c * (np.maximum(c @ [.3, .59, .11], .02) / .7)[..., None] ** hoch * np.array(ton); m2 = c.max(2); c = c * (np.where(m2 > .8, .8 + .16 * np.tanh((m2 - .8) / .16), m2) / np.maximum(m2, 1e-3))[..., None]; b = Image.fromarray((c.clip(0, 1) * 255).astype('u1')); b.save(aus + '.webp', quality=70 if t != 'stadt' else 74, method=6)
         if t == 'stadt': b.resize((2048, 2048), Image.LANCZOS).save(aus + '-klein.webp', quality=74, method=6)
         print(t, zahl, 'Dreiecke', [os.path.getsize(aus + e) // 1024 for e in ('.glb', '.webp')], 'KB', 'belegt %.2f' % ok.mean(), flush=True)
 if __name__ == '__main__': vor(sys.argv[2]) if sys.argv[1] == 'vor' else packen(sys.argv[2], sys.argv[3:])
