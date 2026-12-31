@@ -9,6 +9,8 @@ import { kanalLesen, kanalBauen } from "./kanal.js";
 import { bahnLesen, bahnBauen } from "./bahn.js";
 import { laedenBauen } from "./laeden.js";
 import { fernBauen } from "./fernformen.js";
+import { erleben } from "./erleben.js";
+import { platz } from "./platz.js";
 
 const SIT = 3;                                            // ab diesem Fach sitzt ein Wort
 const tierOf = lv => lv >= 7 ? 3 : lv >= 5 ? 2 : lv >= SIT ? 1 : 0;   // 0 grau, 1 steht, 2 Geranien und Laden offen, 3 goldenes Dach
@@ -248,6 +250,9 @@ const CSS = `
 .stw .s-fade.on{opacity:1}
 .stw .s-geh{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:none;justify-content:center;gap:10px;z-index:9;pointer-events:none}
 .stw.gehen .s-geh{display:flex}.stw.gehen .s-bottom,.stw.gehen #s-dist,.stw.gehen #s-find{display:none}.stw.gehen .s-sheet.on~.s-geh{display:none}
+.stw .s-erl{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:none;z-index:9;pointer-events:none;text-align:center}.stw.erleben .s-erl{display:block}
+.stw .s-erlwort{display:inline-block;margin:0 12px 10px;padding:8px 16px;border-radius:18px;background:rgba(255,253,246,.92);color:#1A1D26;font-size:18px;transition:opacity .6s}.stw .s-erlwort.weg{opacity:0}.stw .s-erlaus{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;width:48px;height:48px;border:0;border-radius:50%;background:rgba(20,24,34,.35);color:#fff;font-size:20px;pointer-events:auto}
+.stw.erleben .s-bottom,.stw.erleben .s-top,.stw.erleben .s-lbl,.stw.erleben .s-osm,.stw.erleben .s-banner,.stw.erleben .s-sheet,.stw.erleben #s-dist,.stw.erleben #s-find{display:none!important}
 .stw .s-geh .s-btn{pointer-events:auto;min-width:62px;height:62px;font-size:26px;border-radius:31px;touch-action:none}
 .stw .s-geh #s-gvor{min-width:120px;font-size:20px}.stw .s-geh #s-gtempo{font-size:24px}.stw .s-geh #s-gvor.an{background:#1C3F94;color:#fff}
 .stw .s-load{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.4)}
@@ -827,6 +832,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const BD = { green: data.green.map(a => ({ k: a[0], p: decode(a, 1) })), plazas: (data.plazas || []).map(a => ({ p: decode(a, 0) })), water: (data.water || []).map(a => ({ p: decode(a, 0) })),
     roads: data.roads.map(r => ({ w: r[0] / 10, k: r[1], p: decode(r, 2) })), rail: data.rail.map(a => ({ p: decode(a, 0) })).filter(a => !BAHN?.nah(...a.p[a.p.length >> 1])) };   // unter dem Viadukt liegen keine Gleise
   for (const l of Object.values(BD)) for (const o of l) o.b = bbx(o.p);
+  const PLATZ = city.plaetze?.[teilFile.replace(/\.json$/, "")] ? platz(city.plaetze[teilFile.replace(/\.json$/, "")]) : null; if (PLATZ) for (const r of BD.roads) r.platz = (r.k === 0 || r.k === 4) && PLATZ.verdeckt(r.p);
   function paintGround(g, TXp, x0, z0, span) {
     const S = TXp / span, XX = x => (x - x0) * S, XZ = z => (z - z0) * S, M = 12, inB = o => o.b[2] > x0 - M && o.b[0] < x0 + span + M && o.b[3] > z0 - M && o.b[1] < z0 + span + M, sel = l => l.filter(inB);
     const S0 = TX / (2 * EXT), dot = 3 / S0;      // Körnung in Metern wie im groben Bild, damit beide Bilder gleich aussehen
@@ -842,8 +848,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const poly = (p, fill, edge) => { pth(p); g.closePath(); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = edge; g.lineWidth = Math.max(1, .4 * S); g.stroke(); } };
     sel(BD.plazas).forEach(a => poly(a.p, "#E7DDCB", "#BDB09A"));                                       // Plätze gepflastert
     sel(BD.water).forEach(a => poly(a.p, "#8FC3DA", "#E9E2D4")); if (KANAL) for (const f of KANAL.flaechen) poly(f.r[0], "#5D746E");                                        // Brunnenbecken
+    if (PLATZ) PLATZ.male(g, S, x0, z0);
     const RD = sel(BD.roads), line = r => pth(r.p);
-    const foot = RD.filter(r => r.k === 0 || r.k === 4), car = RD.filter(r => r.k > 0 && r.k < 4).sort((a, b) => a.w - b.w);
+    const foot = RD.filter(r => (r.k === 0 || r.k === 4) && !r.platz), car = RD.filter(r => r.k > 0 && r.k < 4).sort((a, b) => a.w - b.w);
     foot.forEach(r => { line(r); g.strokeStyle = "#A89C88"; g.lineWidth = Math.max(2.5, (r.w + (span < 200 ? .36 : 1)) * S); g.stroke(); });
     foot.forEach(r => { line(r); g.strokeStyle = r.k === 4 ? "#E6DED0" : "#F4EEE2"; g.lineWidth = Math.max(1.5, r.w * S); g.stroke();
       if (r.k === 4) { g.lineCap = "butt"; g.strokeStyle = "#9C907C"; g.setLineDash([.18 * S, .42 * S]); g.stroke(); g.setLineDash([]); g.lineCap = "round"; } });
@@ -907,7 +914,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const pth = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(...P(x, z)) : g.moveTo(...P(x, z))); };
     g.fillStyle = "#000"; g.fillRect(0, 0, n, n); g.lineCap = g.lineJoin = "round"; g.fillStyle = g.strokeStyle = "#FFF";
     BD.plazas.filter(inB).forEach(a => { pth(a.p); g.closePath(); g.fill(); });
-    const RD = BD.roads.filter(inB); RD.filter(r => r.k === 0).forEach(r => { pth(r.p); g.lineWidth = Math.max(1, r.w * S); g.stroke(); });
+    if (PLATZ) { PLATZ.maske(g, S, x0, z0); g.fillStyle = "#FFF"; }
+    const RD = BD.roads.filter(inB); RD.filter(r => r.k === 0 && !r.platz).forEach(r => { pth(r.p); g.lineWidth = Math.max(1, r.w * S); g.stroke(); });
     const car = RD.filter(r => r.k > 0 && r.k < 4); car.forEach(r => { pth(r.p); g.lineWidth = (r.w + 3.2) * S; g.stroke(); }); g.strokeStyle = "#000"; car.forEach(r => { pth(r.p); g.lineWidth = (r.w + .5) * S; g.stroke(); }); }
   function bodenNah() {
     if (NAHAUS) return;
@@ -990,7 +998,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (const [n, bb] of [[null, allg], ...sack]) if (bb.p.length) { const bm = meshOf(bb, flatMat); bm.castShadow = bm.receiveShadow = true; scene.add(bm); if (n) BRUECKE.set(n, bm); } }
   // Treppen (OSM) als echte Stufen mit Wangen links und rechts
   { const st = [], ch = [];
-    data.roads.filter(r => r[1] === 4).forEach(r => { const p = decode(r, 2), w = r[0] / 10;
+    data.roads.filter(r => r[1] === 4 && !PLATZ?.verdeckt(decode(r, 2))).forEach(r => { const p = decode(r, 2), w = r[0] / 10;
       for (let k = 0; k + 1 < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[k + 1], l = Math.hypot(x1 - x0, z1 - z0); if (l < .3) continue;
         const ry = Math.atan2(x1 - x0, z1 - z0), nx = (z1 - z0) / l, nz = -(x1 - x0) / l, n = Math.max(1, Math.round(l / .45));
         for (let j = 0; j < n; j++) { const t = (j + .5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = hAt(x, z);
@@ -1063,7 +1071,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; box(rb, mx, hAt(mx, mz) - .2, mz, Math.atan2(x1 - x0, z1 - z0), .45, .75, l + .2, rc, 0); } });
     scene.add(meshOf(rb, flatMat)); }
   // Bänke (zur nächsten Straße gedreht) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
-  if (data.benches) { const bp = decode(data.benches, 0), seg = [];
+  if (data.benches) { const bp = decode(data.benches, 0).filter(([x, z]) => !PLATZ?.P.baenke.some(([a, b, c, d]) => Math.hypot(x - (a + c) / 2, z - (b + d) / 2) < 5)), seg = [];
     data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) seg.push(p[k - 1], p[k]); });
     // nächste Straße über ein 25-m-Raster suchen statt über alle Straßenstücke (gleiches Ergebnis, auch bei Gleichstand das erste Stück)
     const BG = 25, BS = new Map(), bk = (i, j) => i * 65536 + j;
@@ -1229,11 +1237,12 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   function baumLod(force) { if (!treePts.length) return; const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - BAUM.x, cz - BAUM.z) < 25) return; BAUM.x = cx; BAUM.z = cz;
     let ch = false; for (let i = 0; i < treePts.length; i++) { const nr = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz) < BAUM.R ? 1 : 0; if (nr === BAUM.near[i]) continue; BAUM.near[i] = nr; ch = true;
       ZEIG.treeI[i] = nr ? BAUM.M[i] : ZERO4; ZEIG.trunkI[i] = nr ? BAUM.S[i] : ZERO4; ZEIG.treeF[i] = nr ? ZERO4 : BAUM.M[i]; ZEIG.trunkF[i] = nr ? ZERO4 : BAUM.S[i]; }
-    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { ZEIG.treeI[i] = BAUM.M[i]; ZEIG.trunkI[i] = BAUM.S[i]; } continue; } ZEIG.treeI[i] = d > ARTEN.RM - DZ.uBand.value ? BAUM.M[i] : ZERO4; ZEIG.trunkI[i] = ZERO4;
+    if (ARTEN.an) { ARTEN.liste.forEach(A => A.n = A.m = 0); for (let i = 0; i < treePts.length; i++) { if (BAUM.weg?.(...treePts[i])) continue; const d = Math.hypot(treePts[i][0] - cx, treePts[i][1] - cz); if (BAUM.near[i] !== 1 || d > ARTEN.RM) { if (BAUM.near[i] === 1) { ZEIG.treeI[i] = BAUM.M[i]; ZEIG.trunkI[i] = BAUM.S[i]; } continue; } ZEIG.treeI[i] = d > ARTEN.RM - DZ.uBand.value ? BAUM.M[i] : ZERO4; ZEIG.trunkI[i] = ZERO4;
         const A = ARTEN.liste[artVon(i) % ARTEN.liste.length], voll = d <= ARTEN.R, n = voll ? A.n++ : A.m++, ma = voll ? A.ast : A.astM, mb = voll ? A.bl : A.blM; BAUM.M[i].decompose(_bv, _bq, _bs); const [x, z] = treePts[i], y = hAt(x, z), sc = _bs.x;
         _bm.compose(_bv.set(x, y, z), _bq, _bs.set(sc, sc * (.92 + hash(i * 2.1) * .16), sc)); ma.setMatrixAt(n, _bm); mb.setMatrixAt(n, _bm); mb.setColorAt(n, _fcB.copy(BAUM.C[i]).multiplyScalar(1.3)); }
       ARTEN.liste.forEach(A => { A.ast.count = A.n; A.astM.count = A.m; A.bl.count = A.n; A.blM.count = A.m;   // Blätter immer, auch im Winter (David 19.12.: sonst Krone in der Ferne, nah nur Stöckchen)
         for (const m of [A.ast, A.bl, A.astM, A.blM]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }); ch = true; }
+    if (BAUM.weg) for (let i = 0; i < treePts.length; i++) if (BAUM.weg(...treePts[i])) ZEIG.treeI[i] = ZEIG.trunkI[i] = ZEIG.treeF[i] = ZEIG.trunkF[i] = ZERO4;   // „Erleben“: freier Blick auf den Bau
     // nur sichtbare Bäume an die Grafikkarte geben, dicht gepackt (vorher rechnete sie auch alle ausgeblendeten mit, je Baum über 400 Dreiecke)
     if (ch) for (const [k, m] of [["treeI", treeI], ["trunkI", trunkI], ["treeF", treeF], ["trunkF", trunkF]]) { const Z = ZEIG[k], bunt = k === "treeI" || k === "treeF"; let n = 0;
       for (let i = 0; i < Z.length; i++) if (Z[i] !== ZERO4) { m.setMatrixAt(n, Z[i]); if (bunt) m.setColorAt(n, BAUM.C[i]); n++; }
@@ -1514,6 +1523,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const L = c => new THREE.MeshLambertMaterial({ color: c });
   const stone = new THREE.MeshLambertMaterial({ color: "#F6F1E6", emissive: C("#FFE9C2"), emissiveIntensity: 0 });
   const glowing = [...fernMats];                               // Materialien, die nachts leuchten: [Material, Stärke]
+  if (PLATZ) FEST.push(PLATZ.bauen({ scene, hGround, linie, hash }));
   if (BAHN) FEST.push(bahnBauen(BAHN, { scene, hGround, hash, lite: small, glowing, canvasTex, dispose, schild: city.bahn[teilFile.replace(/\.json$/, "")].schild }));
   { const l = (city.laeden || {})[teilFile.replace(/\.json$/, "")]; if (l) { LAEDEN = laedenBauen(l, { scene, haus: i => meta[i], hGround, lite: small, glowing, dispose }); LAEDEN.zeigen(LSTEHT); } }
   if (lampHead) glowing.push([lampHead, 1]);
@@ -3813,7 +3823,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const VOX = new Map(), VM = 1.5, vk = (x, y, z) => (Math.floor(x / VM) + 4000) * 67108864 + (Math.floor(z / VM) + 4000) * 4096 + Math.floor(y / VM) + 1000;
   function markVox(g) { let R = VOX.get(g); if (R) return R; g.updateWorldMatrix(true, true); VOX.set(g, R = { box: new THREE.Box3().setFromObject(g).expandByScalar(1), S: null }); return R; }
   function voxFuellen(g, R) { const G = R.S = new Set(), im = new THREE.Matrix4(), mm = new THREE.Matrix4(), v = new THREE.Vector3();
-    const lauf = o => { if (!o.visible && !(o.userData.lv > 0) || o.name === "kabine" || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
+    const lauf = o => { if (o.userData.nurbild || !o.visible && !(o.userData.lv > 0) && !o.userData.wand && !o.userData.relief || o.name === "kabine" || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
       if (!o.isMesh || !pos || mat.blending === THREE.AdditiveBlending || mat.transparent && mat.opacity < .15) return; const idx = o.geometry.index, n = idx ? idx.count : pos.count, W = new Float32Array(pos.count * 3);
       for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) { if (o.isInstancedMesh) { o.getMatrixAt(k, im); mm.multiplyMatrices(o.matrixWorld, im); } else mm.copy(o.matrixWorld);
         for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mm); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
@@ -3847,18 +3857,28 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const px = cam.tx + d * s * Math.sin(cam.az), pz = cam.tz + d * s * Math.cos(cam.az);
     camera.position.set(px, Math.max(ty + d * Math.cos(pol), boden(px, pz) + 1), pz); camera.lookAt(cam.tx, ty, cam.tz); if (cam.hoch) camera.rotateX(cam.hoch);
     const w = weitBlick(); if (Math.abs(w - camera.fov) > .05) { camera.fov = w; camera.updateProjectionMatrix(); } }
-  function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop, hoch) { if (geh.an) gehenSofortAus(); const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
+  function flyTo(x, y, z, dist, pol, az, dur = 1.6, hop, hoch) { if (erlAn()) ERL.stand.ende(); if (geh.an) gehenSofortAus(); const f = { ...cam }; let a1 = az ?? cam.az; while (a1 - f.az > Math.PI) a1 -= 2 * Math.PI; while (a1 - f.az < -Math.PI) a1 += 2 * Math.PI;
     return new Promise(res => { fly = { f, t: { tx: x, ty: y, tz: z, dist, pol: pol ?? cam.pol, az: a1, hoch: hoch || 0 }, k: 0, dur: reduce ? .01 : dur, hop: hop ?? Math.min(260, Math.hypot(x - cam.tx, z - cam.tz) * .3), res }; }); }
+  // „Erleben“ (David 31.12.2026): vor der Fassade eines Wahrzeichens schweben (erleben.js). Die Stadt bleibt sichtbar, Menschen, Autos und Tauben stehen so lange still.
+  let ERL = null; const erlAn = () => !!ERL?.an;
+  // Beim „Erleben“ sind die Bäume rings um den Bau (40 m) weg, damit der Blick frei ist (David 31.12.2026); danach stehen sie wieder da
+  function baeumeWeg(c) { if (c) { const w = c.dreh * Math.PI / 180, C = Math.cos(w), S = Math.sin(w); BAUM.weg = (x, z) => { x -= c.mitte[0]; z -= c.mitte[1]; return Math.abs(x * C + z * S) < c.halb[0] + 40 && Math.abs(z * C - x * S) < c.halb[1] + 40; }; } else BAUM.weg = null; if (xmas) xmas.visible = !c; BAUM.near?.fill(2); baumLod(true); }
+  function erlebenAn(mk) { const c = city.erleben?.[mk.name], o = marks.find(q => q.userData.mk === mk); if (!c || !o || erlAn() || tour || inRoom) return; hideSheet(); if (geh.an) gehenSofortAus(); if (fly) { const q = fly.res; fly = null; q?.(); }
+    ERL ||= erleben({ THREE, renderer, camera, el, hAt, belegt: (x, y, z) => belegt(x, y, z, !!BAUM.weg?.(x, z)), say: api.say, esc, resize, ruhig: reduce, licht: n => { const d = _sf.copy(sun.userData.dir).normalize(); return NIGHT > .5 ? .7 : clamp((d.x * n[0] + d.z * n[1]) * 4, 0, 1) * (1 - NIGHT); } });
+    Object.assign(cam, { tx: c.mitte[0], tz: c.mitte[1], ty: hAt(...c.mitte), dist: 150, pol: 1.15, hoch: 0, frei: true });
+    baeumeWeg(c); ERL.start(o, c, () => { baeumeWeg(null); cam.az = ERL.blick(); cam.dist = 150; cam.pol = 1.15; renderer.shadowMap.autoUpdate = true; camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); placeCam(); }); schattenT = 1.2; }
+  let schattenT = 0, erlT = 0, erlTipp = null;
   const ptrs = new Map(); let pinch0 = 0, mid0 = null, downAt = null;
   const cv = renderer.domElement;
   cv.addEventListener("pointerdown", () => audioStart(), { once: true });
   cv.addEventListener("pointerdown", () => { if (!fly && !pano) schauAus(); });
-  cv.addEventListener("pointerdown", e => { try { cv.setPointerCapture(e.pointerId); } catch (x) { } ptrs.set(e.pointerId, [e.clientX, e.clientY]); downAt = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+  cv.addEventListener("pointerdown", e => { try { cv.setPointerCapture(e.pointerId); } catch (x) { } ptrs.set(e.pointerId, [e.clientX, e.clientY]); if (erlAn()) ERL.halt(); downAt = ptrs.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
     if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); mid0 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; } });
   cv.addEventListener("pointermove", e => {
     if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; ptrs.set(e.pointerId, [e.clientX, e.clientY]);
     if (inRoom) { if (ptrs.size === 1) { rYaw = clamp(rYaw + dx * .004, -.9, .9); rPitch = clamp(rPitch + dy * .003, -.45, .3); } return; }
     if (fly || tour) return;
+    if (erlAn()) { if (ptrs.size === 1) return ERL.wisch(dx, dy); const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (mid0) ERL.wisch(mid[0] - mid0[0], mid[1] - mid0[1]); ERL.halt(); if (pinch0) { const q = cv.getBoundingClientRect(); ERL.zoom(pinch0 / d, mid[0] - q.left - q.width / 2, mid[1] - q.top - q.height / 2); } pinch0 = d; mid0 = mid; return; }
     if (geh.an) { if (ptrs.size === 1) { geh.yaw += dx * .005; geh.pitch = clamp(geh.pitch - dy * .004, -.7, .6); geh.zieh = 1.5; geh.seit = 99; } return; }
     if (ptrs.size === 1) { cam.az -= dx * .006;   // erst flacher, dann weiter hinauf in den Himmel; zurück umgekehrt
       const d = -dy * .004, v = d > 0 ? Math.min(d, Math.max(0, FLACH(cam.dist) - cam.pol)) : Math.min(0, d + cam.hoch); cam.hoch = clamp(cam.hoch + d - v, 0, .45); cam.pol = Math.max(.3, cam.pol + v); }
@@ -3882,7 +3902,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (h < 40 && !belegt(cam.tx, y + 1, cam.tz, true) && !belegt(cam.tx, y + 2, cam.tz, true)) TIEF.halt = Math.min(h + 1, Math.max(TIEF.halt, TIEF.auf) + s * 2);
       else for (const q of [1.5, -1.5]) { const a = cam.tx + Math.sin(yaw + q) * s * .5, b = cam.tz + Math.cos(yaw + q) * s * .5; if (!belegt(a, y, b)) { geht(a, b); break; } } } }
   const up = e => { const was = ptrs.size; ptrs.delete(e.pointerId); if (ptrs.size < 2) { pinch0 = 0; mid0 = null; }
-    if (was === 1 && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8 && performance.now() - downAt.t < 450) { if (pano) schauAus(); else tippen(e); } downAt = null; };
+    if (was === 1 && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 8 && performance.now() - downAt.t < 450) { if (pano) schauAus(); else if (!erlAn()) tippen(e); else if (erlTipp && e.timeStamp - erlTipp.timeStamp < 350 && Math.hypot(e.clientX - erlTipp.clientX, e.clientY - erlTipp.clientY) < 40) { const q = cv.getBoundingClientRect(); erlTipp = null; ERL.hin(e.clientX - q.left - q.width / 2, e.clientY - q.top - q.height / 2); } else erlTipp = e; } downAt = null; };
   // Einmal tippen öffnet Haus oder Wahrzeichen, zweimal an dieselbe Stelle bringt einen dorthin zum Spazieren (David 22.12.); das einzelne Tippen wartet darum kurz
   let tipp = null;   // Zeit aus dem Ereignis selbst: zählt auch dann richtig, wenn das Handy gerade rechnet
   function tippen(e) { if (inRoom) return tap(e); const alt = tipp; clearTimeout(alt?.uhr); tipp = null;
@@ -3890,9 +3910,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     if (alt && !alt.fertig) tap(alt.e);
     const neu = tipp = { e, uhr: setTimeout(() => { neu.fertig = true; if (alive) tap(e); }, 300) }; }
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", e => { ptrs.delete(e.pointerId); pinch0 = 0; mid0 = null; });
-  cv.addEventListener("wheel", e => { e.preventDefault(); if (!inRoom && !geh.an) zoom(1 + Math.sign(e.deltaY) * .1); }, { passive: false });
+  cv.addEventListener("wheel", e => { e.preventDefault(); if (erlAn()) return ERL.zoom(1 + Math.sign(e.deltaY) * .1); if (!inRoom && !geh.an) zoom(1 + Math.sign(e.deltaY) * .1); }, { passive: false });
   // Ziehen mit der Maus und gedrückter Umschalttaste verschiebt
-  cv.addEventListener("pointermove", e => { if (e.shiftKey && ptrs.size === 1 && !inRoom) { const k = Math.max(cam.dist, 30) / 700, c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(e.movementX * c + e.movementY * s) * k, -(-e.movementX * s + e.movementY * c) * k); cam.az += e.movementX * .006; cam.pol += e.movementY * .004; } });
+  cv.addEventListener("pointermove", e => { if (e.shiftKey && ptrs.size === 1 && !inRoom && !erlAn()) { const k = Math.max(cam.dist, 30) / 700, c = Math.cos(cam.az), s = Math.sin(cam.az); schieb(-(e.movementX * c + e.movementY * s) * k, -(-e.movementX * s + e.movementY * c) * k); cam.az += e.movementX * .006; cam.pol += e.movementY * .004; } });
 
   // ---------- Spazieren (David 22.12.2026): auf Augenhöhe die Straßen entlang gehen ----------
   // Straßen (OSM) als Netz: Knoten auf 0,5-m-Raster zusammengelegt. Gehen folgt der Straße; an Kreuzungen geht es in die Straße, in die man schaut.
@@ -3919,7 +3939,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   const MARKD = new Map(), MZ = 2;
   function markRaster(g) { let R = MARKD.get(g); if (R) return R; g.updateWorldMatrix(true, true); const box = new THREE.Box3().setFromObject(g); MARKD.set(g, R = { box, G: null }); return R; }
   function markFuellen(g, R) { const G = R.G = new Map(), im = new THREE.Matrix4(), mm = new THREE.Matrix4(), v = new THREE.Vector3(), oben = hAt(g.position.x, g.position.z) + 25;
-    const lauf = o => { if (!o.visible && !(o.userData.lv > 0) || o.name === "kabine" || o.userData.laub || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
+    const lauf = o => { if (o.userData.nurbild || !o.visible && !(o.userData.lv > 0) && !o.userData.wand && !o.userData.relief || o.name === "kabine" || o.userData.laub || o.userData.zier || o.userData.spin) return; o.children.forEach(lauf); const mat = Array.isArray(o.material) ? o.material[0] : o.material, pos = o.geometry?.attributes?.position;
       if (!o.isMesh || !pos || mat.blending === THREE.AdditiveBlending || mat.transparent && mat.opacity < .15) return; const idx = o.geometry.index, n = idx ? idx.count : pos.count, W = new Float32Array(pos.count * 3);
       for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) { if (o.isInstancedMesh) { o.getMatrixAt(k, im); mm.multiplyMatrices(o.matrixWorld, im); } else mm.copy(o.matrixWorld);
         for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mm); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
@@ -4181,6 +4201,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const bs = sites.find(q => q.mk === mk && !q.finished && q.g.visible && q.o.visible && markOn(mk)), on = !bs && markOn(mk) && W.mk.includes(mk.name), left = mk.at + 1 - builtIn(mk.d), txt = (city.wahrzeichen || {})[mk.name] || "";
     sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${steineTxt(steineOffen(mk))} 🧩, dann ist es fertig. Bausteine bekommst du im Grammatik-Kasten: Was du richtig kannst und behältst, baut hier weiter.</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
     if ($("#s-more")) $("#s-more").onclick = () => infoSheet(mk);
+    if (on && city.erleben?.[mk.name] && !tour) { const b = document.createElement("div"); b.className = "s-pills"; b.innerHTML = `<button class="s-btn s-act" id="s-erleben">✨ Erleben</button>`; $("#s-sheet").append(b); $("#s-erleben").onclick = () => { api.sound?.("tap"); erlebenAn(mk); }; }
     if (on && (city.feier || {})[mk.name] && !tour) { const b = document.createElement("div"); b.className = "s-pills"; b.innerHTML = `<button class="s-btn s-act" id="s-fest">🎉 Eröffnung feiern</button>`; $("#s-sheet").append(b); $("#s-fest").onclick = async () => { hideSheet(); skip = false; const o = marks.find(q => q.userData.mk === mk); await flyTo(mk.x, hAt(mk.x, mk.z) + 15, mk.z, (VIEWD[mk.type] || 90) + 20, 1.05, undefined, .8); feier(o); }; }
     el.querySelectorAll("#s-sheet .s-bw").forEach(x => x.onclick = () => api.say?.(BAU_WORTE[+x.dataset.i][0]));
   }
@@ -4748,13 +4769,13 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       return;
     }
     if (fly) { fly.k = Math.min(1, fly.k + dt / fly.dur); const e = ease(fly.k); for (const k of ["tx", "ty", "tz", "pol", "az", "hoch"]) cam[k] = lerp(fly.f[k], fly.t[k], e); cam.dist = lerp(fly.f.dist, fly.t.dist, e) + Math.sin(Math.PI * fly.k) * fly.hop; if (fly.k >= 1) { const r = fly.res; fly = null; r(); } }
-    else if (!tour && !ptrs.size && !reduce && !STIL.nb && cam.dist > 60) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
+    else if (!tour && !ptrs.size && !reduce && !STIL.nb && !erlAn() && cam.dist > 60) cam.az += dt * (runde?.orbit || (runde?.blick ? .05 : .01));
     const tl = Math.hypot(cam.tx, cam.tz), RR = cam.frei ? FLYMAX : data.radius + 80; if (tl > RR) { cam.tx *= RR / tl; cam.tz *= RR / tl; }
-    if (geh.an) gehStep(dt); else placeCam();
+    if (erlAn()) { const jetzt = performance.now(), ms = erlT ? jetzt - erlT : 0; ERL.tempo(ms); erlT = jetzt; ERL.step(dt, ptrs.size); if (schattenT > 0 && (schattenT -= ms / 1000) <= 0) renderer.shadowMap.autoUpdate = false; else if (schattenT < -5) { schattenT = 0; renderer.shadowMap.needsUpdate = true; } else if (schattenT <= 0) schattenT -= ms / 1000; } else { erlT = 0; if (geh.an) gehStep(dt); else placeCam(); }
     himmelsVerlauf(); dunstWeite();
     bodenNah(); cafeNah();
     // Nahebene mit dem Abstand mitführen: mehr Tiefengenauigkeit in der Ferne, sonst flackern weit entfernte Flächen
-    if (!geh.an) { const nr = TIEF.w > 0 || cam.dist < 60 ? clamp(cam.dist * .05 - .4, .3, 2) : clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > (nr < 2 ? .1 : .5)) { camera.near = nr; camera.far = nr < 2 ? 3000 : 6000; camera.updateProjectionMatrix(); } }   // tief unten wie beim Spazieren: kurze Sichtweite, sonst flackert die Ferne
+    if (!geh.an && !erlAn()) { const nr = TIEF.w > 0 || cam.dist < 60 ? clamp(cam.dist * .05 - .4, .3, 2) : clamp(cam.dist * .08, 2, 40); if (Math.abs(nr - camera.near) > (nr < 2 ? .1 : .5)) { camera.near = nr; camera.far = nr < 2 ? 3000 : 6000; camera.updateProjectionMatrix(); } }   // tief unten wie beim Spazieren: kurze Sichtweite, sonst flackert die Ferne
     WT.value += dt; BOOTE.schritt?.(dt); KANAL?.schritt?.(dt, WT.value); BAHN?.schritt?.(dt); LAEDEN?.schritt(camera.position); regen.step(dt); schnee.step(dt); TIERE.step(dt); if (STIL.nb) NB.uT.value += dt; stepGrow(dt); sites.forEach(s => stepSite(s, dt * bauTempo)); mitbauStep(); kach?.step(dt); kulStep(dt); stepNb(dt); stepSigns(dt); if (runde && rPin.visible) { rPin.position.y = rPin.userData.y + Math.sin(T * 3) * 1.2; rPin.rotation.y += dt; } stepFix(dt); stepBonus(dt); stepTalk(dt); stepGespraech(dt); modellStep(); stepSound(dt); stepSnow(dt); if (boats.length) stepBoats(dt);
     // Wahrzeichen wachsen aus dem Boden und bewegen sich
     // Detailstufen: 0 immer (Umriss), 1 bis mittlere Entfernung, 2 nur nah; Grenzen wachsen mit der Größe des Bauwerks
@@ -4766,8 +4787,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         c.position.set(p.x - u.base[0], hAt(p.x, p.z) + u.bed + .3 - u.base[1], p.z - u.base[2]); c.rotation.y = p.a; }); } });
     stepViewSwap(); const uhr = new Date(), STD = hourOverride ?? uhr.getHours() + uhr.getMinutes() / 60 + uhr.getSeconds() / 3600;
     feinStep(dt);
-    for (const o of marks) if (o.visible && o.userData.tick) o.userData.tick(T, NIGHT, STD);   // bewegte Teile an Wahrzeichen (Zeitball, Laser)
+    for (const o of marks) if (o.visible && o.userData.tick) o.userData.tick(T, NIGHT, STD, camera);   // bewegte Teile an Wahrzeichen (Zeitball, Laser)
     baumLod(); ARTEN.zeit.value += dt;
+    if (!erlAn()) {   // beim Erleben steht das Leben still, die Rechenzeit gehört dem Bauwerk
     // Menschen
     figurenStart();
     people.forEach(p => {
@@ -4802,6 +4824,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         pL.premultiply(pM); bird.wing.setMatrixAt(k * 2 + side, pL); }
     });
     for (const k in bird) bird[k].instanceMatrix.needsUpdate = true;
+    }
     // Wolken, Nebel, Schatz, Feuerwerk, Teilchen
     HI.uZeit.value = (HI.uZeit.value + dt * .0016) % 10;   // 10 = ganze Bildbreiten in jeder Lage, darum kein Sprung
     clouds.forEach((g, d) => { if (!g) return; const u = g.userData; g.position.x = Math.sin(T * .08 + d) * 6; if (!u.lift) return; u.lift += dt / 2.6; const e = ease(Math.min(1, u.lift)); g.position.y = e * 140; g.children.forEach(s => s.material.opacity = .95 * (1 - e)); if (u.lift >= 1) { scene.remove(g); g.children.forEach(s => s.material.dispose()); clouds[d] = null; } });
@@ -5076,7 +5099,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
   bereit = true;
-  ERGEBNIS = { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { tief: { cam, TIEF, belegt: (x, y, z) => belegt(x, y, z), zoom: k => zoom(k), schieb: (x, z) => schieb(x, z), ort: () => { placeCam(); return camera.position.toArray(); } }, kulisse: a => { if (a != null) KUL?.setz(a); return KUL && [KUL.soll, KUL.uR.value]; }, gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  ERGEBNIS = { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { tief: { cam, TIEF, belegt: (...a) => belegt(...a), zoom: k => zoom(k), schieb: (x, z) => schieb(x, z), ort: () => { placeCam(); return camera.position.toArray(); } }, kulisse: a => { if (a != null) KUL?.setz(a); return KUL && [KUL.soll, KUL.uR.value]; }, gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, erleben: { an: n => erlebenAn(MARKS.find(m => m.name === n)), stand: () => ERL }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
   return ERGEBNIS;
 }

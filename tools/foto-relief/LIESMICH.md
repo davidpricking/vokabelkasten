@@ -17,3 +17,13 @@ Schritte:
 3. Für eine Fassade mit Feinbild und Türen: `python3 fassade.py name foto x0 y0 x1 y1 kh [türschwelle]`.
 
 Quelle und Urheber immer in welt/paris/stadt.json unter „quellen“ eintragen.
+
+## Farbige Reliefs (Portale, Königsgalerie von Notre-Dame)
+
+`portal.py` macht aus freien Fotos ein farbiges Relief, `portale.py` enthält die Angaben je Bild (Bezugsfoto mit Punkten in Metern, Fotos, Umriss, Türwand, Tiefe).
+
+1. Arbeitsordner anlegen, darin `small.onnx` (Depth Anything V2 Small) und die leeren Ordner `cache` und `aus`.
+2. `FOTOS=/pfad/zu/tmp-fotos-paris python3 …/tools/foto-relief/portal.py nd-rot nd-nord`
+3. `aus/<name>.webp` (Farbe) und `aus/<name>.png` (Höhe) nach `welt/paris/reliefs/` kopieren. Feld und Tiefenbereich in `welt/paris/notredame.js` müssen zu `portale.py` passen.
+
+Passen Tag- und Nachtfoto nicht von selbst zusammen, stehen in `portale.py` Punktpaare von Hand (`paare`).
