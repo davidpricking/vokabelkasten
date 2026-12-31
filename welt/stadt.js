@@ -2114,50 +2114,6 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
         g.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, .12, .7).translate(x, 1.76, 0), bk[k % 5])); }
       g.userData.top = 6; return g;
     },
-    eiffel() {
-      // Eiffelturm (330 m) als Gitterwerk: vier Beine bis zur zweiten Etage, darüber der Schaft bis zur Spitze, Bögen zwischen den Beinen, drei Plattformen
-      const g = new THREE.Group(), iron = new THREE.MeshLambertMaterial({ color: "#86705A", emissive: C("#FFB547"), emissiveIntensity: 0 }), glassE = new THREE.MeshLambertMaterial({ color: "#8FA3AE", emissive: C("#FFD58A"), emissiveIntensity: 0 }), stoneE = L("#CFC3AC"); glowing.push([iron, 1.1, 1], [glassE, .9]);
-      const mats = [], mats1 = [], mats2 = [], A = new THREE.Vector3(), B = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-      const bar = (a, b, t, lv = 0) => { A.set(...a); B.set(...b); const d = B.clone().sub(A), l = d.length(); _q.setFromUnitVectors(up, d.normalize()); [mats, mats1, mats2][lv].push(new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(.5), _q.clone(), new THREE.Vector3(t, l, t))); };
-      const lerp3 = (y, pts) => { for (let k = 1; k < pts.length; k++) if (y <= pts[k][0]) { const [y0, v0] = pts[k - 1], [y1, v1] = pts[k], t = (y - y0) / (y1 - y0); return v0 + (v1 - v0) * (t * t * .35 + t * .65); } return pts.at(-1)[1]; };
-      const cAt = y => lerp3(y, [[0, 50], [57, 28], [115, 13]]), wAt = y => lerp3(y, [[0, 12.5], [57, 8], [115, 6]]);
-      const legLv = []; for (let y = 0; y <= 115.01; y += 115 / 16) legLv.push(y);
-      for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const corners = y => { const c = cAt(y), w = wAt(y); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [sx * c + a * w, y, sz * c + b * w]); };
-        for (let k = 0; k + 1 < legLv.length; k++) { const P = corners(legLv[k]), Q = corners(legLv[k + 1]);
-          for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; bar(P[i], Q[i], 1.1); bar(P[i], Q[j], .45); bar(P[j], Q[i], .45); bar(Q[i], Q[j], .4);
-            const mid = (u, v, t) => u.map((e, n) => e + (v[n] - e) * t), Pm = mid(P[i], P[j], .5), Qm = mid(Q[i], Q[j], .5), Cm = mid(mid(P[i], Q[i], .5), mid(P[j], Q[j], .5), .5);
-            bar(Pm, Qm, .3, 1); bar(mid(P[i], Q[i], .5), mid(P[j], Q[j], .5), .25, 1);
-            for (const [u, v] of [[P[i], Qm], [Pm, Q[i]], [Pm, Q[j]], [P[j], Qm]]) bar(mid(u, v, .5), Cm, .14, 2); } } }
-      const sAt = y => 5 + 14 * Math.pow((276 - y) / 161, 1.6), shaft = []; for (let y = 115; y <= 276.01; y += 161 / 20) shaft.push(y);
-      for (let k = 0; k + 1 < shaft.length; k++) { const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * sAt(shaft[k]), shaft[k], b * sAt(shaft[k])]), Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [a * sAt(shaft[k + 1]), shaft[k + 1], b * sAt(shaft[k + 1])]);
-        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; bar(P[i], Q[i], 1); bar(P[i], Q[j], .4); bar(P[j], Q[i], .4); bar(Q[i], Q[j], .35);
-          const mid = (u, v, t) => u.map((e, n) => e + (v[n] - e) * t); bar(mid(P[i], P[j], .5), mid(Q[i], Q[j], .5), .22, 1); } }
-      for (let f = 0; f < 4; f++) { const rot = f * Math.PI / 2, pts = []; for (let k = 0; k <= 16; k++) { const th = k / 16 * Math.PI, x = 38 * Math.cos(th), y = 22 + 29 * Math.sin(th), z = -(cAt(y) + wAt(y)) * .98; pts.push([x * Math.cos(rot) - z * Math.sin(rot), y, x * Math.sin(rot) + z * Math.cos(rot)]); }
-        for (let k = 0; k < 16; k++) { bar(pts[k], pts[k + 1], .9); if (k % 2 === 0) { const t = pts[k]; bar(t, [t[0] * .985, Math.max(22, t[1] - 3.5), t[2] * .985], .3, 1); } } }
-      const I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), iron, mats.length); mats.forEach((m, k) => I.setMatrixAt(k, m)); I.castShadow = true; g.add(I);
-      const M = (geo, m = iron, lv = 0) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; if (lv) o.userData.lv = lv; g.add(o); return o; };
-      const ring = (y, half, w, h, m = iron, lv = 0) => { for (const [a, b2] of [[0, 1], [1, 0]]) for (const sd of [-1, 1]) M(new THREE.BoxGeometry(a ? half * 2 + w : w, h, b2 ? half * 2 + w : w).translate(a ? 0 : sd * half, y, b2 ? 0 : sd * half), m, lv); };
-      // Steinsockel unter den vier Füßen
-      for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) M(new THREE.BoxGeometry(26, 2.4, 26).translate(sx * 50, 1.2, sz * 50), stoneE);
-      // 1. Etage (57 m): Plattform als Ring, Fries mit kleinen Bögen außen, verglaste Pavillons, Geländer
-      ring(55.2, 31, 12, 1.4); ring(58.8, 31.6, 11, 3, glassE); ring(60.6, 32.2, 12.6, .5);
-      lvTag(g, 1, () => { for (const sd of [-1, 1]) for (let k = -18; k <= 18; k++) { const o = k * 2.05; for (const [x, z] of [[o, sd * 37.6], [sd * 37.6, o]]) M(new THREE.TorusGeometry(.8, .16, 3, 8, Math.PI).rotateY(x === o ? 0 : Math.PI / 2).translate(x, 56.2, z)); } });
-      lvTag(g, 2, () => { for (const sd of [-1, 1]) for (let k = -37; k <= 37; k += 1.2) for (const [x, z] of [[k, sd * 38.2], [sd * 38.2, k]]) bar([x, 60.8, z], [x, 62, z], .1, 2); });
-      // 2. Etage (115 m): Plattform, verglaste Halle in der Mitte, Galerie mit Geländer
-      M(new THREE.BoxGeometry(42, 1.6, 42).translate(0, 114.4, 0)); M(new THREE.BoxGeometry(30, 4, 30).translate(0, 117.2, 0), glassE); M(new THREE.BoxGeometry(31, .5, 31).translate(0, 119.4, 0));
-      M(new THREE.BoxGeometry(20, 3, 20).translate(0, 121.1, 0), glassE); M(new THREE.BoxGeometry(21, .4, 21).translate(0, 122.8, 0));
-      lvTag(g, 2, () => { for (let k = -20.5; k <= 20.5; k += 1.1) for (const [x, z] of [[k, 20.8], [k, -20.8], [20.8, k], [-20.8, k]]) bar([x, 115.2, z], [x, 116.4, z], .1, 2); });
-      // Spitze (276 m): Glas-Kabine, Aussichtsplattform mit Geländer, darüber Laterne, Leuchtfeuer und schlanke Antennen
-      M(new THREE.BoxGeometry(17, 1.2, 17).translate(0, 274.6, 0)); M(new THREE.BoxGeometry(12, 4, 12).translate(0, 277.4, 0), glassE); M(new THREE.BoxGeometry(14, .8, 14).translate(0, 279.8, 0));
-      M(new THREE.BoxGeometry(9, 3.2, 9).translate(0, 281.8, 0)); M(new THREE.BoxGeometry(10.4, .5, 10.4).translate(0, 283.6, 0));
-      M(new THREE.CylinderGeometry(2.6, 3.4, 5, 8).translate(0, 286.4, 0)); M(new THREE.CylinderGeometry(1.4, 2.4, 4, 8).translate(0, 290.8, 0)); M(new THREE.SphereGeometry(1.6, 10, 8).translate(0, 293.5, 0), glassE);
-      M(new THREE.CylinderGeometry(.35, .7, 18, 6).translate(0, 304, 0)); M(new THREE.CylinderGeometry(.18, .3, 16, 6).translate(0, 321, 0));
-      lvTag(g, 1, () => { for (const [dx, dz] of [[1.2, 0], [-1.2, 0], [0, 1.2]]) M(new THREE.CylinderGeometry(.12, .12, 10, 4).translate(dx, 300, dz)); for (let k = 0; k < 3; k++) M(new THREE.BoxGeometry(2.2, .8, 2.2).translate(0, 299 + k * 5, 0)); });
-      lvTag(g, 2, () => { for (let k = -8; k <= 8; k += .9) for (const [x, z] of [[k, 8.4], [k, -8.4], [8.4, k], [-8.4, k]]) bar([x, 275.2, z], [x, 276.4, z], .08, 2); });
-      for (const [lv, list] of [[1, mats1], [2, mats2]]) if (list.length) { const J = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), iron, list.length); list.forEach((m, k) => J.setMatrixAt(k, m)); J.userData.lv = lv; g.add(J); }
-      g.userData.top = 330; return g;
-    },
     sacrecoeur() {
       // Nachbau nach Fotos in echten Maßen (Süden = +z): Sockel mit Terrasse, Vorhalle mit drei Bögen, Mittelbau mit Fenstern, Christus-Nische und Giebel zwischen zwei Türmchen,
       // Seitenteile mit Rosen im Bogen, Satteldächer, Vierungsturm mit zweistöckigem Tambour (Fenster + Säulengang), eiförmige Hauptkuppel mit Schuppen und Säulen-Laterne,
