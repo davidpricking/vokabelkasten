@@ -1,6 +1,7 @@
 // Notre-Dame de Paris, gebaut aus Steinbau- und Formenkasten. Lage, Achse und Höhen aus den Laserdaten des IGN, Vierungsturm nach dem Wiederaufbau von 2024.
 import { formen } from "./formen.js";
 import { steinbau } from "./steinbau.js";
+import { fotorelief } from "./fotorelief.js";
 import { querfront, rotetuer } from "./ndquer.js";
 import { gotik } from "./gotik.js";
 import { vierungsturm } from "./ndturm.js";
@@ -81,7 +82,7 @@ export function kathedrale(W) {
     vierungsturm(W, K, FO, { DU, CU, AU, FI, M });
 
     // ---------- Westbau (eigene Datei) ----------
-    const { FX } = westbau(W, K, FO, { S, G, D, DU, U, M });
+    const { FX, tore, Z1 } = westbau(W, K, FO, { S, G, D, DU, U, M });
 
     // ---------- Sakristei im Süden mit Verbindungsgang ----------
     { const P = recht(19, 35, 29.5, 43); korpus(K, S, G, P, U, 11.5, (i, L) => i % 2 ? [gs(3.6, 3.6, 7.4, 3, L / 2)] : [gs(2.6, 3.6, 7.6, 2, L * .22), gs(2.6, 3.6, 7.6, 2, L / 2), gs(2.6, 3.6, 7.6, 2, L * .78)], { dazu: (q, L) => { sockel(q, L); kante(11.5, .7, .5)(q, L); masswerk(q, L, 11.5); for (const x of L < 15 ? [L / 2] : [L * .22, L / 2, L * .78]) wimperg(q, x, L < 15 ? 5 : 3.8, 8.4, L < 15 ? 6.6 : 5.4, .32, L < 15 ? [3.6, 7.4] : [2.6, 7.6]); for (const x of [.6, L - .6]) { box(q, x - .6, x + .6, U, 10, 0, 1.1, 1.01, "hu"); fiale(q, x, .5, 10, 5, .5); } } }); const o = 36.2; dachfl(K, D, [19.2, 11.7, 42.8], [34.8, 11.7, 42.8], [30, 18, o], [24, 18, o]); dachfl(K, D, [34.8, 11.7, 29.7], [19.2, 11.7, 29.7], [24, 18, o], [30, 18, o]); dachfl(K, D, [34.8, 11.7, 42.8], [34.8, 11.7, 29.7], [30, 18, o]); dachfl(K, D, [19.2, 11.7, 29.7], [19.2, 11.7, 42.8], [24, 18, o]); for (const x of [20.6, 33.4]) { const R = recht(x - 1.7, x + 1.7, 22.6, 29.6); korpus(K, S, G, R, U, 6.6, (i, L) => i % 2 ? [gs(1.7, 2.4, 4.2, 2, L * .5)] : null, { dazu: kante(6.6, .5, .3) }); eben(R, 6.65); } }
@@ -90,7 +91,15 @@ export function kathedrale(W) {
     const g = alsWahrzeichen(K, 97), dazu = zusatz(K, g); dazu(T[0], kirchenglas());
     const blei = W.canvasTex(128, 128, c => { c.fillStyle = "#A3A8B0"; c.fillRect(0, 0, 128, 128); for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) { const h = Math.abs(Math.sin(x * 12.9 + y * 78.2) * 43758.5) % 1; c.fillStyle = `hsl(${212 + h * 14},${2 + h * 4}%,${63 + h * 8}%)`; c.fillRect(x * 32 + 1, y * 64 + (x % 2) * 32, 30, 63); } c.fillStyle = "#7F858F"; for (let x = 0; x < 4; x++) c.fillRect(x * 32, 0, 2, 128); }); blei.wrapS = blei.wrapT = THREE.RepeatWrapping; W.dispose?.push(blei);
     dazu(T[1], new THREE.MeshLambertMaterial({ map: blei, emissive: W.C("#9FB0BE"), emissiveIntensity: 0 }), .12); dazu(T[2], metall("#E9BC4A", "#D99A2B"), .7); dazu(T[3], metall("#5E554A", "#8A7C6A"), .25); dazu(T[4], metall("#8E949B", "#9FB0BE"), .3);
-    void FX; GO.feinteile(g, THREE, W.lite ? 110 : 170, [o[0], 30, o[1]]);
+    // ---------- Farbige Reliefs aus freien Fotos ----------
+    const m0 = -5, bild = fotorelief(W), an = (x, z, ry, y = 0) => h => { h.position.set(o[0] + Math.cos(w) * x - Math.sin(w) * z, y, o[1] + Math.sin(w) * x + Math.cos(w) * z); h.rotation.y = ry - w; };
+    bild(g, "nd-rot", [-2.1, 2.1, 0, 6], [-1.2, .35], an(18.5, M - KA - 1.73, PI, .35));
+    bild(g, "nd-nord", [-4.6, 4.6, 0, 12], [-2.75, .35], an(m0, -24.6 - 1.53, PI, .02));
+    bild(g, "nd-sued", [-4.6, 4.6, 0, 12], [-2.75, .35], an(m0, 25.4 + 1.53, 0, .02));
+    for (const [x, , , , name, b, h, t] of tore) bild(g, name, [-b, b, 0, h], [-t - .25, .35], an(FX - Z1 + .07, M + x, -PI / 2, .02));
+    [-20.4, -7.5, 7.5, 20.4].forEach((x, i) => bild(g, "nd-nische" + (i + 1), [-1.02, 1.02, 6.55, 11], [-.7, .7], an(FX - Z1 - .95, M + x, -PI / 2)));
+    bild(g, "nd-koenige", [-21.4, 21.4, 17.6, 22.2], [-.7, .7], an(FX - 1.5, M, -PI / 2));
+    GO.feinteile(g, THREE, W.lite ? 110 : 170, [o[0], 30, o[1]]);
     g.userData.baseAt = [o[0] + Math.cos(w) * -82, o[1] + Math.sin(w) * -82]; return g; }
 
   return { notredame };
