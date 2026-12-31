@@ -11,7 +11,7 @@ export const triumphbogen = W => { const { THREE, L, C, lvTag, glowing } = W; re
     const koerper = (wohin, m, X, Z, A, B, SP, SB, ZO = Z, AO = A) => { for (const s of [-1, 1]) { const q = new THREE.Shape(); q.moveTo(-Z, 0); q.lineTo(-B, 0); q.lineTo(-B, SB - Y0); q.absarc(0, SB - Y0, B, Math.PI, 0, true); q.lineTo(B, 0); q.lineTo(Z, 0); q.lineTo(Z, SP - Y0); q.lineTo(-Z, SP - Y0); q.lineTo(-Z, 0);
         M(new THREE.ExtrudeGeometry(q, { depth: X - A, bevelEnabled: false, curveSegments: 12 }).rotateY(Math.PI / 2).translate(s > 0 ? A : -X, Y0, 0), m, wohin); }
       const o = new THREE.Shape(); o.moveTo(-X, SP); o.lineTo(-AO, SP); o.absarc(0, SP, AO, Math.PI, 0, true); o.lineTo(X, SP); o.lineTo(X, 37); o.lineTo(-X, 37); o.lineTo(-X, SP); M(new THREE.ExtrudeGeometry(o, { depth: 2 * ZO, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, -ZO), m, wohin); };
-    koerper(g, st2, 21.8, 10.6, 7.9, 5.45, 22.4, 15.1, 9.9, 8.6);
+    /* dunkel: wo der Scan auf einem Sims eine Lücke hat, sieht man nur Schatten */ koerper(g, L("#6E6350"), 21.8, 10.6, 9.2, 5.45, 22.4, 15.1, 9.9, 8.6);
     M(K(47.6, 1.6, 25, 0, 37.9, 0), st2); M(K(43.6, 9, 21, 0, 41.9, 0), st2);
     M(K(43.8, .9, 21.4, 0, 46.2, 0), blei); M(K(20.6, 1.3, 14, 0, 47.3, 0), st2); M(K(18.4, 1.4, 11.6, 0, 48.6, 0), st);
     // Sockel unter dem Scan (dort standen beim Fotografieren Autos und Zäune): Umriss des Pfeilerfußes in 2 m Höhe
