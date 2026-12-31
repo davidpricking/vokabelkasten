@@ -2,6 +2,7 @@
 import { makeWorld } from "./stadt.js";
 import { louvre } from "./paris/louvre.js";
 import { triumphbogen } from "./paris/arc.js";
+import { engelbrunnen } from "./paris/michel.js";
 import { bauten } from "./paris/bauten.js";
 import { kathedrale } from "./paris/notredame.js";
 import { ruhmeshalle } from "./paris/pantheon.js";
@@ -9,7 +10,7 @@ import { marais } from "./paris/marais.js";
 import { seine } from "./paris/seine.js";
 import { palais } from "./paris/palais.js";
 import { kirchen } from "./paris/kirchen.js";
-const w = makeWorld(new URL("./paris/stadt.json", import.meta.url).href, { bauten: W => ({ ...bauten(W), ...kirchen(W), ...palais(W), ...seine(W), ...marais(W), ...kathedrale(W), ...ruhmeshalle(W), ...triumphbogen(W) }), mitbau: { "louvre:0": louvre } });   // eigene Bauart für das Haus Nr. 0 im Viertel Louvre
+const w = makeWorld(new URL("./paris/stadt.json", import.meta.url).href, { bauten: W => ({ ...bauten(W), ...kirchen(W), ...palais(W), ...seine(W), ...marais(W), ...kathedrale(W), ...ruhmeshalle(W), ...triumphbogen(W), ...engelbrunnen(W) }), mitbau: { "louvre:0": louvre } });   // eigene Bauart für das Haus Nr. 0 im Viertel Louvre
 export const open = w.open;
 export const pending = w.pending;
 export const vorladen = w.vorladen;
