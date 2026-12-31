@@ -2,6 +2,7 @@
 import { formen } from "./formen.js";
 import { steinbau } from "./steinbau.js";
 import { fotorelief } from "./fotorelief.js";
+import { scannetz } from "./scannetz.js";
 import { querfront, rotetuer } from "./ndquer.js";
 import { gotik } from "./gotik.js";
 import { vierungsturm } from "./ndturm.js";
@@ -96,7 +97,8 @@ export function kathedrale(W) {
     bild(g, "nd-rot", [-2.1, 2.1, 0, 6], [-1.2, .35], an(18.5, M - KA - 1.73, PI, .35));
     bild(g, "nd-nord", [-4.6, 4.6, 0, 12], [-2.75, .35], an(m0, -24.6 - 1.53, PI, .02));
     bild(g, "nd-sued", [-4.6, 4.6, 0, 12], [-2.75, .35], an(m0, 25.4 + 1.53, 0, .02));
-    for (const [x, , , , name, b, h, t] of tore) bild(g, name, [-b, b, 0, h], [-t - .25, .35], an(FX - Z1 + .07, M + x, -PI / 2, .02));
+    const fein = {}; for (const [x, , , , name, b, h, t] of tore) fein[name] = bild(g, name, [-b, b, 0, h], [-t - .25, .35], an(FX - Z1 + .07, M + x, -PI / 2, .02));
+    const nah = scannetz(W)(g, "nd-gericht", an(FX - Z1 + .02, M, -PI / 2, .02), { statt: fein["nd-gericht"], hoehe: 7 }); g.userData.tick = (t, nacht, std, kamera) => { if (kamera && (!g.userData.site || g.userData.site.finished)) nah(kamera); };
     [-20.4, -7.5, 7.5, 20.4].forEach((x, i) => bild(g, "nd-nische" + (i + 1), [-1.02, 1.02, 6.55, 11], [-.7, .7], an(FX - Z1 - .95, M + x, -PI / 2)));
     bild(g, "nd-koenige", [-21.4, 21.4, 17.6, 22.2], [-.7, .7], an(FX - 1.5, M, -PI / 2));
     GO.feinteile(g, THREE, W.lite ? 110 : 170, [o[0], 30, o[1]]);

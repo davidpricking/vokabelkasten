@@ -32,8 +32,9 @@ def glatt(t): t = np.clip(t, 0, 1); return t * t * (3 - 2 * t)
 def baue(name, o):
     x0, x1, y0, y1 = o['feld']; pm = o['pm']; W, H = round((x1 - x0) * pm), round((y1 - y0) * pm)
     M = np.linalg.inv(np.array([[pm, 0, -x0 * pm], [0, -pm, y1 * pm], [0, 0, 1.]]))                      # Bild-Pixel -> Meter
-    bild = None
-    for quelle in o['fotos']:                                                                            # spätere Fotos überdecken frühere, wo ihre Maske es sagt
+    bild = hs0 = None
+    if 'scan' in o: import scan; bild, hs0, _ = scan.flaeche(o['scan'], o['feld'], pm)                    # echter 3D-Scan: Farbe und Höhe zusammen
+    for quelle in o.get('fotos', []):                                                                            # spätere Fotos überdecken frühere, wo ihre Maske es sagt
         f, G = quelle['foto'], np.eye(3)
         if 'paare' in quelle: G = ProjectiveTransform.from_estimate(np.array([p for p, _ in quelle['paare']], float), np.array([z for _, z in quelle['paare']], float)).params      # Paare von Hand, wenn Tag- und Nachtfoto nicht zueinander finden
         elif 'an' in quelle: G = paar(f, quelle['an'], quelle.get('bz'), quelle.get('bq'), quelle.get('thr', 8))
@@ -51,21 +52,25 @@ def baue(name, o):
     for a, b, c, d, e, f in o.get('kopie', []):                                                          # Feld x a..b, y c..d (Meter) aus x·e[0]+e[1], y·f[0]+f[1] nehmen
         yy, xx = np.mgrid[0:H, 0:W]; X = xx / pm + x0; Y = y1 - yy / pm; m = (X >= a) & (X <= b) & (Y >= c) & (Y <= d); sx, sy = e; X2 = sx * X + sy; sx, sy = f; Y2 = sx * Y + sy
         n = np.stack([ni.map_coordinates(bild[..., i], [(y1 - Y2) * pm, (X2 - x0) * pm], order=1, mode='nearest') for i in range(3)], -1); w = ni.gaussian_filter(m.astype(float), .02 * pm)[..., None]; bild = bild * (1 - w) + n * w
+        if hs0 is not None: hs0 = np.where(m, ni.map_coordinates(hs0, [(y1 - Y2) * pm, (X2 - x0) * pm], order=1, mode='nearest'), hs0)
     Image.fromarray((np.clip(bild, 0, 1) * 255).astype(np.uint8)).save('aus/' + name + '_roh.jpg', quality=92)
-    # Tiefe: Trichter zwischen Umriss und Türwand, dazu die feinen Formen aus dem Netz
-    kd = 'cache/' + hashlib.md5(bild.astype(np.float16).tobytes()).hexdigest() + '.npy'
-    if not os.path.exists(kd): np.save(kd, tiefe(Image.fromarray((np.clip(bild, 0, 1) * 255).astype(np.uint8)), o.get('netz', 1022)))
-    d = np.load(kd); d = ni.zoom(d, (H / d.shape[0], W / d.shape[1]), order=1)
     pk = lambda P: polygon2mask((H, W), [((y1 - y) * pm, (x - x0) * pm) for x, y in P])
-    A = pk(o['aussen']); da = ni.distance_transform_edt(A) / pm; grund = np.zeros((H, W)); I = np.zeros((H, W), bool)
-    if o.get('innen'):
-        for P in o['innen']: I |= pk(P)
-        di = ni.distance_transform_edt(~I) / pm; t = np.where(I, 1, da / (da + di + 1e-6)); r = o.get('stufen', 0); g = t if not r else (np.floor(t * r) + glatt((t * r % 1 - .25) / .5)) / r; g = np.clip(g, 0, 1); grund = -o['tief'] * g * A
-    for P, z in o.get('flach', []): m = ni.gaussian_filter(pk(P).astype(float), .015 * pm); grund = grund * (1 - m) + z * m
-    sg = o.get('sigma', .3) * pm; f = np.minimum(d - ni.gaussian_filter(d, sg), 1); f = f / (np.percentile(np.abs(f), 98) + 1e-6); fein = o.get('amp', .12) * np.clip(f, -1.3, 1.6)
-    hell = bild.mean(2); hf = ni.gaussian_filter(hell, .012 * pm) - ni.gaussian_filter(hell, .06 * pm); fein += o.get('korn', .10) * np.clip(hf, -.25, .25)
-    for P, k in o.get('ruhig', []): m = ni.gaussian_filter(pk(P).astype(float), .02 * pm); fein *= 1 - m * (1 - k)
-    h = grund + fein * ni.gaussian_filter(A.astype(float), .03 * pm)
+    A = pk(o['aussen'])
+    if hs0 is not None: h = hs0
+    else:
+        # Tiefe: Trichter zwischen Umriss und Türwand, dazu die feinen Formen aus dem Netz
+        kd = 'cache/' + hashlib.md5(bild.astype(np.float16).tobytes()).hexdigest() + '.npy'
+        if not os.path.exists(kd): np.save(kd, tiefe(Image.fromarray((np.clip(bild, 0, 1) * 255).astype(np.uint8)), o.get('netz', 1022)))
+        d = np.load(kd); d = ni.zoom(d, (H / d.shape[0], W / d.shape[1]), order=1)
+        da = ni.distance_transform_edt(A) / pm; grund = np.zeros((H, W)); I = np.zeros((H, W), bool)
+        if o.get('innen'):
+            for P in o['innen']: I |= pk(P)
+            di = ni.distance_transform_edt(~I) / pm; t = np.where(I, 1, da / (da + di + 1e-6)); r = o.get('stufen', 0); g = t if not r else (np.floor(t * r) + glatt((t * r % 1 - .25) / .5)) / r; g = np.clip(g, 0, 1); grund = -o['tief'] * g * A
+        for P, z in o.get('flach', []): m = ni.gaussian_filter(pk(P).astype(float), .015 * pm); grund = grund * (1 - m) + z * m
+        sg = o.get('sigma', .3) * pm; f = np.minimum(d - ni.gaussian_filter(d, sg), 1); f = f / (np.percentile(np.abs(f), 98) + 1e-6); fein = o.get('amp', .12) * np.clip(f, -1.3, 1.6)
+        hell = bild.mean(2); hf = ni.gaussian_filter(hell, .012 * pm) - ni.gaussian_filter(hell, .06 * pm); fein += o.get('korn', .10) * np.clip(hf, -.25, .25)
+        for P, k in o.get('ruhig', []): m = ni.gaussian_filter(pk(P).astype(float), .02 * pm); fein *= 1 - m * (1 - k)
+        h = grund + fein * ni.gaussian_filter(A.astype(float), .03 * pm)
     # Farbe: grobe Helligkeit ausgleichen (Schatten im Foto kommen im Spiel noch einmal), Stein auf den Ton des Modells ziehen, rote Türen getrennt
     L = bild @ [.3, .59, .11]; rot = glatt(((bild[..., 0] - bild[..., 1]) / np.maximum(L, .03) - .5) / .35)[..., None] if o.get('rot') else np.zeros((H, W, 1)); stein = A & (rot[..., 0] < .1)
     eisen = np.zeros((H, W, 1)); sat = ni.gaussian_filter((bild[..., 0] - bild[..., 1]) / np.maximum(L, .03), .8)

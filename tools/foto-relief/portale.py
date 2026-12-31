@@ -47,3 +47,9 @@ BILDER = {
 for i, x in enumerate([52, 673, 1377, 1950]):
     cx = be(x, 0)[0]; BILDER['nd-nische%d' % (i + 1)] = dict(feld=(-1.02, 1.02, 6.55, 11), pm=100, fotos=[dict(foto=BENH, px=[(a * 1.92, b * 1.92) for a, b in ECK], m=[(be(*p)[0] - cx, be(*p)[1]) for p in ECK])],
         aussen=[(-1.02, 6.55), (1.02, 6.55), (1.02, 11), (-1.02, 11)], tief=0, z=(-.7, .7), amp=.42, sigma=.6, licht=.5, ausgleich=.4, netz=700, netzweite=.055)
+
+# Hauptportal aus dem freien 3D-Scan „Notre Dame Door 09/2016“ (qgautier, CC BY 4.0): echte Tiefe statt geschätzter. Der Zaun verdeckte unten 1,8 m; dort die untere Bildreihe wiederholt
+WAND = [[.99995, 0, .01023], [.00039, .99926, -.03837], [-.01022, .03837, .99921]]
+BILDER['nd-gericht'] = dict(feld=(-6.5, 6.5, 0, 17.2), pm=88, scan=dict(kennung='67107732', R=WAND, z0=.412, px=[(-.95, .15), (6.88, 6.0)], m=[(-6.45, 6.94), (6.45, 17.0)], tz=1.68),
+   kopie=[(-6.5, 6.5, .5, 1.95, (1, 0), (1, 1.32)), (-6.5, 6.5, 0, .52, (1, 0), (.02, 3.14)), (-2.46, -.32, 0, 2.15, (1, 0), (1, 2.5)), (.54, 2.74, 0, 2.15, (1, 0), (1, 2.5)), (-.3, .52, 0, 2.05, (1, 0), (.1, 2.75))],
+   aussen=spitz(0, 12.7, 0, 7.55, .8), tief=3.6, licht=1.1, ausgleich=.5, bunt=.5, netzweite=.075)

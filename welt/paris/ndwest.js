@@ -9,7 +9,7 @@ export function westbau(W, K, F, { S, G, D, DU, U, M }) {
 
   // ---------- Portale: Marienportal (Norden, unter einem Giebel), Weltgericht, Annenportal; Maße aus dem entzerrten Foto ----------
   // Bögen, Figuren und Türen sind farbige Reliefs aus freien Fotos (fotorelief.js), hier stehen Mauer, Rand und Stufen. Je Portal: Mitte, Breite, Kämpfer, Krümmung, Name, Feld, Tiefe
-  const Z1 = 1.1, tore = [[-13.9, 9.7, 5.74, 1.074, "nd-maria", 5, 14.8, 2.9], [0, 12.5, 6.66, .925, "nd-gericht", 6.5, 17.2, 3.6], [13.73, 9.62, 6.43, 1.17, "nd-anna", 5, 16, 2.9]];
+  const Z1 = 1.1, tore = [[-13.9, 9.7, 5.74, 1.074, "nd-maria", 5, 14.8, 2.9], [0, 12.56, 7.55, .8, "nd-gericht", 6.5, 17.2, 3.6], [13.73, 9.62, 6.43, 1.17, "nd-anna", 5, 16, 2.9]];
   platte(K, q, [[-TB, U], [TB, U], [TB, 17.2], [-TB, 17.2]], -.4, Z1, 1, tore.map(([x, w, ys, k]) => spitz(x, w, U + .02, ys, k, 14)), { tief: 1.5 });
   for (const [x, w, ys, k, , , , PT] of tore) { profil(q, lauf(spitz(x, w, U + .02, ys, k, 14)), [[-.05, Z1 - .1], [-.02, Z1 + .08], [.08, Z1 + .16], [.2, Z1 + .12], [.24, Z1]], false, 1.05); for (let i = 0; i < 2; i++) box(q, x - w / 2 + i * .2, x + w / 2 - i * .2, U, i ? .12 : .02, Z1 - PT - .1, Z1 + .35 - i * .35, 1.02, "hu"); }
   { const x = tore[0][0]; profil(q, [[x + 5.45, 9.85], [x, 16.6], [x - 5.45, 9.85]], [[-.42, Z1], [-.42, Z1 + .2], [-.2, Z1 + .28], [-.02, Z1 + .34], [0, Z1]], false, 1.05); }
