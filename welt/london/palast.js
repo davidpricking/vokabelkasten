@@ -3,6 +3,7 @@
 // Achsen: x nach rechts (vor dem Palast stehend, also nach Norden), y über dem Vorhof, z zum Betrachter; 0/0 = Mitte der Schauseite.
 import { formen } from "../paris/formen.js";
 import { steinbau } from "../paris/steinbau.js";
+import { vorhof } from "./vorhof.js";
 export const PLATZ = { m: [-88.15, 48.75], w: -2.1555 };      // Mitte der Schauseite im Viertel und Drehung (x-Achse)
 export const palast = W => ({ palast(mk = {}) {
   const { THREE, C, glowing } = W, PI = Math.PI, K = steinbau(W, { ganz: 1, stein: "#F1E6CD" }), F = formen(W), { neu, lege, platte, leiste } = F, { box, quad, dreh, tri, STIL } = K, g = new THREE.Group();
@@ -112,12 +113,16 @@ export const palast = W => ({ palast(mk = {}) {
   for (const s of [-1, 1]) for (const q of [-1, 1]) K.kasten(K.rahmen(0), AS, s * M4 * 1.005 + q * 2 - .28, s * M4 * 1.005 + q * 2 + .28, -17.5, ZW - .4, -1, 5.2, .8);
   const alt = F.alsWahrzeichen(K, 28); for (const c of [...alt.children]) M.add(c);
 
-  // ---------- Netze ----------
+  // ---------- Vorhof ----------
+  const cw = Math.cos(PLATZ.w), sw = Math.sin(PLATZ.w), hoehe = (x, z) => W.hAt ? W.hAt(PLATZ.m[0] + x * cw - z * sw, PLATZ.m[1] + x * sw + z * cw) : 0, y0 = hoehe(0, 6), tri3 = (v, a) => Math.abs(((v % (2 * a)) + 2 * a) % (2 * a) - a);
   const netz = (S, m, n) => { if (!S.p.length) return null; const o = new THREE.Mesh(K.geo(S), m); o.castShadow = o.receiveShadow = true; o.userData.netz = 1; if (n) { o.userData.nurbild = 1; o.castShadow = false; } M.add(o); return o; };
+  const weht = vorhof({ W, K, F, M, lade, stoff, netz, h: (x, z) => hoehe(x, z) - y0, stein: fn => mit(T.mitte, fn, (x, y) => [-8.3 + tri3(x, 2), 9.2 + tri3(y, 5)]) });
+
+  // ---------- Netze ----------
   for (const k in T) { const t = T[k], map = lade(t.n), s = stoff({ map, emissiveMap: map }, "#FFDCA8", .5), f = stoff({ map, emissiveMap: map }, "#FFC46A", k === "tor" ? .7 : 1.5); s.color.setScalar(1.22); f.color.setScalar(1.15); netz(t.S, s); netz(t.G, f, 1); }
   netz(Cu, stoff({ color: "#A9CDB8" }, "#CFF0DC", .2)); const bal = netz(Ba, stoff({ color: "#DDD5C2" }, "#FFDCA8", .22), 1);
   const dachlicht = new THREE.MeshLambertMaterial({ color: "#8C9094" }); { const q = neu(); for (const [a, b, c, d, y] of [[-9.25, -5.35, -2.2, -17.1, 27.88], [5.35, 9.25, -2.2, -17.1, 27.88], [-5.4, 5.4, -2.4, -5.4, 27.53], [-5.4, 5.4, -5.4, -17, 24.9], [40.2, 53.3, -2.9, -23, 24.97], [-53.3, -40.2, -2.9, -23, 24.97]]) quad(q, [a, y, c], [b, y, c], [b, y, d], [a, y, d]); quad(q, [-39.9, 23.1, -2.6], [39.9, 23.1, -2.6], [39.9, 23.1, -17.4], [-39.9, 23.1, -17.4]); netz(q, dachlicht); }
-  const o = [PLATZ.m[0] - (mk.ox ?? mk.x ?? PLATZ.m[0]), PLATZ.m[1] - (mk.oz ?? mk.z ?? PLATZ.m[1])]; M.position.set(o[0], 0, o[1]); M.rotation.y = -PLATZ.w;
-  const v = new THREE.Vector3(); g.userData.top = 31; g.userData.tick = (t, n, std, kamera) => { if (!kamera) return; v.copy(kamera.position); M.worldToLocal(v); bal.visible = Math.hypot(Math.max(0, Math.abs(v.x) - 54), v.z + 2, v.y) < 130; };
+  const o = [PLATZ.m[0] - (mk.ox ?? mk.x ?? PLATZ.m[0]), PLATZ.m[1] - (mk.oz ?? mk.z ?? PLATZ.m[1])]; M.position.set(o[0], W.hAt ? y0 - W.hAt(mk.x ?? 0, mk.z ?? 0) : 0, o[1]); M.rotation.y = -PLATZ.w;
+  const v = new THREE.Vector3(); g.userData.top = 31; g.userData.tick = (t, n, std, kamera) => { weht(t); if (!kamera) return; v.copy(kamera.position); M.worldToLocal(v); bal.visible = Math.hypot(Math.max(0, Math.abs(v.x) - 54), v.z + 2, v.y) < 130; };
   return g;
 } });
