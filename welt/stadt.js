@@ -854,8 +854,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     for (let k = 0; k < 9000; k++) { const x = -EXT + hash(k * 3) * 2 * EXT, z = -EXT + hash(k * 7) * 2 * EXT; if (x < x0 - dot || x > x0 + span || z < z0 - dot || z > z0 + span) continue;
       g.fillStyle = `rgba(${90 + hash(k) * 60},${80 + hash(k + 1) * 50},${60 + hash(k + 2) * 40},.05)`; g.fillRect(XX(x), XZ(z), dot * S, dot * S); }
     sel(BD.green).forEach(a => { g.fillStyle = a.k === 1 ? "#9BAA8A" : a.k === 2 ? "#6E9A4E" : "#7FAE63"; g.beginPath(); a.p.forEach(([x, z], k) => k ? g.lineTo(XX(x), XZ(z)) : g.moveTo(XX(x), XZ(z))); g.fill(); });
-    if (WL != null) { g.fillStyle = "#4F7FA3"; const st = Math.max(1, Math.min(3, 3 * S0 / S * 2)), xa = Math.max(-EXT, x0), za = Math.max(-EXT, z0), xb = Math.min(EXT, x0 + span), zb = Math.min(EXT, z0 + span);
-      for (let z = za; z < zb; z += st) for (let x = xa; x < xb; x += st) if (hGround(x + st / 2, z + st / 2) < WL + .2) g.fillRect(XX(x), XZ(z), st * S + 1, st * S + 1); }   // Fluss
+    if (WL != null) { const UF = city.uferfarbe; g.fillStyle = "#4F7FA3"; const st = Math.max(1, Math.min(3, 3 * S0 / S * 2)), xa = Math.max(-EXT, x0), za = Math.max(-EXT, z0), xb = Math.min(EXT, x0 + span), zb = Math.min(EXT, z0 + span);
+      for (let z = za; z < zb; z += st) for (let x = xa; x < xb; x += st) if (hGround(x + st / 2, z + st / 2) < WL + .2) { if (UF) g.fillStyle = [[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => hGround(x + st / 2 + a, z + st / 2 + b) > WL + 2) ? UF : "#4F7FA3"; g.fillRect(XX(x), XZ(z), st * S + 1, st * S + 1); } }   // Fluss; `uferfarbe` in stadt.json: Fuß der Kaimauer, sonst stünden dort blaue Zacken
     // Wege klar gezeichnet: Fußwege hell mit Rand, Treppen mit Stufen, Fahrstraßen dunkler Asphalt mit Bordstein, Hauptstraßen mit Mittellinie
     g.lineCap = g.lineJoin = "round";
     const pth = p => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo(XX(x), XZ(z)) : g.moveTo(XX(x), XZ(z))); };
