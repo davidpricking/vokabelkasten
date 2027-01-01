@@ -138,7 +138,7 @@ for (const el of osm.elements) {
     } else if (t.highway && ROAD_W[t.highway] && !t.tunnel && t.indoor !== "yes" && !(parseFloat(t.level) < 0)) {   // Wege in Gebäuden und Krypten nicht
       const pts = simplify(g.map(xy), .6); if (!inside(pts)) continue;
       const w = parseFloat(t.width) > 1 ? parseFloat(t.width) : ROAD_W[t.highway];
-      const kind = cfg.busRoads?.includes(t.name) ? 3 : CAR_ROAD.test(t.highway) && t.oneway !== "-1" ? (cfg.mainRoads?.includes(t.name) ? 2 : 1) : t.highway === "steps" ? 4 : 0;
+      const kind = cfg.busRoads?.includes(t.name) && CAR_ROAD.test(t.highway) ? 3 : CAR_ROAD.test(t.highway) && t.oneway !== "-1" ? (cfg.mainRoads?.includes(t.name) ? 2 : 1) : t.highway === "steps" ? 4 : 0;
       if (t.bridge && t.bridge !== "no") bridges.push(roads.length);                   // Brücken: Höhe nicht vom Gelände (darunter liegt der Fluss)
       roads.push([Math.round(w * 10), kind, ...flat(pts)]);
     } else if (/^(park|garden|playground|pitch|common)$/.test(t.leisure) || /^(grass|recreation_ground|village_green|meadow|cemetery|allotments|vineyard)$/.test(t.landuse)) {

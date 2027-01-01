@@ -9,7 +9,7 @@
  "radius": 760,
  "fineStep": 2,
  "river": true,
- "waterLevelM": 0.5,
+ "waterLevelM": 2.3,
  "mainRoads": [
   "Tower Bridge",
   "Tower Bridge Approach",
