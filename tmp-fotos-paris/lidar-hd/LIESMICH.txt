@@ -1,0 +1,14 @@
+IGN LiDAR HD – Ausschnitte um die Pariser Wahrzeichen
+Quelle: IGN, LiDAR HD (Flug 2023). Lizenz: Licence Ouverte / Etalab 2.0 (frei, auch kommerziell; Nennung "IGN – LiDAR HD").
+
+Je Wahrzeichen:
+  <name>-punkte.ply     Punktwolke, binär little-endian. x, y, z in Metern (float32), classification (uchar), intensity (ushort).
+                        x = Ost, y = Nord, relativ zur Mitte (Lambert-93-Koordinaten der Mitte stehen in quellen.tsv und im PLY-Kopf).
+                        z = absolute Höhe über NGF-IGN69 (Meereshöhe), nicht relativ.
+                        Klassen (ASPRS/IGN): 2 Boden, 3/4/5 Vegetation niedrig/mittel/hoch, 6 Gebäude, 9 Wasser, 17 Brücke, 64/66/67 sonstige Bauwerke, 7 und 18 Rauschen.
+                        Dichte etwa 15–20 Punkte pro m². Zeigt Umriss, Dächer, Kuppeln, Türme, Gelände und Treppen; keine Reliefs oder Figuren.
+  <name>-mns-50cm.tif   Oberflächenmodell (MNS) als GeoTIFF, 0,5 m Raster, Lambert-93 (EPSG:2154), Höhe in m.
+vorschau/               Schnelle Schrägansichten zur Kontrolle.
+
+Hinweis Notre-Dame: Flug März 2023, also mit Baugerüst und Kran, Spitze noch nicht wieder aufgebaut.
+Three.js: PLYLoader liest die Dateien direkt (Attribute classification/intensity als eigene Attribute).
