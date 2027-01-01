@@ -535,7 +535,18 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const ups = []; for (let k = 0; k < startBuilt; k++) { const w = W.built[k]; if (tierNow(w) > (W.tier[w.id] ?? 1) && tierNow(w) >= 2) ups.push(k); else W.tier[w.id] = tierNow(w); }
   const isBuilt = b => owner[b] >= 0 && owner[b] < built;
   const builtIn = d => { let n = 0; for (let k = 0; k < built; k++) if (meta[W.built[k].b].d === d) n++; return n; };
-  const markOn = m => m.d <= shownD && builtIn(m.d) > m.at;
+  // Baureihenfolge (David 01.01.2027, „Mittelweg“): Es ist immer nur EINE neue Baustelle offen, die nächste in der Reihenfolge wartet, bis sie fertig ist.
+  // Reihenfolge: stadt.json „reihenfolge“ { teil: [Namen] } (neue Wahrzeichen einfach hinten anhängen), sonst nach Viertel und Lage in den Daten.
+  // Baustellen, an denen schon gebaut wurde, bleiben sichtbar (alte Spielstände), auch wenn sie nicht an der Reihe sind.
+  const grundOn = m => m.d <= shownD && builtIn(m.d) > m.at;
+  const REIHE = (() => { const l = (city.reihenfolge || {})[tKey] || [], pos = m => { const i = l.indexOf(m.name); return i < 0 ? 1e4 + MARKS.indexOf(m) : i; };
+    return MARKS.filter(m => m.bau).sort((a, b) => l.length ? pos(a) - pos(b) : a.d - b.d || MARKS.indexOf(a) - MARKS.indexOf(b)); })();
+  const hatBau = m => ((ROOT.gb || {})[tKey + "|" + m.name] || 0) > 0 || ((W.ga || {})[m.name] || 0) > 0;
+  let bauFertig = () => false;                                 // wird unten bei der Baustelle gesetzt (Bausteine)
+  const fertig = m => W.mk.includes(m.name) || bauFertig(m);
+  const aktiv = () => REIHE.find(m => grundOn(m) && !fertig(m));
+  const markOn = m => grundOn(m) && (!m.bau || fertig(m) || hatBau(m) || m === aktiv());
+  const wartet = m => grundOn(m) && !markOn(m);
 
   // ---------- Szene ----------
   const renderer = new THREE.WebGLRenderer({ antialias: !small, alpha: true, powerPreference: small ? "default" : "high-performance" });
@@ -790,6 +801,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   let modellLook = false; try { modellLook = localStorage.getItem("vokabelkasten.welt.look") === "modell"; } catch (e) {}
   const ML = { t: 0, sp: [], m: null };
   let city3 = null, city3F = null, cityG = null, cityOther = null, cityRoof = null, plates = null, groundBag = null;
+  const growing = [];                                         // Häuser, die gerade wachsen (steht hier oben, weil LSTEHT beim ersten Aufbau schon nachsieht)
   let LAEDEN = null; const LSTEHT = i => isBuilt(i) && !growing.some(g => g.i === i);   // bunte Ladenfronten (stadt.json „laeden“) hängen nur an Häusern, die fertig sind
   function rebuild() {
     const walls = Bag(), wallsF = Bag(), other = Bag(), roofs = Bag(), pl = Bag(); groundBag = Bag();
@@ -2597,16 +2609,29 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
   renderer.localClippingEnabled = true;
   // Wörter bauen Häuser, Grammatik baut Wahrzeichen (David 23.12.2026): Die ersten Häuser im Viertel eröffnen die Baustelle (mk.at), fertig wird sie nur mit Grammatik-Bausteinen (LERN.grammatikBausteine).
   // Der höchste Stand bleibt (ROOT.gp), Verbautes bleibt verbaut (ROOT.gb je Wahrzeichen). Was vor der Umstellung schon stand, bleibt als Anteil stehen (W.ga). Ohne api.gramPunkte (Vorschau, Tests) gibt es genug Bausteine.
-  let GP = api.gramPunkte ? (ROOT.gp = Math.max(ROOT.gp || 0, api.gramPunkte() || 0)) : Infinity, GB = ROOT.gb = ROOT.gb || {}, gKey = mk => tKey + "|" + mk.name;
+  // Seit 01.01.2027 bauen auch Wörter mit: je 10 Wörter, die sitzen, ein Baustein (David: „Vokabeln und Grammatik bauen beide mit“).
+  const wortSteine = () => Math.floor(api.cards().filter(c => c.level >= SIT).length / 10);
+  let GP = api.gramPunkte ? (ROOT.gp = Math.max(ROOT.gp || 0, (api.gramPunkte() || 0) + wortSteine())) : Infinity, GB = ROOT.gb = ROOT.gb || {}, gKey = mk => tKey + "|" + mk.name;
   if (!W.ga) { W.ga = {}; const g0 = Math.max(0, api.gram?.() || 0);
     if (built) MARKS.forEach(mk => { if (!mk.bau || !markOn(mk) || W.mk.includes(mk.name)) return; const b = builtIn(mk.d); W.ga[mk.name] = clamp((b + (b >= mk.at ? Math.min(g0, Math.floor(mk.bau * .4)) : 0) - mk.at) / mk.bau, 0, 1); }); }
-  const bauK = mk => Math.max(1, Math.round(mk.bau / (city.bausteinTeiler || 6))), steineOffen = mk => Math.max(0, Math.ceil(bauK(mk) * (1 - (W.ga[mk.name] || 0)) - 1e-6) - (GB[gKey(mk)] || 0));
+  // Bautempo: Das erste Wahrzeichen der Stadt braucht wenige Bausteine (3–4 Lerntage), danach etwa 5–6 Wochen je Wahrzeichen (stadt.json „bautempo“).
+  // Der Preis wird beim Öffnen der Baustelle in ROOT.bk festgehalten; Baustellen aus alten Spielständen behalten die alte Rechnung.
+  const TEMPO = city.bautempo || [5, 20, 40, 60], bkAlt = mk => Math.max(1, Math.round(mk.bau / (city.bausteinTeiler || 6)));
+  function ruesten() { const a = aktiv(); ROOT.bk = ROOT.bk || {}; if (a && ROOT.bk[gKey(a)] == null && !hatBau(a)) { ROOT.bk[gKey(a)] = TEMPO[Math.min(Object.keys(ROOT.bk).length, TEMPO.length - 1)]; return true; } return false; }
+  const bauK = mk => (ROOT.bk || {})[gKey(mk)] ?? bkAlt(mk), steineOffen = mk => Math.max(0, Math.ceil(bauK(mk) * (1 - (W.ga[mk.name] || 0)) - 1e-6) - (GB[gKey(mk)] || 0));
   const sites = [], bauP = mk => !mk.bau || W.mk.includes(mk.name) || !steineOffen(mk) ? 1 : clamp((W.ga[mk.name] || 0) + (GB[gKey(mk)] || 0) / bauK(mk), 0, .999), markDone = m => markOn(m) && bauP(m) >= 1;
+  bauFertig = m => !!m.bau && bauP(m) >= 1; ruesten();
   // freie Bausteine auf die offenen Baustellen geben, eine nach der anderen
-  function verteile() { let frei = GP - Object.values(GB).reduce((a, b) => a + b, 0), neu = false;
-    for (const mk of MARKS) { if (frei <= 0) break; if (!mk.bau || !markOn(mk) || W.mk.includes(mk.name)) continue; const n = Math.min(frei, steineOffen(mk)); if (n > 0) { GB[gKey(mk)] = (GB[gKey(mk)] || 0) + n; frei -= n; neu = true; } }
+  function verteile() { let frei = GP - Object.values(GB).reduce((a, b) => a + b, 0), neu = ruesten();
+    // zuerst die Baustellen, an denen schon gebaut wird, dann die aktuelle; ist sie fertig, rückt die nächste nach
+    for (let runde = 0; runde < 50 && frei > 0; runde++) { let gab = false;
+      for (const mk of REIHE) { if (frei <= 0) break; if (!markOn(mk) || W.mk.includes(mk.name) || ((ROOT.bk || {})[gKey(mk)] == null && !hatBau(mk))) continue; const n = Math.min(frei, steineOffen(mk)); if (n > 0) { GB[gKey(mk)] = (GB[gKey(mk)] || 0) + n; frei -= n; neu = gab = true; } }
+      if (!ruesten() && !gab) break; neu = true; }
+    // Stehen die Wahrzeichen in den offenen Vierteln größtenteils (mindestens drei Viertel davon), lichtet sich beim nächsten Öffnen der Nebel über dem nächsten Viertel
+    const offen = REIHE.filter(m => m.d <= openD()), fehlt = offen.filter(m => !fertig(m)).length;
+    if (bauHier && REIHE.some(m => m.d === openD()) && fehlt <= Math.floor(offen.length / 4) && W.dist.length < DIST.length - 1 && !W.dist.includes("bau:" + openD())) { W.dist.push("bau:" + openD()); neu = true; }
     if (neu) api.save(); }
-  const steineTxt = n => `${n} ${n === 1 ? "Grammatik-Baustein" : "Grammatik-Bausteine"}`;
+  const steineTxt = n => `${n} ${n === 1 ? "Baustein" : "Bausteine"}`;
   const _NM = new THREE.Matrix4(), boxM = (bag, m4, c, q) => { _n3.setFromMatrix4(_NM.makeRotationFromQuaternion(q)); const P = BOX36.p, Nn = BOX36.n, e = m4.elements, ne = _n3.elements;
     for (let i = 0; i < 36; i++) { const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2], nx = Nn[i * 3], ny = Nn[i * 3 + 1], nz = Nn[i * 3 + 2];
       vert(bag, e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14], ne[0] * nx + ne[3] * ny + ne[6] * nz, ne[1] * nx + ne[4] * ny + ne[7] * nz, ne[2] * nx + ne[5] * ny + ne[8] * nz, c, 0); } };
@@ -3436,7 +3461,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
     let gold = 0; for (let k = 0; k < built; k++) if (shownTier[W.built[k].b] === 3) gold++;
     $("#s-count").textContent = `${built} ${built === 1 ? "Haus" : "Häuser"}${gold ? ` · ${gold} ${gold === 1 ? "goldenes Dach" : "goldene Dächer"}` : ""}`;
     $("#s-dn").textContent = `${shownD + 1}/${DIST.length}`;
-    const next = MARKS.filter(m => m.d <= shownD && !markOn(m)).map(m => ({ m, left: m.at + 1 - builtIn(m.d) })).sort((a, b) => a.left - b.left)[0];
+    const next = MARKS.filter(m => m.d <= shownD && !grundOn(m)).map(m => ({ m, left: m.at + 1 - builtIn(m.d) })).sort((a, b) => a.left - b.left)[0];
     if (next) { const pct = (1 - next.left / Math.max(next.m.at + 1, next.left)) * 100;
       $("#s-goal").innerHTML = `<div class="r"><span>Nächstes Wahrzeichen</span><span>noch <b>${next.left}</b> ${next.left === 1 ? "Wort" : "Wörter"}</span></div><b class="n">★ ${esc(next.m.name)}</b><div class="s-bar"><i style="width:${pct}%"></i></div>`; }
     const bauNext = MARKS.filter(m => m.d <= shownD && m.bau && markOn(m) && bauP(m) < 1).map(m => ({ m, left: steineOffen(m), p: bauP(m) }))[0];
@@ -3922,7 +3947,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
     if (!quiet && KIRCHE.has(mk.type) && markDone(mk)) { audioStart(); peal(3); }
     if (!quiet && mk.d <= shownD) { api.sound?.("tap"); flyTo(mk.x, hAt(mk.x, mk.z) + 12, mk.z, (VIEWD[mk.type] || 90), 1.05, undefined, 1.6); }
     const bs = sites.find(q => q.mk === mk && !q.finished && q.g.visible && q.o.visible && markOn(mk)), on = !bs && markOn(mk) && W.mk.includes(mk.name), left = mk.at + 1 - builtIn(mk.d), txt = (city.wahrzeichen || {})[mk.name] || "";
-    sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${steineTxt(steineOffen(mk))} 🧩, dann ist es fertig. Bausteine bekommst du im Grammatik-Kasten: Was du richtig kannst und behältst, baut hier weiter.</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
+    sheet(`<div class="s-en" style="font-size:26px">${on ? "★" : "🔒"} ${esc(mk.name)}</div><div class="s-de">${on ? esc(txt) : bs ? `🏗️ Wird gerade gebaut: ${Math.round(bs.p * 100)} %, Bauphase ${phaseOf(bs, bs.p) + 1} von ${bs.hasT ? 4 : 3}: ${PHASEN_OF(bs)[phaseOf(bs, bs.p)]}. Noch ${steineTxt(steineOffen(mk))} 🧩, dann ist es fertig. Bausteine bekommst du für Wörter, die sitzen (je 10 Wörter ein Baustein), und im Grammatik-Kasten: Was du richtig kannst und behältst, baut hier weiter.</div><div class="s-h">Wörter der Baustelle</div><div class="s-pills">${BAU_WORTE.map(([f, d], i) => `<button class="s-btn s-bw" data-i="${i}">${api.say ? "🔊 " : ""}<b>${esc(f)}</b>&nbsp;· ${esc(d)}</button>`).join("")}</div><div>` : wartet(mk) ? `Kommt als Nächstes dran: Sobald ${esc(aktiv()?.name || "die Baustelle")} fertig ist, beginnt hier der Bau.` : mk.d > shownD ? `Liegt noch im Nebel über ${esc(DIST[mk.d][0])}. Schaff eine Unit, dann lichtet er sich.` : `Erscheint, wenn in ${esc(DIST[mk.d][0])} noch ${left} ${left === 1 ? "Wort sitzt" : "Wörter sitzen"} (ab Fach ${SIT}).`}</div>${on && (city.steckbriefe || {})[mk.name] ? `<div class="s-pills"><button class="s-btn s-act" id="s-more">ℹ️ Mehr Informationen</button></div>` : ""}`);
     if ($("#s-more")) $("#s-more").onclick = () => infoSheet(mk);
     if (on && city.erleben?.[mk.name] && !tour) { const b = document.createElement("div"); b.className = "s-pills"; b.innerHTML = `<button class="s-btn s-act" id="s-erleben">✨ Erleben</button>`; $("#s-sheet").append(b); $("#s-erleben").onclick = () => { api.sound?.("tap"); erlebenAn(mk); }; }
     if (on && (city.feier || {})[mk.name] && !tour) { const b = document.createElement("div"); b.className = "s-pills"; b.innerHTML = `<button class="s-btn s-act" id="s-fest">🎉 Eröffnung feiern</button>`; $("#s-sheet").append(b); $("#s-fest").onclick = async () => { hideSheet(); skip = false; const o = marks.find(q => q.userData.mk === mk); await flyTo(mk.x, hAt(mk.x, mk.z) + 15, mk.z, (VIEWD[mk.type] || 90) + 20, 1.05, undefined, .8); feier(o); }; }
@@ -4179,7 +4204,6 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
   const banner = (big, small2, ms = 2200) => new Promise(res => { const b = $("#s-banner"); b.innerHTML = `<span class="s-sign">${esc(big)}${small2 ? `<small>${esc(small2)}</small>` : ""}</span>`; b.classList.add("on"); setTimeout(() => { b.classList.remove("on"); setTimeout(res, 300); }, reduce ? 1000 : ms); });
 
   // ---------- Bauen ----------
-  const growing = [];
   function grow(i, delay, fx = true, dur = .9, et = 0) {
     const m = meta[i], walls = Bag(), other = Bag(), gb = Bag(), rb = Bag(); house(i, walls, other, shownTier[i] ?? 1, [-m.x, -m.lo, -m.z], gb, rb);
     const g = new THREE.Group(); g.add(meshOf(walls, (shownTier[i] ?? 1) >= 2 ? wallMatF : wallMat), meshOf(gb, groundMat), meshOf(other, flatMat), meshOf(rb, roofMat)); g.position.set(m.x, m.lo, m.z); g.scale.y = .001; g.visible = false; scene.add(g);
