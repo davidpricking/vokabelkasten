@@ -1,0 +1,140 @@
+{
+ "name": "Sant Pau",
+ "stadt": "Barcelona",
+ "out": "welt/barcelona/santpau.json",
+ "origin": [
+  41.4118,
+  2.1744
+ ],
+ "radius": 560,
+ "fineStep": 2,
+ "mainRoads": [
+  "Carrer de Sant Antoni Maria Claret",
+  "Carrer de Cartagena",
+  "Carrer del Mas Casanovas",
+  "Carrer de Sant Quintí",
+  "Avinguda de Gaudí",
+  "Ronda del Guinardó"
+ ],
+ "busRoads": [
+  "Carrer de Sant Antoni Maria Claret",
+  "Ronda del Guinardó"
+ ],
+ "districts": [
+  [
+   "Hospital de Sant Pau",
+   41.4112,
+   2.1743,
+   90
+  ],
+  [
+   "Avinguda de Gaudí",
+   41.4095,
+   2.1744,
+   0
+  ],
+  [
+   "El Guinardó",
+   41.4155,
+   2.1745,
+   0
+  ],
+  [
+   "Camp de l'Arpa",
+   41.4112,
+   2.1795,
+   0
+  ],
+  [
+   "El Baix Guinardó",
+   41.411,
+   2.1695,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "El Hospital de Sant Pau",
+   "type": "santpau",
+   "lat": 41.4118924,
+   "lon": 2.1743221,
+   "d": 0,
+   "at": 0,
+   "clear": 14,
+   "weg": [
+    [
+     46.0,
+     -32.5,
+     15
+    ],
+    [
+     -46.0,
+     -32.2,
+     15
+    ],
+    [
+     46.0,
+     -72.3,
+     15
+    ],
+    [
+     -46.5,
+     -72.3,
+     15
+    ],
+    [
+     -46.5,
+     -111,
+     15
+    ],
+    [
+     45.5,
+     -111,
+     15
+    ],
+    [
+     -50.5,
+     -151,
+     15
+    ],
+    [
+     49.5,
+     -151,
+     15
+    ],
+    [
+     -0.5,
+     -91,
+     15
+    ],
+    [
+     53.5,
+     -3,
+     15
+    ],
+    [
+     -51.5,
+     -6,
+     15
+    ],
+    [
+     0.0,
+     0,
+     15
+    ],
+    [
+     31.5,
+     -108,
+     15
+    ],
+    [
+     -33.5,
+     -152,
+     15
+    ]
+   ],
+   "rot": 0,
+   "bau": 90
+  }
+ ]
+}

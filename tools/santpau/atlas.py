@@ -7,12 +7,12 @@ def ton(a,box,k=1.0):x0,y0,x1,y1=box;q=np.median(a[y0:y1,x0:x1].reshape(-1,3),0)
 def himmel(a):b,g,r=a[...,0],a[...,1],a[...,2];return (b>r*1.18)&(b>95)&(b>g*1.04)
 Z=np.array([100,128,182.])
 mi=R('mitte');h=himmel(mi);hx,hy=np.meshgrid(np.arange(824)+356,np.arange(1305)+85);h&=hy<np.interp(hx,[356,372,420,596,634,768,886,930,1100,1180],[330,304,292,178,166,86,156,166,252,300]);mi[h]=(70,70,74);A[:1305,:824]=mi
-A[:870,840:1054]=R('feld')
+fe=R('feld');fe[840:870]=fe[808:838];A[:870,840:1054]=fe      # Hecke am Fuß durch Mauersteine ersetzen
 g=R('giebel');hg=himmel(g);hg[200:]=0;hg=cv2.dilate(hg.astype(np.uint8),np.ones((3,3)))>0;g=ton(g,(20,330,90,420),.85)
-li=g[:,:200].copy();schw=g.sum(2)<12;g[schw]=g[:,::-1][schw];g[hg]=Z*.9;A[:738,1070:1451]=g
+zw=np.clip((g[...,2:]/np.maximum(g[...,:1],1)-1.2)/.35,0,1);g=np.clip(g*(zw*np.array([1.21,1.035,1.02])+(1-zw)*np.array([.84,.97,.98])),0,250);li=g[:,:200].copy();schw=g.sum(2)<12;g[schw]=g[:,::-1][schw];g[hg]=Z*.9;A[:738,1070:1451]=g
 r=ton(R('runde'),(2,120,16,200),.8);A[:640,1470:1726]=r
 e=R('eingang');e[60:,65:175]=e[60:,175:285][:,::-1];e=ton(e,(330,300,370,420),.8);A[760:1400,1070:1838]=e
-q=R('rund');A[1170:1426,790:1046]=q
+q=R('rund');A[1440:1696,1080:1336]=q
 t=R('turm');t[himmel(t)]=(52,44,40);A[:682,1740:2048]=P(t,308,682)
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))+'/../tower');import stein
 def quilt(Q,n,b,o,name):
@@ -53,8 +53,11 @@ for a in((690,886,1100,1391,-1.3),(474,568,1125,1391,-1.3),(1000,1104,1130,1391,
 for a in((662,878,234,392,-.35),(455,580,375,530,-.35),(958,1092,352,520,-.35),(674,880,800,975,-.3),(462,576,820,985,-.3),(978,1096,800,965,-.3)):mulde(*a)
 D=cv2.bilateralFilter(np.clip(D,-1.3,1.1).astype(np.float32),9,.15,3)
 ob=[((a-356)/48,(1390-b)/48) for a,b in[(356,322),(372,300),(420,286),(596,172),(606,128),(634,160),(768,80),(886,150),(902,104),(930,160),(1100,246),(1160,256),(1180,290)]]
-f=R('feld');F=tief(f,350,1400)*.5;F=np.clip(cv2.bilateralFilter(F.astype(np.float32),7,.15,3),-.4,.5);e2=tief(e,840,700)*.5;e2=np.clip(cv2.bilateralFilter(e2.astype(np.float32),7,.15,3),-.4,.5)
-gt=tief(g,336,658)*.5;gt=np.clip(cv2.bilateralFilter(gt.astype(np.float32),7,.15,3),-.35,.5);gt[:150]=np.clip(gt[:150],-.05,.1);rt=tief(r,350,882)*.45;rt=np.clip(cv2.bilateralFilter(rt.astype(np.float32),7,.15,3),-.35,.45);gk=[(0,17.05),(1.05,17.1),(3.7,18.9),(4.05,18.95),(4.15,20.6),(6.05,20.6),(6.15,18.95),(6.5,18.9),(9.5,17.1),(10.6,17.1)]
+f=R('feld');F=tief(f,350,1400)*.5;F=np.clip(cv2.bilateralFilter(F.astype(np.float32),7,.15,3),-.4,.5);
+# Ränder des Feldes auf gleiche Tiefe bringen, damit nebeneinander gesetzte Felder ohne Spalt zusammenpassen
+k=np.clip(1-np.arange(F.shape[1])/14,0,1);k=k*k*(3-2*k);M=cv2.GaussianBlur(np.maximum(F[:,:1],F[:,-1:]),(1,9),0).reshape(-1,1);F=F*(1-k)+M*k;k=k[::-1];F=F*(1-k)+M*k
+e2=tief(e,840,700)*.5;e2=np.clip(cv2.bilateralFilter(e2.astype(np.float32),7,.15,3),-.4,.5)
+gt=tief(g,336,658)*.5;gt=np.clip(cv2.bilateralFilter(gt.astype(np.float32),7,.15,3),-.35,.5);gt[:150]=np.clip(gt[:150],-.05,.1);rt=tief(r,350,882)*.45;rt=np.clip(cv2.bilateralFilter(rt.astype(np.float32),7,.15,3),-.35,.45);gk=[(0,15.75),(1.05,15.8),(3.7,17.1),(4.0,17.15),(4.1,18.8),(6.05,18.8),(6.15,17.1),(6.5,17.05),(9.4,15.8),(10.6,15.75)]
 ra=b''
 for V,G in(netz(D,48,5,30000,-.58,ob),netz(D,48,12,4200,-.58,ob),netz(F,48,5,3200,0),netz(F,48,14,420,0),netz(e2,83.5,8,5200,0),netz(e2,83.5,24,600,0),netz(gt,36,4,5200,0,gk),netz(gt,36,12,600,0,gk),netz(F[-485:],48,5,2400,0),netz(F[-485:],48,16,260,0),netz(rt,81,7,2600,0),netz(rt,81,24,260,0)):
   ra+=struct.pack('<II',len(V),len(G))+np.round(V*1000).astype('<i2').tobytes()+(b'\0\0' if len(V)%2 else b'')+G.astype('<u2').tobytes()+(b'\0\0' if len(G)%2 else b'')
