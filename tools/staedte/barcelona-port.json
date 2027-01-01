@@ -55,15 +55,17 @@
   {
    "name": "El Mirador de Colón",
    "type": "colom",
-   "lat": 41.3758,
-   "lon": 2.17783,
+   "lat": 41.375808,
+   "lon": 2.177769,
    "d": 0,
    "at": 0,
-   "clear": 10,
+   "clear": 17,
    "rot": 0,
-   "bau": 40
+   "bau": 40,
+   "weg": [[0, 0, 14]]
   }
  ],
  "river": true,
- "waterLevelM": 0.3
+ "waterLevelM": 0.3,
+ "wasserdoppelt": [153759, 153698, 153699, 153700, 153701, 153724, 153725]
 }

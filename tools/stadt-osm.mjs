@@ -109,6 +109,7 @@ for (const el of osm.elements) {
   }
   // Flüsse und Seen (z. B. die Seine): Ringe aus den Teilstücken einer Relation zusammensetzen; Inseln als innere Ringe
   if (t.natural === "water" || t.waterway === "riverbank") {
+    if (cfg.wasserdoppelt?.includes(el.id)) continue;      // dieselbe Fläche ist zweimal in der Karte: zusammen heben sich die Ringe auf und das Meer fehlt
     const parts = el.type === "way" ? (el.geometry ? [{ role: "outer", geometry: el.geometry }] : []) : (el.members || []).filter(m => m.geometry && /^(outer|inner)$/.test(m.role));
     for (const role of ["outer", "inner"]) for (const g of stitch(parts.filter(m => m.role === role).map(m => m.geometry))) {
       const offen = g.length > 3 && g[0].lat === g.at(-1).lat && g[0].lon === g.at(-1).lon ? g.slice(0, -1) : g;   // geschlossene Wege offen vereinfachen (sonst fällt der Ring zusammen)
