@@ -63,6 +63,7 @@
  "taxischild": "#F2B705",
  "boden": "#D3CCBF",
  "uferfarbe": "#8C8474",
+ "kaimauer": { "tower": 1 },
  "teile": [
   "greenwich.json",
   "camden.json",
