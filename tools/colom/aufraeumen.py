@@ -42,6 +42,12 @@ for k,w in enumerate(d['roads']):
     if k in br:nb.append(len(neu))
     neu.append(w[:2]+[c for q in t for c in q])
 print('roads',len(d['roads']),'->',len(neu));d['roads']=neu;d['bridges']=nb
+# Kioske ohne Höhenangabe: niedrig lassen, sonst werden daraus schmale Türme mit fünf Stockwerken
+n=0
+for b in d['b']:
+  x,z=b[5::2],b[6::2];fl=abs(sum(x[i-1]*z[i]-x[i]*z[i-1] for i in range(len(x))))/200
+  if not b[0] and fl<45:b[0]=32;n+=1
+print('Kioske',n)
 # Platz rund um die Säule eben legen (Laserscan: 4,4 m über dem Meer), das 5-m-Gelände hat dort einen Hang vom Sockel
 D=d['dem'];P=round((4.4-D['base'])*10)
 for j in range(D['n']):
