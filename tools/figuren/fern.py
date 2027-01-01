@@ -18,5 +18,5 @@ for f in d["figuren"]:
             V += [tuple(v.co) for v in e.vertices]; TT += [int(t)] * len(e.vertices); II += [n0 + j for lt in e.loop_triangles for j in lt.vertices]
         f["fern"][cls] = {"p": b64(np.round(np.array(V) * 4000).astype("<i2")), "t": b64(np.array(TT, "u1")), "i": b64(np.array(II, "<u2"))}; summe += len(II) // 3
     print("FERN", ges, "->", summe)
-    del f["klassen"]                                                             # aus der Nähe: figuren3.py
+    del f["klassen"]                                                             # aus der Nähe: figuren4.py
 json.dump(d, open(datei, "w"), separators=(",", ":"), ensure_ascii=False)
