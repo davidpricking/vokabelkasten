@@ -87,7 +87,25 @@ def observatoire():
     def falsch(m, n, L): r = np.hypot(m[:, 0], m[:, 2]); return (m[:, 1] < .12) | (L > 205) & (m[:, 1] > 5) | (m[:, 1] > 6.81) | (m[:, 1] < .62) & (n[:, 1] > .8) & (r < 3.7) | (m[:, 1] < .35) & (n[:, 1] > .7) & (r > 3.2)      # Beckenböden (dort steht Wasser), zugedeckte und ausgefranste Kuppe der Kugel (baut observatoire.js)
     return dict(kennung='2fd367e2', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.12, stein=[150, 140, 120], teile=T, stadt=dict(stufen=[90000, 18000], bild=4096), bronze=True, ton=(0., [1.08, 1.06, 1.03]),
                 falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool))
-BAUTEN = dict(arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
+def ludwig():
+    # Reiterstatue Ludwigs XIV. an der Pyramide (nach Bernini, Bleiguss 1988) von HoangHiepVu, CC BY 4.0. Lage: x = Blickrichtung des Pferds, z = seine rechte Seite, y nach oben (0 = Pflaster). 1 Einheit = 0,42 m (Statue 3,6 m hoch); Gesims und Schaft des Sockels hat der Scan nur halb, sie baut ludwig.js
+    s = .42; a = np.radians(3.6); K = np.array([[np.cos(a), 0, np.sin(a)], [.0098, 1, .0072], [-np.sin(a), 0, np.cos(a)]]) * s; c = np.array([4.055 * np.cos(a) + 5.9 * np.sin(a), 0, 4.055 * np.sin(a) - 5.9 * np.cos(a)]); M = np.c_[K, -K @ c + [0, 5.8 * s, 0]]; INF = 99; A = (-INF, INF)
+    T = {'reiter': dict(k=(A, (4.55, INF), A), n=70000, bild=3072), 'vorn': dict(k=((.15, INF), (2.95, 4.55), A), n=65000, bild=3072), 'hinten': dict(k=((-INF, .15), (2.95, 4.55), A), n=65000, bild=3072), 'sockel': dict(k=(A, (-INF, 2.95), A), n=60000, bild=3072)}
+    def belag(V, F, U, T, G, B, L):
+        # Von oben hat den Felsboden unter den Hufen niemand fotografiert: Er bekommt die Struktur des Felsrands (der ist von der Seite scharf zu sehen), die Bleiplatte darum die Haut des Pferds
+        import scan, fuellstoff as fs; pm = 600; fe = (-1.45, 1.45, -.95, .95); H, W = round((fe[3] - fe[2]) * pm), round((fe[1] - fe[0]) * pm); q = []
+        for r, x in ((1, (-1.02, 1.08)), (-1, (-1.08, 1.02))): q.append(fs.eben(scan.backe(L, np.c_[scan.ansicht((r, 0, 0), (0, 1, 0)), [0, 0, 0]], (*x, 2.625, 2.755), pm, ss=1)[0].astype(float), 30))
+        fels = fs.stoff(q, H, W, 64, 24); haut = fs.eben(scan.backe(L, np.c_[scan.ansicht((1, 0, 0), (0, 1, 0)), [0, 0, 0]], (-1.35, -.95, 3.93, 4.25), pm, ss=1)[0].astype(float), 40); haut = fs.stoff([haut], H, W, 110, 40)
+        def wahl(unten):
+            def w(m, n, T):
+                x, y, z = m.T; fels = (np.abs(x - .06) < 1.06) & (np.abs(z) < .72); innen = (np.abs(x - .015) < 1.283) & (np.abs(z - .006) < .812)
+                if unten: return innen & (y > 2.45) & (y <= 2.68) & ~((n[:, 1] < .45) & (y > 2.605) & (T != 2)) & ((n[:, 1] > -.2) | (y < 2.6)) & (T < 3)
+                return (y > 2.68) & (y < 3.06) & ((T == 2) | (n[:, 1] > .4) & (y < 2.84) | (n[:, 1] > .72) & (y < 2.98)) | fels & (y > 2.45) & (y <= 2.68) & ((n[:, 1] > .4) | (T == 2))
+            return w
+        V, F, U, T, G, b1 = fs.belegen(V, F, U, T, G, B, wahl(False), fels * 1.12, fe, pm, schatten=.38); B = [*B, b1]; V, F, U, T, G, b2 = fs.belegen(V, F, U, T, G, B, wahl(True), haut, fe, pm, relief=.0015, schatten=.45); return V, F, U, T, G, [b1, b2]
+    return dict(kennung='a0cc0e7e', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=2.24, stein=[128, 128, 130], teile=T, stadt=dict(stufen=[60000, 9000], bild=3072), bronze=True, ton=(0., [1., 1., 1.]),
+                falsch=lambda m, n, L: m[:, 1] < 2.25, glatt=lambda m, n: (m[:, 1] > 2.68) & (m[:, 1] < 2.84) & (n[:, 1] > .4), flach=True, weg=lambda m, n, e: np.zeros(len(m), bool), belag=belag)
+BAUTEN = dict(ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):
@@ -115,7 +133,10 @@ def vor(name):
     elif st == len(ohne): Image.fromarray(np.full((8, 8, 3), o['stein'], 'u1')).save(f'{Z}/bild{st}.png')
     ganz = np.flatnonzero((T == st) & o['glatt'](m[k], n[k])); e = len(V); V = np.r_[V, V[F[ganz]].reshape(-1, 3)]; U = np.r_[U, np.full((3 * len(ganz), 2), [.5, 1 - 3.5 / 256])]; F[ganz] = e + np.arange(3 * len(ganz)).reshape(-1, 3)
     V, F, U, T = o['richten'](V, F, U, T, lambda: V[F].mean(1), st); u, inv = np.unique(F, return_inverse=True); F = inv.reshape(-1, 3); V, U = V[u], U[u]
-    G = o['hell'](V); i = (np.abs(U - [.5, 1 - 3.5 / 256]) < 1e-5).all(1); G[i & (np.abs(V[:, 0]) < 20.2) & (np.abs(V[:, 2]) < 9.7) & (V[:, 1] < 30)] = .2      # Simse in den Durchgängen: so dunkel wie die Wand daneben, sonst leuchten sie wie Schnee
+    G = o['hell'](V); i = (name == 'arc') & (np.abs(U - [.5, 1 - 3.5 / 256]) < 1e-5).all(1); G[i & (np.abs(V[:, 0]) < 20.2) & (np.abs(V[:, 2]) < 9.7) & (V[:, 1] < 30)] = .2      # Simse in den Durchgängen: so dunkel wie die Wand daneben, sonst leuchten sie wie Schnee
+    if 'belag' in o:                                                          # Flächen ohne Foto mit Stoff aus dem Scan belegen (fuellstoff.py)
+        B = [np.asarray(Image.open(f'{Z}/bild{i}.png').convert('RGB')) for i in range(st + 1)]; V, F, U, T, G, neu = o['belag'](V, F, U, T, G, B, [(v @ o['M'][:, :3].T + o['M'][:, 3], f, uv, t) for v, f, uv, t in scan.lade(o['kennung'])])
+        for i, b in enumerate(neu): Image.fromarray(b).save(f'{Z}/bild{st + 1 + i}.png')
     np.savez(f'{Z}/voll.npz', V=V.astype('f4'), F=F.astype('i4'), U=U.astype('f4'), T=T.astype('i4'), G=G.astype('f4')); json.dump(dict(teile=o['teile'], stadt=o['stadt'], boden=o['boden']), open(f'{Z}/plan.json', 'w')); print(name, 'voll', len(F), V.min(0).round(2), V.max(0).round(2), 'Bilder', len(ohne))
 class Licht:
     """Lichtrichtung je Punkt, nur aus dem vollen Scan und dem Ort berechnet: So passen alle Stücke und Stufen zusammen, und das Licht springt nie von Dreieck zu Dreieck.
