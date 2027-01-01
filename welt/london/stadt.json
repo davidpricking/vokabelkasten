@@ -2,6 +2,11 @@
  "stadt": "London",
  "sprache": "en-GB",
  "feier": {
+  "Big Ben": [["Listen! Big Ben is ringing!", "Hört mal! Big Ben läutet!"], ["The clock has four faces.", "Die Uhr hat vier Zifferblätter."]],
+  "The Houses of Parliament": [["The palace is finished!", "Der Palast ist fertig!"], ["It's next to the river.", "Er steht neben dem Fluss."]],
+  "Westminster Abbey": [["The Abbey is open!", "Die Abbey ist offen!"], ["The king was crowned here.", "Hier wurde der König gekrönt."]],
+  "The London Eye": [["The wheel is turning!", "Das Rad dreht sich!"], ["You can see all of London from up there.", "Von dort oben sieht man ganz London."]],
+  "Westminster Bridge": [["The bridge is finished!", "Die Brücke ist fertig!"], ["Look, it's green!", "Schau mal, sie ist grün!"]],
   "Cutty Sark": [["The ship is ready!", "Das Schiff ist fertig!"], ["It has three tall masts.", "Es hat drei hohe Masten."]],
   "Greenwich Market": [["The market is open!", "Der Markt ist offen!"], ["You can buy lovely things here.", "Hier kann man schöne Sachen kaufen."]],
   "Old Royal Naval College": [["The college is finished!", "Das College ist fertig!"], ["Look at the two domes!", "Schaut euch die zwei Kuppeln an!"]],
@@ -11,25 +16,34 @@
  "sonne": {"auf": [["The sun is rising.", "Die Sonne geht auf."], ["Good morning, London!", "Guten Morgen, London!"]], "unter": [["The sun is setting.", "Die Sonne geht unter."], ["It's getting dark. Good night!", "Es wird dunkel. Gute Nacht!"]], "mondAuf": [["The moon is rising.", "Der Mond geht auf."], ["Look at the moon!", "Schau dir den Mond an!"]], "mondUnter": [["The moon is setting.", "Der Mond geht unter."], ["Look at the moon!", "Schau dir den Mond an!"]]},
  "fahrt": {
   "greenwich": {"linie": "DLR", "farbe": "#00857F", "schrift": "#FFFFFF", "halt": "Cutty Sark", "satz": "The next station is Cutty Sark.", "dazu": "Please mind the gap between the train and the platform.", "de": "Die nächste Haltestelle ist Cutty Sark. Achte auf den Spalt zwischen Zug und Bahnsteig."},
-  "camden": {"linie": "Northern line", "farbe": "#1A1D26", "schrift": "#FFFFFF", "halt": "Camden Town", "satz": "The next station is Camden Town.", "dazu": "Please mind the gap between the train and the platform.", "de": "Die nächste Haltestelle ist Camden Town. Achte auf den Spalt zwischen Zug und Bahnsteig."}
+  "camden": {"linie": "Northern line", "farbe": "#1A1D26", "schrift": "#FFFFFF", "halt": "Camden Town", "satz": "The next station is Camden Town.", "dazu": "Please mind the gap between the train and the platform.", "de": "Die nächste Haltestelle ist Camden Town. Achte auf den Spalt zwischen Zug und Bahnsteig."},
+  "westminster": {"linie": "Jubilee line", "farbe": "#A0A5A9", "schrift": "#1A1D26", "halt": "Westminster", "satz": "The next station is Westminster.", "dazu": "Please mind the gap between the train and the platform.", "de": "Die nächste Haltestelle ist Westminster. Achte auf den Spalt zwischen Zug und Bahnsteig."}
  },
  "karte": {
   "gruss": [["Greetings from London!", "Grüße aus London!"], ["London is great!", "London ist toll!"]],
-  "ort": {"greenwich": ["I'm in Greenwich!", "Ich bin in Greenwich!"], "camden": ["I'm in Camden!", "Ich bin in Camden!"]},
+  "ort": {"greenwich": ["I'm in Greenwich!", "Ich bin in Greenwich!"], "camden": ["I'm in Camden!", "Ich bin in Camden!"], "westminster": ["I'm in Westminster!", "Ich bin in Westminster!"]},
   "haeuser": [["I built {n} houses with my words.", "Ich habe mit meinen Wörtern {n} Häuser gebaut."], ["I built my first house.", "Ich habe mein erstes Haus gebaut."]]
  },
  "farbe": "#1F4E5F",
  "busfarbe": "#C8102E",
  "linksverkehr": true,
  "moebel": "london",
- "marken": {"greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}, "camden": {"Camden Lock": {"type": "camdenlock", "x": -214.5, "z": -208.6, "rot": 0.547, "bau": 26}, "The Roundhouse": {"type": "roundhouse", "x": -642.4, "z": -444.4, "rot": 0, "bau": 24}, "Camden Town Station": {"type": "camdentown", "x": -4, "z": -22, "rot": 0, "bau": 22}, "Stables Market": {"type": "stables", "x": -440, "z": -382, "rot": -0.3214, "bau": 24}}},
- "stromweit": {"greenwich": {"von": [[-4360, -2460]], "nach": [[2410, -1790]]}, "camden": {"von": [[1410, 4390]], "nach": [[4390, 3600]]}},
-  "strom": {"greenwich": {"von": [[-1060, -600], [-1060, 345]], "nach": [[302, -1060]]}},
+ "erleben": {
+  "Big Ben": {"mitte": [-95.15, 55.2], "dreh": 6.3, "halb": [7.2, 7.2], "hoch": 98, "nah": 1.6, "tief": 12, "fern": 170, "blick": [52, 0.35], "start": [3, 7.2, 12, 95], "punkte": [["the tower", "der Turm", 3, 7.2, 30, 60], ["the clock", "die Uhr", 3, 7.2, 55, 16], ["the hand", "der Zeiger", 3, 7.2, 56.5, 8], ["the bell", "die Glocke", 3, 7.2, 63.5, 10], ["the roof", "das Dach", 3, 7.2, 71, 24], ["the gold", "das Gold", 0, 7.2, 61, 9], ["the shield", "das Schild", 0, 7.2, 60.1, 6], ["the number", "die Zahl", 0, 7.2, 52.8, 7], ["the cross", "das Kreuz", 0, 7.2, 95, 18], ["the window", "das Fenster", 1, 7.2, 24, 14], ["the stone", "der Stein", 2, 7.2, 6, 8]]},
+  "The Houses of Parliament": {"mitte": [-117.48, 196.31], "dreh": 6.7, "halb": [71.57, 135.92], "hoch": 100, "nah": 2, "tief": 100, "fern": 260, "blick": [34, 0.3], "start": [2, 135.9, 16, 150], "punkte": [["the parliament", "das Parlament", 2, 141.3, 14, 120], ["the window", "das Fenster", 2, 191.0, 11, 22], ["the tower", "der Turm", 2, 86.1, 24, 40], ["the terrace", "die Terrasse", 2, 127.0, 3, 30], ["the arch", "der Bogen", 1, 53.8, 20, 40], ["the flag", "die Flagge", 1, 53.8, 90, 70], ["the crown", "die Krone", 1, 53.8, 55, 50], ["the spire", "die Turmspitze", 0, 138.7, 55, 80], ["the king", "der König", 0, 260.4, 14, 30], ["the hall", "die Halle", 0, 55.2, 14, 40], ["the gate", "das Tor", 0, 24.2, 5, 24], ["the roof", "das Dach", 3, 64.0, 30, 60], ["the stone", "der Stein", 3, 30.2, 12, 22]]},
+  "Westminster Abbey": {"mitte": [-291.26, 210.33], "dreh": 5, "halb": [80.16, 46.95], "hoch": 72, "nah": 2, "tief": 75, "fern": 200, "blick": [24, 0.3], "start": [0, 35.0, 14, 75], "punkte": [["the church", "die Kirche", 0, 35.0, 24, 70], ["the door", "die Tür", 0, 35.0, 3, 12], ["the statue", "die Statue", 0, 35.0, 10.2, 10], ["the window", "das Fenster", 0, 35.0, 24, 24], ["the tower", "der Turm", 0, 44.3, 50, 40], ["the circle", "der Kreis", 0, 25.3, 39.5, 30], ["the rose window", "das Rosenfenster", 3, 75.9, 27, 26], ["the gate", "das Tor", 3, 75.0, 5, 14], ["the arch", "der Bogen", 3, 122.3, 28, 26], ["the spire", "die Turmspitze", 3, 84.8, 38, 20], ["the chapel", "die Kapelle", 2, 59.2, 10, 24], ["the glass", "das Glas", 2, 59.2, 18, 22], ["the chapter house", "das Kapitelhaus", 1, 106.8, 12, 18], ["the roof", "das Dach", 1, 106.0, 30, 34], ["the nave", "das Kirchenschiff", 1, 46.7, 28, 40]]},
+  "The London Eye": {"mitte": [244.2, -236.7], "dreh": 7.33, "halb": [8, 68], "hoch": 140, "nah": 2, "tief": 20, "fern": 260, "blick": [69, 0.3], "start": [0, 68, 14, 165], "punkte": [["the wheel", "das Rad", 0, 68, 69, 140], ["the sky", "der Himmel", 0, 68, 130, 60], ["the cabin", "die Kabine", 0, 68, 6, 18], ["the people", "die Leute", 0, 68, 5, 9], ["the rope", "das Seil", 0, 50, 69, 30], ["the river", "der Fluss", 0, 68, 8, 60], ["the boat", "das Boot", 0, 90, 6, 60], ["the view", "die Aussicht", 0, 68, 134, 30], ["the circle", "der Kreis", 0, 68, 69, 120]]},
+  "Westminster Bridge": {"mitte": [98, 39.1], "dreh": 2.5, "halb": [126, 15.5], "hoch": 13, "y0": 6.5, "nah": 1.5, "tief": 12, "fern": 170, "blick": [5, 0.15], "start": [3, 165, 10, 62], "punkte": [["the bridge", "die Brücke", 3, 126, 5, 70], ["the arch", "der Bogen", 3, 107, 3, 14], ["the lamp", "die Lampe", 3, 90, 11, 10], ["the iron", "das Eisen", 3, 160, 5, 9], ["the river", "der Fluss", 1, 126, 2, 24], ["the stone", "der Stein", 1, 90, 4, 9], ["the boat", "das Boot", 1, 180, 4, 40]]}
+ },
+ "marken": {"westminster": {"Big Ben": {"type": "bigben", "x": -95.15, "z": 55.2, "rot": -0.11, "bau": 40, "clear": 0}, "The Houses of Parliament": {"type": "parlament", "x": -108, "z": 200, "rot": 0, "bau": 90, "clear": 0}, "Westminster Abbey": {"type": "abbey", "x": -292, "z": 200, "rot": 0, "bau": 70, "clear": 0}, "The London Eye": {"type": "londoneye", "x": 244.2, "z": -236.7, "rot": -0.1279, "bau": 40, "clear": 0}, "Westminster Bridge": {"neu": 1, "type": "westbridge", "d": 0, "at": 4, "x": 98, "z": 39.1, "rot": 0, "bau": 30, "clear": 0}}, "greenwich": {"Greenwich Market": {"type": "greenwichmarket", "x": -281.3, "z": -173.6, "rot": -1.085, "bau": 30}}, "camden": {"Camden Lock": {"type": "camdenlock", "x": -214.5, "z": -208.6, "rot": 0.547, "bau": 26}, "The Roundhouse": {"type": "roundhouse", "x": -642.4, "z": -444.4, "rot": 0, "bau": 24}, "Camden Town Station": {"type": "camdentown", "x": -4, "z": -22, "rot": 0, "bau": 22}, "Stables Market": {"type": "stables", "x": -440, "z": -382, "rot": -0.3214, "bau": 24}}},
+ "stromweit": {"greenwich": {"von": [[-4360, -2460]], "nach": [[2410, -1790]]}, "camden": {"von": [[1410, 4390]], "nach": [[4390, 3600]]}, "westminster": {"von": [[-4360, 3910]], "nach": [[4360, -60]]}},
+  "strom": {"greenwich": {"von": [[-1060, -600], [-1060, 345]], "nach": [[302, -1060]]}, "westminster": {"von": [[-60, 1060]], "nach": [[1060, -940]]}},
  "kanal": {"camden": "kanal-camden.json"},
  "bahn": {"camden": {"datei": "bahn-camden.json", "schild": {"x": -218, "z": -289, "text": ["CAMDEN", "LOCK"]}}},
  "laeden": {"camden": [{"b": 130, "a": [-113.91, -160.38], "e": [-111.12, -155.4], "art": "vier"}, {"b": 130, "a": [-111.12, -155.4], "e": [-108.33, -150.43], "art": "streifen"}, {"b": 130, "a": [-108.33, -150.43], "e": [-105.55, -145.46], "art": "rosen"}, {"b": 130, "a": [-105.55, -145.46], "e": [-102.76, -140.49], "art": "elefant"}, {"b": 130, "a": [-102.76, -140.49], "e": [-99.98, -135.51], "art": "turnschuh"}, {"b": 130, "a": [-99.98, -135.51], "e": [-97.19, -130.54], "art": "tuerkis"}, {"b": 130, "a": [-97.19, -130.54], "e": [-94.4, -125.57], "art": "rosa"}, {"b": 130, "a": [-94.4, -125.57], "e": [-91.62, -120.6], "art": "lila"}, {"b": 327, "a": [-127.7, -172.4], "e": [-131.7, -176.5], "art": "gruen"}, {"b": 339, "a": [-131.7, -176.5], "e": [-135.3, -180.7], "art": "lippen"}, {"b": 357, "a": [-135.3, -180.7], "e": [-138.6, -184.3], "art": "orange"}, {"b": 363, "a": [-138.6, -184.3], "e": [-141.6, -187.9], "art": "sweets"}, {"b": 378, "a": [-141.6, -187.9], "e": [-145.1, -191.8], "art": "gitarre"}, {"b": 392, "a": [-145.1, -191.8], "e": [-148.2, -195.2], "art": "skorpion"}, {"b": 409, "a": [-148.2, -195.2], "e": [-152.0, -199.2], "art": "engel"}, {"b": 434, "a": [-152.0, -199.2], "e": [-158.5, -206.6], "art": "drache"}, {"b": 471, "a": [-158.5, -206.6], "e": [-161.8, -210.4], "art": "stiefelblau"}, {"b": 245, "a": [-92.5, -159.3], "e": [-89.9, -154.9], "art": "rockstiefel"}, {"b": 218, "a": [-87.4, -150.6], "e": [-85.0, -146.6], "art": "obst"}]},
- "mauerweg": {"camden": [15]},
- "ersetzt": {"greenwich": {"Greenwich Market": [323], "Old Royal Naval College": [449, 589]}, "camden": {"Camden Lock": [719, 736, 742, 752, 546, 1014, 1167], "The Roundhouse": [3546], "Camden Town Station": [0, 1], "Stables Market": [2002, 2099, 2101, 2105, 2134]}},
+ "mauerweg": {"westminster": [62, 265], "camden": [15]},
+ "brueckenbau": {"westminster": {"Westminster Bridge": [431, 570, 582, 1196, 1197, 1686]}},
+ "ersetzt": {"westminster": {"The Houses of Parliament": [3, 14, 15, 22, 23, 25, 27, 30], "Westminster Abbey": [41, 42, 45, 46, 52], "The London Eye": [40, 72]}, "greenwich": {"Greenwich Market": [323], "Old Royal Naval College": [449, 589]}, "camden": {"Camden Lock": [719, 736, 742, 752, 546, 1014, 1167], "The Roundhouse": [3546], "Camden Town Station": [0, 1], "Stables Market": [2002, 2099, 2101, 2105, 2134]}},
  "netze": {
   "cuttysark": "nannie-1.vkm",
   "ornc": "ornc-1.vkm"
@@ -41,20 +55,24 @@
  "doppeldecker": true,
  "taxischild": "#F2B705",
  "boden": "#D3CCBF",
+ "uferfarbe": "#8C8474",
  "teile": [
   "greenwich.json",
-  "camden.json"
+  "camden.json",
+  "westminster.json"
  ],
  "kacheln": "kacheln/",
  "daecher": "daecher-",
  "bausteinTeiler": 2,
  "teilnamen": {
   "greenwich": "Greenwich",
-  "camden": "Camden"
+  "camden": "Camden",
+  "westminster": "Westminster"
  },
  "teilorte": {
   "greenwich": "in Greenwich",
-  "camden": "in Camden"
+  "camden": "in Camden",
+  "westminster": "in Westminster"
  },
  "teilmitte": {
   "greenwich": [
@@ -68,6 +86,12 @@
    -0.1426,
    840,
    "Camden"
+  ],
+  "westminster": [
+   51.5012,
+   -0.1232,
+   800,
+   "Westminster"
   ]
  },
  "horizont": {
@@ -323,9 +347,16 @@
   "Old Royal Naval College, Giebel des King Charles Building: 3D-Scan „Pediment, King Charles Building Greenwich“ von PhilHudson (Sketchfab), CC BY 4.0; vereinfacht und neu eingefärbt. Nelson-Giebel: Relief berechnet aus dem Foto „Nelson Pediment close-up“ von Prioryman (Wikimedia Commons), CC BY-SA 4.0; das Relief steht ebenfalls unter CC BY-SA 4.0 (Skript tools/modelle/ornc_giebel.py).",
   "Vorbilder für Old Royal Naval College und Queen's House (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-ornc-quellen.tsv und fotos-london2-quellen.tsv im Repo",
   "Vorbilder für Cutty Sark und Greenwich Market (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-london2-quellen.tsv im Repo",
-  "Vorbilder für Camden Lock, Kanal, Eisenbahnbrücke, Roundhouse, Camden Town Station, Stables Market und Camden High Street (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-camden-quellen.tsv und fotos-london2-quellen.tsv im Repo", "Lage und Höhe der Hochhäuser am Horizont: Overture Maps Foundation, Daten © OpenStreetMap-Mitwirkende, ODbL 1.0", "Kanal, Schleusen und Bahnviadukt in Camden: Overture Maps Foundation, Daten © OpenStreetMap-Mitwirkende, ODbL 1.0", "Vorbild für Meridian-Haus und Hof (nur angesehen, nicht eingebaut): 3D-Scan „20211229_Greenwich_Observatory [Quick Scene]“ von nari4d auf Sketchfab, CC BY 4.0"
+  "Vorbilder für Camden Lock, Kanal, Eisenbahnbrücke, Roundhouse, Camden Town Station, Stables Market und Camden High Street (nur angesehen, nicht eingebaut): Fotos von Wikimedia Commons und Geograph, Urheber und Lizenzen je Foto in tools/staedte/fotos-camden-quellen.tsv und fotos-london2-quellen.tsv im Repo", "Lage und Höhe der Hochhäuser am Horizont: Overture Maps Foundation, Daten © OpenStreetMap-Mitwirkende, ODbL 1.0", "Kanal, Schleusen und Bahnviadukt in Camden: Overture Maps Foundation, Daten © OpenStreetMap-Mitwirkende, ODbL 1.0", "Vorbild für Meridian-Haus und Hof (nur angesehen, nicht eingebaut): 3D-Scan „20211229_Greenwich_Observatory [Quick Scene]“ von nari4d auf Sketchfab, CC BY 4.0",
+  "Westminster: Häuser, Straßen und die Baukörper von Parlament und Westminster Abbey © OpenStreetMap-Mitwirkende, ODbL 1.0; Gelände- und Dachhöhen: Environment Agency, LIDAR Composite DTM/DSM 1 m, Open Government Licence v3.0. Die abgeleiteten Daten welt/london/parlament-daten.js und abbey-daten.js stehen unter ODbL 1.0.",
+  "Vorbilder für Big Ben, Parlament, Westminster Abbey und London Eye (nur angesehen, nicht eingebaut): freie Fotos von Wikimedia Commons, Urheber und Lizenzen je Foto in tools/staedte/fotos-westminster-quellen.tsv im Repo"
  ],
  "wahrzeichen": {
+  "Big Ben": "Der berühmte Uhrturm am Parlament, 96 m hoch. „Big Ben“ heißt eigentlich nur die große Glocke darin.",
+  "The Houses of Parliament": "Der Palast an der Themse. Hier wird über die Gesetze für Großbritannien abgestimmt.",
+  "Westminster Abbey": "Die Krönungskirche. Seit 1066 werden hier die Könige und Königinnen gekrönt.",
+  "The London Eye": "Das Riesenrad an der Themse, 135 m hoch. Eine Runde dauert eine halbe Stunde.",
+  "Westminster Bridge": "Die grüne Brücke von 1862 mit sieben Bögen aus Eisen. Von hier sieht man Big Ben am besten.",
   "Cutty Sark": "Der schnelle Teeklipper von 1869. Er brachte Tee aus China nach London und steht heute über einem Dach aus Glas.",
   "Greenwich Market": "Eine Markthalle mit Glasdach. Hier gibt es Kleidung, Kunst und Essen aus aller Welt.",
   "Old Royal Naval College": "Der Palast mit den zwei Kuppeln an der Themse. Hier lernten früher Offiziere der Marine.",
@@ -337,6 +368,11 @@
   "Camden Town Station": "Die U-Bahn-Station mit den dunkelroten Kacheln. Hier hält die Northern Line."
  },
  "steckbriefe": {
+  "Big Ben": {"fakten": [["Fertig", "1859"], ["Höhe", "96 m"], ["Zifferblatt", "7 m breit, vier Stück"], ["Glocke", "fast 14 Tonnen schwer"]], "wusstest": ["Der Turm heißt seit 2012 Elizabeth Tower, nach Königin Elizabeth II.", "Auf dem Pendel der Uhr liegen alte Penny-Münzen. Mit ihnen stellt man die Uhr ganz genau ein.", "Der große Zeiger ist gut 4 m lang, so lang wie ein Auto."], "woerter": [["the clock", "die Uhr"], ["the bell", "die Glocke"], ["the tower", "der Turm"]]},
+  "The Houses of Parliament": {"fakten": [["Gebaut", "1840 bis etwa 1870"], ["Front am Fluss", "etwa 265 m lang"], ["Höchster Turm", "Victoria Tower, 98 m"], ["Räume", "über 1000"]], "wusstest": ["Der alte Palast brannte 1834 ab. Die große Halle von 1097 blieb stehen.", "Weht auf dem Victoria Tower die Flagge des Königs, ist der König gerade da.", "Im Saal des Unterhauses sind die Bänke grün, im Saal des Oberhauses rot."], "woerter": [["the king", "der König"], ["the flag", "die Flagge"], ["the law", "das Gesetz"]]},
+  "Westminster Abbey": {"fakten": [["Gebaut", "ab 1245"], ["Westtürme", "fertig 1745, fast 69 m hoch"], ["Krönungen", "seit 1066"]], "wusstest": ["Über 3000 Menschen sind hier begraben, auch Isaac Newton und Charles Darwin.", "Über der Westtür stehen zehn Figuren von Menschen aus dem 20. Jahrhundert, auch Martin Luther King.", "Der Krönungsstuhl ist über 700 Jahre alt."], "woerter": [["the church", "die Kirche"], ["the crown", "die Krone"], ["the queen", "die Königin"]]},
+  "The London Eye": {"fakten": [["Eröffnet", "2000"], ["Höhe", "135 m"], ["Kapseln", "32, in jede passen bis zu 25 Menschen"], ["Eine Runde", "30 Minuten"]], "wusstest": ["Das Rad hält zum Einsteigen meistens nicht an. Es dreht sich so langsam, dass man einfach hineingehen kann.", "Die Kapseln haben die Nummern 1 bis 33. Die 13 fehlt, weil viele sie für eine Unglückszahl halten.", "Das Rad lag beim Bau flach auf dem Fluss und wurde dann langsam aufgerichtet."], "woerter": [["the wheel", "das Rad"], ["the river", "der Fluss"], ["the view", "die Aussicht"]]},
+  "Westminster Bridge": {"fakten": [["Fertig", "1862"], ["Länge", "etwa 250 m"], ["Breite", "26 m"], ["Bögen", "sieben, aus Eisen"]], "wusstest": ["Die Brücke ist grün wie die Bänke im Unterhaus. Die Lambeth Bridge daneben ist rot wie die Bänke im Oberhaus.", "Big Ben stand schon, als die Brücke fertig wurde.", "Sie ist die älteste Straßenbrücke in der Mitte von London."], "woerter": [["the bridge", "die Brücke"], ["the river", "der Fluss"], ["the lamp", "die Lampe"]]},
   "Cutty Sark": {"fakten": [["Gebaut", "1869 in Dumbarton, Schottland"], ["Länge", "85 m mit Bugspriet"], ["Höchster Mast", "etwa 47 m"], ["Ladung", "zuerst Tee aus China, später Wolle aus Australien"]], "wusstest": ["Die weiße Figur am Bug heißt Nannie. Sie ist eine Hexe aus einem schottischen Gedicht und hält den Schweif eines Pferdes in der Hand.", "„Cutty sark“ ist Schottisch und heißt „kurzes Hemd“.", "Der Rumpf ist unter dem Wasser mit Metall verkleidet, damit keine Muscheln daran wachsen."], "woerter": [["the ship", "das Schiff"], ["the mast", "der Mast"], ["the sail", "das Segel"]]},
   "Greenwich Market": {"fakten": [["Marktrecht", "seit 1700"], ["Heutige Gebäude", "1827 bis 1833"], ["Dach", "Stahl und Glas, von 1908"]], "wusstest": ["Über dem Durchgang steht ein alter Spruch. Er sagt den Händlern, dass sie nicht mit falschen Gewichten betrügen dürfen.", "Am Eingang steht die Jahreszahl in römischen Ziffern: MDCCCXXXI."], "woerter": [["the market", "der Markt"], ["the stall", "der Marktstand"], ["to buy", "kaufen"]]},
   "Old Royal Naval College": {"fakten": [["Architekt", "Christopher Wren"], ["Baubeginn", "1696"], ["Früher", "Heim für alte Seeleute, dann Schule der Marine"]], "wusstest": ["Zwischen den zwei Hälften blieb eine Lücke, damit die Königin von ihrem Haus aus die Themse sehen konnte.", "Hier werden oft Kinofilme gedreht."], "woerter": [["the dome", "die Kuppel"], ["the column", "die Säule"], ["the river", "der Fluss"]]},

@@ -1,0 +1,132 @@
+{
+  "name": "Westminster",
+  "stadt": "London",
+  "out": "welt/london/westminster.json",
+  "origin": [
+    51.5012,
+    -0.1232
+  ],
+  "radius": 800,
+  "fineStep": 2,
+  "river": true,
+  "waterLevelM": 0.5,
+  "mainRoads": [
+    "Whitehall",
+    "Parliament Street",
+    "Victoria Embankment",
+    "Victoria Street",
+    "Westminster Bridge",
+    "Westminster Bridge Road",
+    "Lambeth Palace Road",
+    "Millbank",
+    "Abingdon Street",
+    "Birdcage Walk",
+    "York Road",
+    "Parliament Square",
+    "Broad Sanctuary",
+    "Lambeth Bridge",
+    "Horseferry Road",
+    "Great George Street",
+    "Northumberland Avenue",
+    "Lambeth Road"
+  ],
+  "busRoads": [
+    "Whitehall",
+    "Parliament Street",
+    "Victoria Street",
+    "Westminster Bridge",
+    "Westminster Bridge Road",
+    "Lambeth Palace Road",
+    "Millbank",
+    "Abingdon Street",
+    "York Road"
+  ],
+  "districts": [
+    [
+      "Big Ben",
+      51.5007,
+      -0.1246,
+      100
+    ],
+    [
+      "Westminster Abbey",
+      51.4993,
+      -0.1275,
+      0
+    ],
+    [
+      "Whitehall",
+      51.5036,
+      -0.1262,
+      0
+    ],
+    [
+      "London Eye",
+      51.5033,
+      -0.1195,
+      0
+    ],
+    [
+      "South Bank",
+      51.5045,
+      -0.1165,
+      0
+    ],
+    [
+      "St James's Park",
+      51.5025,
+      -0.1312,
+      0
+    ],
+    [
+      "Lambeth",
+      51.4975,
+      -0.1185,
+      0
+    ],
+    [
+      "Millbank",
+      51.4962,
+      -0.1257,
+      0
+    ]
+  ],
+  "landmarks": [
+    {
+      "name": "Big Ben",
+      "type": "label",
+      "lat": 51.50073,
+      "lon": -0.12463,
+      "d": 0,
+      "at": 0,
+      "clear": 0
+    },
+    {
+      "name": "The Houses of Parliament",
+      "type": "label",
+      "lat": 51.49945,
+      "lon": -0.1244,
+      "d": 0,
+      "at": 4,
+      "clear": 0
+    },
+    {
+      "name": "Westminster Abbey",
+      "type": "label",
+      "lat": 51.49935,
+      "lon": -0.1274,
+      "d": 1,
+      "at": 0,
+      "clear": 0
+    },
+    {
+      "name": "The London Eye",
+      "type": "label",
+      "lat": 51.50329,
+      "lon": -0.11953,
+      "d": 3,
+      "at": 0,
+      "clear": 0
+    }
+  ]
+}
