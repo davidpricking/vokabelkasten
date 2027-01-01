@@ -14,7 +14,7 @@ w=gr(K[int(95*f):int(385*f),int(165*f):int(455*f)],256,256);A[:512,:512]=eben(vi
 # Kachelwand: sechs echte Musterkacheln im Wechsel mit Weiß, 3 Felder breit, 2 Reihen
 T=lambda x0,y0,x1,y1,sp=0:(lambda q:np.hstack([q,q[:,::-1]]) if sp else q)(K[int(y0*f):int(y1*f),int(x0*f):int(x1*f)])
 M=[T(238,412,582,752),T(1108,408,1447,742),T(668,757,998,1085),T(667,70,815,402,1),T(1540,55,1728,392,1),T(1540,757,1728,1088,1)];WE=[T(136,68,656,402),T(150,762,662,1088),T(1120,62,1524,396)]
-for i in (3,5):        # Blitzlichtflecken im Foto ausbessern
+for i in (3,4,5):        # Blitzlichtflecken im Foto ausbessern
   hell=cv2.dilate((M[i].min(2)>172).astype(np.uint8),np.ones((9,9),np.uint8));M[i]=cv2.inpaint(M[i].clip(0,255).astype(np.uint8),hell,7,cv2.INPAINT_TELEA).astype(np.float32)
 kw=np.zeros((256,1024,3),np.float32)+np.array([178,196,208.])
 for r in(0,1):
