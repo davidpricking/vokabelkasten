@@ -1,6 +1,6 @@
 // Feine Netze aus freien 3D-Scans (tools/scan-netz, Quellen in stadt.json): scans/<name>.glb mit den Stufen l0 (fein), l1, l2, dazu scans/<name>.webp als Farbe.
 // Sie werden erst geladen, wenn man nah davorsteht, und lösen dann das leichte Relief ab (statt = Versprechen auf dessen LOD). Geht man weg, kommt das Relief zurück.
-let lader; const ladezeug = () => lader ??= Promise.all([import("../../vendor/GLTFLoader.js"), import("../../vendor/meshopt_decoder.module.js")]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)).catch(e => { lader = null; throw e; });
+let lader; export const ladezeug = () => lader ??= Promise.all([import("../../vendor/GLTFLoader.js"), import("../../vendor/meshopt_decoder.module.js")]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)).catch(e => { lader = null; throw e; });
 export const scannetz = W => (g, name, lege, o = {}) => { const { THREE, lite } = W, kopf = new THREE.Group(), u = e => new URL("./scans/" + name + e, import.meta.url).href, r = o.r || 26, ort = new THREE.Vector3(); lege(kopf); g.add(kopf);
   let netz = null, relief = null, laedt = false, zeit = 0; o.statt?.then(l => { relief = l; });
   const lade = () => Promise.all([ladezeug().then(l => l.loadAsync(u(".glb"))), new THREE.TextureLoader().loadAsync(u(".webp"))]).then(([gl, t]) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; W.dispose?.push(t);
