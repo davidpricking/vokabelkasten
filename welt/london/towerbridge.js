@@ -1,5 +1,5 @@
 // Tower Bridge (Horace Jones, John Wolfe Barry, 1894): zwei Türme aus Granit auf Strompfeilern, zwei Klappen in der Mitte, oben zwei Stege, außen Ketten aus Stahlfachwerk.
-// Achse, Grundmaße und Höhenstufen nach den Bauteilen von OpenStreetMap, Einzelheiten nach freien Fotos (stadt.json „quellen“).
+// Achse, Grundmaße und Höhenstufen nach den Bauteilen von OpenStreetMap, Einzelheiten frei danach gestaltet.
 // Achsen: u entlang der Brücke (Süden nach Norden), v quer dazu, y über der Fahrbahn; 0/0 = Mitte zwischen den Klappen.
 import { formen } from "../paris/formen.js";
 import { gotik } from "../paris/gotik.js";
