@@ -79,7 +79,15 @@ def carree():
         x, y, z = V.T; lin = lambda c: (np.asarray(c, float) / 255) ** 2.2; ziel = lin([184, 170, 146]); g = np.stack([ziel / lin(c) for c in ([143, 126, 105], [113, 103, 97], [133, 121, 111], [103, 95, 91])]); w = np.stack([np.where(-x > np.abs(z), 1., 0), np.where(x > np.abs(z), 1., 0), np.where(-z >= np.abs(x), 1., 0), np.where(z >= np.abs(x), 1., 0)], 1)
         return (w @ g) * np.interp(y, [0, 8.5, 10, 18, 19, 24, 25.5], [1.32, 1.28, 1, 1, .78, .78, 1.0])[:, None]
     return dict(kennung='8d7f36be', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=hell, boden=.55, stein=[150, 138, 120], teile=T, stadt=dict(stufen=[230000, 36000], bild=4096), bronze=True, ton=(0., [1, 1, 1]), falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool))
-BAUTEN = dict(arc=arc, michel=michel, etienne=etienne, carree=carree)
+def observatoire():
+    # Fontaine de l'Observatoire (Carpeaux, Frémiet, Legrain) von HoangHiepVu, CC BY 4.0. Lage: x nach Osten, y nach oben (0 = Boden des großen Beckens), z nach Süden. 1 Einheit = 2,5 m (IGN-Laser: Spitze 7,1 m über dem Becken)
+    s = 2.5; K = np.array([[1, -.0037, 0], [.0037, 1, .0078], [0, -.0078, 1]]) * s; c = np.array([.205, -7.43, 11.635]); M = np.c_[K, -K @ c]; INF = 99; a = 1.25; A = (-INF, INF)
+    T = {'ost': dict(k=((a, INF), (0, 3.4), A), n=70000, bild=2048), 'west': dict(k=((-INF, -a), (0, 3.4), A), n=70000, bild=2048), 'sued': dict(k=((-a, a), (0, 3.4), (a, INF)), n=60000, bild=2048), 'nord': dict(k=((-a, a), (0, 3.4), (-INF, -a)), n=60000, bild=2048),
+         'sockel': dict(k=((-a, a), (0, 3.4), (-a, a)), n=42000, bild=2048), 'figuren': dict(k=(A, (3.4, 5.35), A), n=80000, bild=3072), 'kugel': dict(k=(A, (5.35, INF), A), n=60000, bild=2048)}
+    def falsch(m, n, L): r = np.hypot(m[:, 0], m[:, 2]); return (m[:, 1] < .12) | (L > 205) & (m[:, 1] > 5) | (m[:, 1] > 6.81) | (m[:, 1] < .62) & (n[:, 1] > .8) & (r < 3.7) | (m[:, 1] < .35) & (n[:, 1] > .7) & (r > 3.2)      # Beckenböden (dort steht Wasser), zugedeckte und ausgefranste Kuppe der Kugel (baut observatoire.js)
+    return dict(kennung='2fd367e2', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.12, stein=[150, 140, 120], teile=T, stadt=dict(stufen=[90000, 18000], bild=4096), bronze=True, ton=(0., [1.08, 1.06, 1.03]),
+                falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool))
+BAUTEN = dict(arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):

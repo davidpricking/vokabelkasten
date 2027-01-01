@@ -1,6 +1,7 @@
 // Paris-Welt (Französisch): der Baukasten welt/stadt.js mit den Daten aus welt/paris/.
 import { makeWorld } from "./stadt.js";
 import { louvre } from "./paris/louvre.js";
+import { erdteile } from "./paris/observatoire.js";
 import { carree } from "./paris/carree.js";
 import { triumphbogen } from "./paris/arc.js";
 import { engelbrunnen } from "./paris/michel.js";
@@ -13,7 +14,7 @@ import { seine } from "./paris/seine.js";
 import { palais } from "./paris/palais.js";
 import { kirchen } from "./paris/kirchen.js";
 import { herzjesu } from "./paris/sacrecoeur.js";
-const w = makeWorld(new URL("./paris/stadt.json", import.meta.url).href, { bauten: W => ({ ...bauten(W), ...kirchen(W), ...herzjesu(W), ...palais(W), ...seine(W), ...marais(W), ...kathedrale(W), ...ruhmeshalle(W), ...triumphbogen(W), ...engelbrunnen(W), ...carree(W), ...eiffelturm(W) }), mitbau: { "louvre:0": louvre } });   // eigene Bauart für das Haus Nr. 0 im Viertel Louvre
+const w = makeWorld(new URL("./paris/stadt.json", import.meta.url).href, { bauten: W => ({ ...bauten(W), ...kirchen(W), ...herzjesu(W), ...palais(W), ...seine(W), ...marais(W), ...kathedrale(W), ...ruhmeshalle(W), ...triumphbogen(W), ...engelbrunnen(W), ...carree(W), ...erdteile(W), ...eiffelturm(W) }), mitbau: { "louvre:0": louvre } });   // eigene Bauart für das Haus Nr. 0 im Viertel Louvre
 export const open = w.open;
 export const pending = w.pending;
 export const vorladen = w.vorladen;
