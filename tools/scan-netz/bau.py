@@ -166,7 +166,12 @@ def victorieuse():
         V, F, U, T, G, b2 = fs.belegen(V, F, U, T, G, B, lambda m, n, T: (un | (n[:, 1] > .9) & (m[:, 1] < 4.75) & (T == 0)) & (m[:, 1] > 3.9), 1 + .55 * (stein - 1), None, pm, relief=.002, lang=.06, schatten=.3, lage=fs.dreiseitig(pm, 1900, 1900, [0, 5.75, 0]), eigen=True); return V, F, U, T, G, [b1, b2]
     return dict(kennung='62562707', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.02, stein=[158, 146, 130], teile=T, stadt=dict(stufen=[50000, 7000], bild=3072), bronze=True, ton=(0., [1., 1., 1.]),
                 falsch=lambda m, n, L: m[:, 1] < .02, glatt=lambda m, n: np.zeros(len(m), bool), flach=False, weg=lambda m, n, e: np.zeros(len(m), bool), belag=belag)
-BAUTEN = dict(victorieuse=victorieuse, wallace=wallace, vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
+def maske():
+    # Eine der 384 Steinmasken (Mascarons) am Gesims des Pont Neuf von Christian Lavigne, CC BY 4.0. Scan in Millimetern; Lage: z = aus der Wand heraus, y 0 = Oberkante, x 0 = Mitte. Die Rückplatte steht 6,7° schief und wird gerade gerückt
+    K = np.array([[.7071, 0, .7071], [0, 1, 0], [-.7071, -.117, .7071]]) * .001; M = np.c_[K, [.078, -.418, -.0135]]; INF = 99; A = (-INF, INF)
+    return dict(kennung='8bc9b959', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=-1, stein=[150, 138, 132], teile={'kopf': dict(k=(A, A, A), n=36000, bild=2048)}, stadt=dict(stufen=[3600, 300], bild=1024), bronze=True, ton=(0., [1., 1., 1.]),
+                falsch=lambda m, n, L: (m[:, 2] < .012) | (m[:, 1] < -.63) | (abs(m[:, 0]) > .26), glatt=lambda m, n: np.zeros(len(m), bool), flach=False, weg=lambda m, n, e: np.zeros(len(m), bool))
+BAUTEN = dict(maske=maske, victorieuse=victorieuse, wallace=wallace, vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):

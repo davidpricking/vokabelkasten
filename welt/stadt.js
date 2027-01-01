@@ -1071,8 +1071,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     data.water.forEach(a => { const p = decode(a, 0); for (let k = 0; k < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[(k + 1) % p.length], l = Math.hypot(x1 - x0, z1 - z0); if (l < .1) continue; linie(x0, z0, x1, z1, .45);
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; box(rb, mx, hAt(mx, mz) - .2, mz, Math.atan2(x1 - x0, z1 - z0), .45, .75, l + .2, rc, 0); } });
     scene.add(meshOf(rb, flatMat)); }
-  // Bänke (zur nächsten Straße gedreht) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
-  if (data.benches) { const bp = decode(data.benches, 0).filter(([x, z]) => !PLATZ?.P.baenke.some(([a, b, c, d]) => Math.hypot(x - (a + c) / 2, z - (b + d) / 2) < 5)), seg = [];
+  // Bänke (zur nächsten Straße gedreht; Bänke auf Brücken gehören zum Bau und stünden hier auf dem Wasser) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
+  if (data.benches) { const bp = decode(data.benches, 0).filter(([x, z]) => !(WL != null && hAt(x, z) < WL + .2) && !PLATZ?.P.baenke.some(([a, b, c, d]) => Math.hypot(x - (a + c) / 2, z - (b + d) / 2) < 5)), seg = [];
     data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) seg.push(p[k - 1], p[k]); });
     // nächste Straße über ein 25-m-Raster suchen statt über alle Straßenstücke (gleiches Ergebnis, auch bei Gleichstand das erste Stück)
     const BG = 25, BS = new Map(), bk = (i, j) => i * 65536 + j;
@@ -2967,9 +2967,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const zones = marks.filter(o => !o.userData.leer && !/^(label|funicular|wall)$/.test(o.userData.mk.type)).map((o, mi) => {
       const mk = o.userData.mk, cr = o.userData.crowd, rot = o.rotation.y, cs = Math.cos(rot), sn = Math.sin(rot);
       const box = new THREE.Box3().setFromObject(o), hx = (box.max.x - box.min.x) / 2, hz = (box.max.z - box.min.z) / 2, R = Math.max(hx, hz);
-      // Standfläche per Strahl von oben: Boden oder flache, niedrige Fläche des Bauwerks (Vorplatz, Treppenabsatz); Dächer und Wände nie
+      // Standfläche per Strahl von oben: Boden (nie Wasser) oder flache, niedrige Fläche des Bauwerks (Vorplatz, Treppenabsatz); Dächer und Wände nie
       const surf = (x, z) => { const g0 = hAt(x, z); _rc.set(_rv.set(x, g0 + 90, z), _dn); _rc.far = 120; const h = _rc.intersectObject(o, true).find(q => q.object.visible !== false && !q.object.isSprite);
-        if (!h || h.point.y < g0 + .05) return g0; if (h.point.y > g0 + 9) return null; _rn.copy(h.face.normal).transformDirection(h.object.matrixWorld); return _rn.y > .93 ? h.point.y : null; };
+        if (!h || h.point.y < g0 + .05) return WL != null && g0 < WL + .2 ? null : g0; if (h.point.y > g0 + 9) return null; _rn.copy(h.face.normal).transformDirection(h.object.matrixWorld); return _rn.y > .93 ? h.point.y : null; };
       let pick;
       if (cr) {                                                     // eigene Standflächen des Bauwerks (z. B. Terrasse des Arc)
         pick = rnd => { for (let n = 0; n < 40; n++) { const r = cr.rects[Math.floor(rnd() * cr.rects.length)], lx = r[0] + rnd() * (r[2] - r[0]), lz = r[1] + rnd() * (r[3] - r[1]);

@@ -29,3 +29,5 @@ Einzelne Stücke noch einmal: `bash mach-bau.sh arc unten-no`. Ändert sich nur 
 `bash mach-bau.sh wallace`: Wallace-Brunnen (vier Stücke, etwa 2 Minuten). Das runde Bodenbild `wallace-boden.webp` ist die senkrechte Ansicht des Scans von oben (tools/foto-relief/scan.py `backe`), rund ausgeschnitten und in der Mitte mit Betongrau gefüllt.
 
 `bash mach-bau.sh victorieuse`: La France victorieuse (vier Stücke, etwa 2 Minuten). Hier `flach=False`: Die ebenen Sockelwände bestehen aus wenigen großen, einfarbigen Dreiecken, die sonst für Lücken gehalten und dunkel gefüllt würden.
+
+`bash mach-bau.sh maske`: Maske am Pont Neuf (ein Stück, unter einer Minute). Danach die Farbe an den Brückenstein angleichen: `python3 steinton.py 216,197,158 .85 176 ../../welt/paris/scans/maske-*.webp`. Die Anzeige ist `welt/paris/masken.js`.
