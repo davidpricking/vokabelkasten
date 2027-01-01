@@ -1,0 +1,200 @@
+[
+ {
+  "ort": "casa-batllo",
+  "typ": "dsm",
+  "datei": "casa-batllo-dsm-25cm.tif",
+  "x0": 429937,
+  "y1": 4582822,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": 20.73,
+  "max": 84.23
+ },
+ {
+  "ort": "casa-batllo",
+  "typ": "dtm",
+  "datei": "casa-batllo-dtm-25cm.tif",
+  "x0": 429937,
+  "y1": 4582822,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": 20.56,
+  "max": 36.31
+ },
+ {
+  "ort": "casa-mila",
+  "typ": "dsm",
+  "datei": "casa-mila-dsm-25cm.tif",
+  "x0": 429689,
+  "y1": 4583233,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": 30.61,
+  "max": 97.07
+ },
+ {
+  "ort": "casa-mila",
+  "typ": "dtm",
+  "datei": "casa-mila-dtm-25cm.tif",
+  "x0": 429689,
+  "y1": 4583233,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": 30.61,
+  "max": 48.71
+ },
+ {
+  "ort": "park-guell",
+  "typ": "dsm",
+  "datei": "park-guell-dsm-25cm.tif",
+  "x0": 428813,
+  "y1": 4585441,
+  "groesse_m": 800,
+  "px": 3200,
+  "min": 85.54,
+  "max": 237.26
+ },
+ {
+  "ort": "park-guell",
+  "typ": "dtm",
+  "datei": "park-guell-dtm-25cm.tif",
+  "x0": 428813,
+  "y1": 4585441,
+  "groesse_m": 800,
+  "px": 3200,
+  "min": 85.32,
+  "max": 226.28
+ },
+ {
+  "ort": "sant-pau",
+  "typ": "dsm",
+  "datei": "sant-pau-dsm-25cm.tif",
+  "x0": 430735,
+  "y1": 4585111,
+  "groesse_m": 600,
+  "px": 2400,
+  "min": 32.5,
+  "max": 114.61
+ },
+ {
+  "ort": "sant-pau",
+  "typ": "dtm",
+  "datei": "sant-pau-dtm-25cm.tif",
+  "x0": 430735,
+  "y1": 4585111,
+  "groesse_m": 600,
+  "px": 2400,
+  "min": 33.93,
+  "max": 98.14
+ },
+ {
+  "ort": "sagrada-familia",
+  "typ": "dsm",
+  "datei": "sagrada-familia-dsm-25cm.tif",
+  "x0": 430737,
+  "y1": 4584144,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": 22.64,
+  "max": 196.2
+ },
+ {
+  "ort": "sagrada-familia",
+  "typ": "dtm",
+  "datei": "sagrada-familia-dtm-25cm.tif",
+  "x0": 430737,
+  "y1": 4584144,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": 22.65,
+  "max": 44.37
+ },
+ {
+  "ort": "kathedrale",
+  "typ": "dsm",
+  "datei": "kathedrale-dsm-25cm.tif",
+  "x0": 430871,
+  "y1": 4581958,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": 3.9,
+  "max": 89.35
+ },
+ {
+  "ort": "kathedrale",
+  "typ": "dtm",
+  "datei": "kathedrale-dtm-25cm.tif",
+  "x0": 430871,
+  "y1": 4581958,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": 3.71,
+  "max": 17.08
+ },
+ {
+  "ort": "santa-maria-del-mar",
+  "typ": "dsm",
+  "datei": "santa-maria-del-mar-dsm-25cm.tif",
+  "x0": 431400,
+  "y1": 4581876,
+  "groesse_m": 400,
+  "px": 1600,
+  "min": 1.63,
+  "max": 86.01
+ },
+ {
+  "ort": "santa-maria-del-mar",
+  "typ": "dtm",
+  "datei": "santa-maria-del-mar-dtm-25cm.tif",
+  "x0": 431400,
+  "y1": 4581876,
+  "groesse_m": 400,
+  "px": 1600,
+  "min": 1.64,
+  "max": 10.38
+ },
+ {
+  "ort": "palau-musica",
+  "typ": "dsm",
+  "datei": "palau-musica-dsm-25cm.tif",
+  "x0": 430849,
+  "y1": 4582305,
+  "groesse_m": 400,
+  "px": 1600,
+  "min": 5.1,
+  "max": 80.2
+ },
+ {
+  "ort": "palau-musica",
+  "typ": "dtm",
+  "datei": "palau-musica-dtm-25cm.tif",
+  "x0": 430849,
+  "y1": 4582305,
+  "groesse_m": 400,
+  "px": 1600,
+  "min": 5.03,
+  "max": 17.01
+ },
+ {
+  "ort": "kolumbus-saeule",
+  "typ": "dsm",
+  "datei": "kolumbus-saeule-dsm-25cm.tif",
+  "x0": 430996,
+  "y1": 4581049,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": -2.19,
+  "max": 104.06
+ },
+ {
+  "ort": "kolumbus-saeule",
+  "typ": "dtm",
+  "datei": "kolumbus-saeule-dtm-25cm.tif",
+  "x0": 430996,
+  "y1": 4581049,
+  "groesse_m": 500,
+  "px": 2000,
+  "min": -2.27,
+  "max": 6.4
+ }
+]

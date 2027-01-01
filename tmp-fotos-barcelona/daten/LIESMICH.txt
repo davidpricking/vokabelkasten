@@ -1,0 +1,22 @@
+Barcelona: Höhendaten und OSM je Wahrzeichen
+
+Höhendaten (lidar-amb/):
+- Quelle: Institut Cartogràfic i Geològic de Catalunya (ICGC), LiDAR AMB 2022, Auflösung 25 cm
+  - DSM: model-superficies-lidar-amb-25cm-2022-2022 (Oberfläche mit Gebäuden und Bäumen)
+  - DTM: model-elevacions-terreny-lidar-amb-25cm-2022-2022 (Gelände)
+- Lizenz: CC BY 4.0. Namensnennung: „Institut Cartogràfic i Geològic de Catalunya (ICGC)“
+- Dateien: <ort>-dsm-25cm.tif und <ort>-dtm-25cm.tif
+  - GeoTIFF, Float32, EPSG:25831 (ETRS89 / UTM 31N)
+  - Höhe in m über dem Meeresspiegel (Alicante), Nodata −9999
+- Quadratischer Ausschnitt um das Wahrzeichen. Lage und Größe stehen in ausschnitte.json:
+  - x0/y1: linke obere Ecke in EPSG:25831
+  - groesse_m: Kantenlänge in Metern
+- Vorschaubilder: *-vorschau.png (Graustufen, nur zur Kontrolle)
+- Gebäudehöhe über Grund = DSM − DTM
+
+OSM (osm/):
+- Quelle: Overpass API, Stand beim Laden
+- Lizenz: © OpenStreetMap-Mitwirkende, ODbL 1.0
+- Inhalt: Gebäude und Gebäudeteile, Straßen, Grün und Wasser, Bäume, historische Objekte
+- Format: Overpass-JSON mit Geometrie (out geom)
+- Ausschnitt: das 1,5-Fache des Höhen-Ausschnitts
