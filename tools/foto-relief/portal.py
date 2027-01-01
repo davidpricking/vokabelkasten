@@ -67,6 +67,7 @@ def baue(name, o):
             for P in o['innen']: I |= pk(P)
             di = ni.distance_transform_edt(~I) / pm; t = np.where(I, 1, da / (da + di + 1e-6)); r = o.get('stufen', 0); g = t if not r else (np.floor(t * r) + glatt((t * r % 1 - .25) / .5)) / r; g = np.clip(g, 0, 1); grund = -o['tief'] * g * A
         for P, z in o.get('flach', []): m = ni.gaussian_filter(pk(P).astype(float), .015 * pm); grund = grund * (1 - m) + z * m
+        for P, k, r in o.get('rund', []): m = pk(P); dd = np.minimum(ni.distance_transform_edt(m) / pm / r, 1); grund = grund + k * np.sqrt(np.clip(1 - (1 - dd) ** 2, 0, 1)) * m      # rund vortreten (Säulen, Figuren): Höhe k, Randbreite r
         sg = o.get('sigma', .3) * pm; f = np.minimum(d - ni.gaussian_filter(d, sg), 1); f = f / (np.percentile(np.abs(f), 98) + 1e-6); fein = o.get('amp', .12) * np.clip(f, -1.3, 1.6)
         hell = bild.mean(2); hf = ni.gaussian_filter(hell, .012 * pm) - ni.gaussian_filter(hell, .06 * pm); fein += o.get('korn', .10) * np.clip(hf, -.25, .25)
         for P, k in o.get('ruhig', []): m = ni.gaussian_filter(pk(P).astype(float), .02 * pm); fein *= 1 - m * (1 - k)
