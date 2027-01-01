@@ -59,4 +59,5 @@ def main(burg, bruecke, ziel):
     Image.fromarray(ton(T, (172, 161, 150), 1.0)).resize((1024, 512), Image.LANCZOS).save(ziel + "/bruecke-granit.webp", quality=72, method=6)
 
 
-main(*sys.argv[1:])
+if __name__ == "__main__":
+    main(*sys.argv[1:])

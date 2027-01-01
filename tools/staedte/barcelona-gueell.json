@@ -53,26 +53,42 @@
  ],
  "landmarks": [
   {
-   "name": "Las Casas del Park Güell",
-   "type": "gueellcasas",
-   "lat": 41.41352,
-   "lon": 2.15312,
+   "name": "El Park Güell",
+   "type": "gueell",
+   "lat": 41.4136638,
+   "lon": 2.1528479,
    "d": 0,
    "at": 0,
-   "clear": 16,
+   "clear": 4,
+   "weg": [
+    [
+     -26,
+     -27,
+     14
+    ],
+    [
+     12,
+     26,
+     7
+    ],
+    [
+     30,
+     12,
+     7
+    ],
+    [
+     -9,
+     23,
+     8
+    ],
+    [
+     -36,
+     -44,
+     6
+    ]
+   ],
    "rot": 0,
-   "bau": 45
-  },
-  {
-   "name": "La Sala Hipóstila",
-   "type": "hipostila",
-   "lat": 41.41402,
-   "lon": 2.15272,
-   "d": 1,
-   "at": 0,
-   "clear": 20,
-   "rot": 0,
-   "bau": 60
+   "bau": 90
   }
  ]
 }
