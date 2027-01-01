@@ -26,7 +26,7 @@ def _roh(P,UV,F,T,W,H,z0,z1,Z,C):
                 C[y,x]=T[min(th-1,int((1-v)*th)),min(tw-1,int(u*tw))]
 @lru_cache(2)
 def lade(u):
-    s=trimesh.load(sorted(glob.glob(os.environ.get('SCANS', '/home/user/bdata/scan/g') + '/%s/**/*.gltf' % u,recursive=True))[0]); L=[]
+    o=os.environ.get('SCANS', '/home/user/bdata/scan/g') + '/%s/**/*.' % u; s=trimesh.load(sorted(glob.glob(o + 'gltf',recursive=True) + glob.glob(o + 'glb',recursive=True))[0]); L=[]
     for n in s.graph.nodes_geometry:
         M,g=s.graph[n]; m=s.geometry[g]; v=trimesh.transform_points(m.vertices,M); mt=getattr(m.visual,'material',None); t=getattr(mt,'baseColorTexture',None)
         L.append((v,m.faces.astype(np.int64),np.asarray(m.visual.uv,float) if t is not None else np.zeros((len(v),2)),np.asarray(t.convert('RGB')) if t is not None else np.full((2,2,3),180,np.uint8)))

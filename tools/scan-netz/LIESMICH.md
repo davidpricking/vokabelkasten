@@ -13,3 +13,5 @@ Das leichte Relief für die Ferne macht `tools/foto-relief/portal.py` aus demsel
 `bash mach-bau.sh arc` macht aus dem Scan des Arc de Triomphe ein leichtes Netz für die Stadt (zwei Stufen) und 25 feine Stücke für ganz nah (etwa 10 Minuten). Angaben je Bau stehen in `bau.py` unter `BAUTEN`: Lage, Trennebenen, was weg soll, was ergänzt wird. `welt/paris/scanbau.js` zeigt ihn.
 Einzelne Stücke noch einmal: `bash mach-bau.sh arc unten-no`. Ändert sich nur der Farbton, genügt `python3 bau.py packen arc`.
 `bash mach-bau.sh michel` macht dasselbe für die Fontaine Saint-Michel (neun Stücke, etwa 4 Minuten). Ein Scan, der von Bronze und Stein zugleich gefärbt ist, braucht dafür `bronze` und `stein_nur`, damit ergänzte Flächen die richtige Farbe bekommen.
+
+`bash mach-bau.sh carree` macht dasselbe für die Cour Carrée des Louvre (21 Stücke, etwa 10 Minuten). Bei Sketchfab die Fassung `gltf` laden, die Fassung `glb` hat nur kleine Bilder. `hell` darf je Punkt auch drei Werte liefern (rot, grün, blau), um verschieden beleuchtete Seiten anzugleichen.

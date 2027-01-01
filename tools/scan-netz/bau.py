@@ -63,7 +63,23 @@ def etienne():
     def falsch(m, n, L): x, y, z = np.abs(m[:, 0]), m[:, 1], m[:, 2]; return (y < 1.36) & (z > .9) | (y < .5) | (z < -1.05) | (z < -.42) & (x > 5.6) | (x > 6.42) & (y < 10) & (z < .5) | (x > 6.44) | (x > 6.3) & (z < .25) | (y > 11.86) & (z < .2) | (n[:, 1] > .6) & (y < 1.36) & (z > .1)
     return dict(kennung='6af08f6b', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=0., stein=[205, 192, 170], teile=T, stadt=dict(stufen=[80000, 14000], bild=4096), flach=True, bronze=True, ton=(0., [1.04, 1.02, .98]),
                 falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool), weg=lambda m, n, e: (m[:, 2] < -.3) & (e > .25))
-BAUTEN = dict(arc=arc, michel=michel, etienne=etienne)
+def carree():
+    # Louvre, Cour Carrée: alle vier Hofseiten, von HoangHiepVu, CC BY 4.0. Lage: x nach Osten, y nach oben (0 = Vorplatz der Pyramide, Hofpflaster 0,8 m), z nach Süden, 0 = Hofmitte (louvre.js, Rahmen K, u 150,9, v 47,4).
+    # Maßstab aus den Wandabständen, Höhe stimmt dann auf 10 cm mit dem IGN-Laser überein (Brüstung 28,5 m); der Scan stand ein halbes Grad schief
+    M = np.array([[-34.6425, 0, -159.8901, 3195.7624], [.27128, 163.6, -1.29751, 5919.7145], [159.8901, 0, -34.6425, 692.3797]]); R = 58.5; T = {}; X = (-INF, -35, -9, 9, 35, INF)
+    for i in range(5):
+        a, b = X[i], X[i + 1]; n = 52000 if i == 2 else 70000; k = (max(a, -R), min(b, R)); Q = R if i in (0, 4) else 55.5      # die Mittelbauten treten bis 57 m vor
+        T[f'n{i}'] = dict(k=((a, b), (0, INF), (-INF, -Q)), n=n, bild=2048); T[f's{i}'] = dict(k=((a, b), (0, INF), (Q, INF)), n=n, bild=2048); T[f'o{i}'] = dict(k=((Q, INF), (0, INF), k), n=n, bild=2048); T[f'w{i}'] = dict(k=((-INF, -Q), (0, 24.6 if i == 2 else INF), k), n=n, bild=2048)
+    T['w-oben'] = dict(k=((-INF, -55.5), (24.6, INF), (-9, 9)), n=50000, bild=2048)
+    def falsch(m, n, L):
+        x, y, z = m.T; ax, az = np.abs(x), np.abs(z); t = np.maximum(ax, az); q = np.where(ax > az, az, ax); west = (x < 0) & (ax > az)
+        k = (t < 55.5) | (ax > 64) | (az > 64) | (y < .55) | (y < .95) & (n[:, 1] > .5) | (t > 62.9) & (q < 59)      # Pflaster, Dächer, Fetzen hinter der Wand
+        oben = np.where(west, np.where(q < 9.4, 38.8, 27.9), np.where(q < 10.5, 33, 29.1)); k |= y > oben; return k | west & (q < 9.4) & (y > 26) & (t > 61.6) | west & (q >= 9.4) & (y > 25.3) & (t > 61.2)
+    def hell(V):                                                               # jede Hofseite lag in anderem Licht: auf einen gemeinsamen Steinton bringen, das rußige Erdgeschoss etwas mehr
+        x, y, z = V.T; lin = lambda c: (np.asarray(c, float) / 255) ** 2.2; ziel = lin([184, 170, 146]); g = np.stack([ziel / lin(c) for c in ([143, 126, 105], [113, 103, 97], [133, 121, 111], [103, 95, 91])]); w = np.stack([np.where(-x > np.abs(z), 1., 0), np.where(x > np.abs(z), 1., 0), np.where(-z >= np.abs(x), 1., 0), np.where(z >= np.abs(x), 1., 0)], 1)
+        return (w @ g) * np.interp(y, [0, 8.5, 10, 18, 19, 24, 25.5], [1.32, 1.28, 1, 1, .78, .78, 1.0])[:, None]
+    return dict(kennung='8d7f36be', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=hell, boden=.55, stein=[150, 138, 120], teile=T, stadt=dict(stufen=[230000, 36000], bild=4096), bronze=True, ton=(0., [1, 1, 1]), falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool))
+BAUTEN = dict(arc=arc, michel=michel, etienne=etienne, carree=carree)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):
