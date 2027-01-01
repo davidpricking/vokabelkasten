@@ -1,12 +1,12 @@
 // Plätze, die in den Kartendaten nur als schmale Wege stehen, nach dem Luftbild gezeichnet: Belag, Linien, Kies, dazu Hecken, Steinbänke und Brüstungen.
-// Angaben in stadt.json unter "plaetze" je Viertel, alles in Metern: boden [Belag], kies, flaechen [[Farbe, Punkte]], linien [[Breite, Punkte]], sand [Umriss] (Kiesfelder im Belag, darf fehlen), hecken [Umriss], baenke [[x1, z1, x2, z2]], bruestung [Linienzug], nullpunkt [x, z]
+// Angaben in stadt.json unter "plaetze" je Viertel, alles in Metern: boden [Belag], kies, flaechen [[Farbe, Punkte]], linien [[Breite, Punkte]], sand [Umriss] (Kiesfelder im Belag, darf fehlen; mit sandwege: 1 gelten sie als eigene Wege), hecken [Umriss], baenke [[x1, z1, x2, z2]], bruestung [Linienzug], nullpunkt [x, z]
 import * as THREE from "../vendor/three.module.min.js";
 export const imFeld = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 export function platz(P) {
   const feld = (g, S, x0, z0, p, zu) => { g.beginPath(); p.forEach(([x, z], k) => k ? g.lineTo((x - x0) * S, (z - z0) * S) : g.moveTo((x - x0) * S, (z - z0) * S)); if (zu) g.closePath(); };
   return { P,
     // Weg liegt überwiegend auf dem Platz: nicht als eigener Streifen malen (gehen kann man dort weiter)
-    verdeckt(p) { let n = 0, m = 0; for (let k = 1; k < p.length; k++) for (let t = 0; t < 1; t += .1) { n++; if (imFeld(p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t, P.boden) || imFeld(p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t, P.kies)) m++; } return m > n * .6; },
+    verdeckt(p) { let n = 0, m = 0; for (let k = 1; k < p.length; k++) for (let t = 0; t < 1; t += .1) { n++; const X = p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, Z = p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t; if (P.sandwege && P.sand.some(s => imFeld(X, Z, s)) || imFeld(p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t, P.boden) || imFeld(p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t, P.kies)) m++; } return m > n * .6; },
     male(g, S, x0, z0) { const f = (p, c) => { feld(g, S, x0, z0, p, true); g.fillStyle = c; g.fill(); }; g.lineCap = "butt"; g.lineJoin = "miter";
       f(P.kies, "#E6D6B2"); f(P.boden, "#CFC9BD"); for (const [c, p] of P.flaechen) f(p, c); for (const p of P.sand || []) f(p, "#E4D5B4");
       for (const [b, p] of P.linien) { feld(g, S, x0, z0, p); g.strokeStyle = "#EFE2C4"; g.lineWidth = Math.max(1, b * S); g.stroke(); }

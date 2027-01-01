@@ -286,7 +286,7 @@ export function makeWorld(cityUrl, opt = {}) {
 const NETZ = {};
 // Neuer Bautyp oder Platz für ein Wahrzeichen (stadt.json „marken“): So bleiben die großen Viertel-Dateien unverändert und kein Gerät lädt sie neu
 function markenNeu(city, teil, d) { const neu = city.marken?.[teil.replace(/\.json$/, "")]; if (neu) { for (const m of d.landmarks || []) if (neu[m.name]) Object.assign(m, neu[m.name]); for (const [name, m] of Object.entries(neu)) if (m.neu && d.landmarks && !d.landmarks.some(q => q.name === name)) d.landmarks.push({ name, ...m }); }   // `neu`: ein Wahrzeichen, das die Viertel-Datei noch gar nicht kennt
-  for (const m of d.landmarks || []) if (m.brunnen && d.fountains) d.fountains = d.fountains.filter((_, i, a) => { const k = i - i % 2; return Math.hypot(a[k] / 10 - m.x, a[k + 1] / 10 - m.z) > m.brunnen; });   // Brunnen, den das Wahrzeichen selbst mitbringt
+  for (const m of d.landmarks || []) if (m.brunnen && d.fountains) d.fountains = d.fountains.filter((_, i, a) => { const k = i - i % 3; return Math.hypot(a[k] / 10 - m.x, a[k + 1] / 10 - m.z) > m.brunnen; });   // Brunnen, den das Wahrzeichen selbst mitbringt
   for (const [i, r] of Object.entries(city.grundrisse?.[teil.replace(/\.json$/, "")] || {})) if (d.b?.[i]) d.b[i] = [...d.b[i].slice(0, 5), ...r];   // Nachbarhaus, das ein Wahrzeichen überdecken würde, mit berichtigtem Grundriss
   for (const [i, r] of Object.entries(city.strassen?.[teil.replace(/\.json$/, "")] || {})) if (d.roads?.[i]) d.roads[i] = r; }   // einzelne Straßen mit berichtigtem Verlauf (abgeschnittene Brückenrampen)
 async function netzeLaden(city, cityUrl, marken) {
@@ -1071,8 +1071,8 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     data.water.forEach(a => { const p = decode(a, 0); for (let k = 0; k < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[(k + 1) % p.length], l = Math.hypot(x1 - x0, z1 - z0); if (l < .1) continue; linie(x0, z0, x1, z1, .45);
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; box(rb, mx, hAt(mx, mz) - .2, mz, Math.atan2(x1 - x0, z1 - z0), .45, .75, l + .2, rc, 0); } });
     scene.add(meshOf(rb, flatMat)); }
-  // Bänke (zur nächsten Straße gedreht) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
-  if (data.benches) { const bp = decode(data.benches, 0).filter(([x, z]) => !PLATZ?.P.baenke.some(([a, b, c, d]) => Math.hypot(x - (a + c) / 2, z - (b + d) / 2) < 5)), seg = [];
+  // Bänke (zur nächsten Straße gedreht; Bänke auf Brücken gehören zum Bau und stünden hier auf dem Wasser) und Brunnen; Trinkbrunnen als grüne Wallace-Brunnen
+  if (data.benches) { const bp = decode(data.benches, 0).filter(([x, z]) => !(WL != null && hAt(x, z) < WL + .2) && !PLATZ?.P.baenke.some(([a, b, c, d]) => Math.hypot(x - (a + c) / 2, z - (b + d) / 2) < 5)), seg = [];
     data.roads.forEach(r => { const p = decode(r, 2); for (let k = 1; k < p.length; k++) seg.push(p[k - 1], p[k]); });
     // nächste Straße über ein 25-m-Raster suchen statt über alle Straßenstücke (gleiches Ergebnis, auch bei Gleichstand das erste Stück)
     const BG = 25, BS = new Map(), bk = (i, j) => i * 65536 + j;
@@ -1140,10 +1140,12 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       for (const [list, blau, txt, h] of [[halt, 0, "BUS STOP", 2.6], [tube, 1, "UNDERGROUND", 3.2]]) { if (!list.length) continue; const tx = BCN ? raute(blau) : ro(blau, txt); dispose.push(tx);
         setz(list, new THREE.InstancedMesh(new THREE.CylinderGeometry(.05, .05, h, 6).translate(0, h / 2, 0), pfahl, list.length),
           new THREE.InstancedMesh(new THREE.BoxGeometry(.06, .62, .62).translate(0, h + .2, .36), new THREE.MeshLambertMaterial({ map: tx }), list.length)); } } }
+  const WALLACE = city.wallace?.[teilFile.replace(/\.json$/, "")];      // echte Orte der Wallace-Brunnen (opt.streuen); die übrigen Trinkbrunnen dieser Stadt sind dann schlichte Pfosten
   if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
     for (let k = 0; k + 2 < data.fountains.length; k += 3) { const x = data.fountains[k] / 10, z = data.fountains[k + 1] / 10, y = hAt(x, z); kreis(x, z, data.fountains[k + 2] ? 2.9 : .4);
       if (data.fountains[k + 2]) { for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2; box(fb, x + Math.sin(t) * 2.6, y - .2, z + Math.cos(t) * 2.6, t, 1.4, .8, .35, sC, 0); }
         box(fb, x, y, z, 0, 4.8, .45, 4.8, wC, 0); box(fb, x, y, z, 0, .5, 1.8, .5, sC, 0); box(fb, x, y + 1.8, z, 0, 1.2, .2, 1.2, sC, 0); }
+      else if (WALLACE) { if (WALLACE.some(q => Math.hypot(q[0] - x, q[1] - z) < 1)) continue; box(fb, x, y, z, 0, .3, .12, .3, gC, 0); box(fb, x, y + .12, z, 0, .2, .85, .2, gC, 0); box(fb, x, y + .97, z, 0, .28, .1, .28, gC, 0); box(fb, x, y + .7, z + .15, 0, .05, .06, .12, gC, 0); }
       else { box(fb, x, y, z, 0, .5, 2.2, .5, gC, 0); box(fb, x, y + 2.2, z, Math.PI / 4, .9, .5, .9, gC, 0); } }
     scene.add(meshOf(fb, flatMat)); }
   const outer = new THREE.Mesh(new THREE.RingGeometry(EXT * .98, 9000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: city.boden || "#D2C4AA" })); outer.position.y = -.3; outer.receiveShadow = true; scene.add(outer);
@@ -2566,7 +2568,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     g.setAttribute("position", new THREE.BufferAttribute(n.pos.slice(), 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(n.idx.slice(), 1)); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (!(Math.abs(N.getX(i)) + Math.abs(N.getY(i)) + Math.abs(N.getZ(i)) > 1e-6)) N.setXYZ(i, 0, 1, 0);   // entartete Dreiecke: sonst schwarze Punkte
     return g; };
   netz.rumpf = t => NETZ[t]?.rumpf;
-  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz, WL, photoRelief }));
+  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz, WL, photoRelief })); if (WALLACE) opt.streuen?.({ THREE, L, C, glowing, dispose, lite, hAt }, scene, WALLACE);
   // Wahrzeichen in Vierteln, über denen noch Nebel liegt, sind nicht zu sehen: Dort steht nur ein leerer Platzhalter (David 23.12.: schneller laden).
   // Neue Viertel öffnen sich nur beim Öffnen der Welt (openD), darum fehlt später nichts; stilApi „alle“ baut sie nach.
   const markLeer = mk => { const o = new THREE.Group(); o.position.set(mk.x, hAt(mk.x, mk.z), mk.z); Object.assign(o.userData, { mk, leer: true, grow: W.mk.includes(mk.name) ? 1 : 0 }); o.visible = false; scene.add(o); return o; };
@@ -2965,9 +2967,9 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     const zones = marks.filter(o => !o.userData.leer && !/^(label|funicular|wall)$/.test(o.userData.mk.type)).map((o, mi) => {
       const mk = o.userData.mk, cr = o.userData.crowd, rot = o.rotation.y, cs = Math.cos(rot), sn = Math.sin(rot);
       const box = new THREE.Box3().setFromObject(o), hx = (box.max.x - box.min.x) / 2, hz = (box.max.z - box.min.z) / 2, R = Math.max(hx, hz);
-      // Standfläche per Strahl von oben: Boden oder flache, niedrige Fläche des Bauwerks (Vorplatz, Treppenabsatz); Dächer und Wände nie
+      // Standfläche per Strahl von oben: Boden (nie Wasser) oder flache, niedrige Fläche des Bauwerks (Vorplatz, Treppenabsatz); Dächer und Wände nie
       const surf = (x, z) => { const g0 = hAt(x, z); _rc.set(_rv.set(x, g0 + 90, z), _dn); _rc.far = 120; const h = _rc.intersectObject(o, true).find(q => q.object.visible !== false && !q.object.isSprite);
-        if (!h || h.point.y < g0 + .05) return g0; if (h.point.y > g0 + 9) return null; _rn.copy(h.face.normal).transformDirection(h.object.matrixWorld); return _rn.y > .93 ? h.point.y : null; };
+        if (!h || h.point.y < g0 + .05) return WL != null && g0 < WL + .2 ? null : g0; if (h.point.y > g0 + 9) return null; _rn.copy(h.face.normal).transformDirection(h.object.matrixWorld); return _rn.y > .93 ? h.point.y : null; };
       let pick;
       if (cr) {                                                     // eigene Standflächen des Bauwerks (z. B. Terrasse des Arc)
         pick = rnd => { for (let n = 0; n < 40; n++) { const r = cr.rects[Math.floor(rnd() * cr.rects.length)], lx = r[0] + rnd() * (r[2] - r[0]), lz = r[1] + rnd() * (r[3] - r[1]);
@@ -3143,7 +3145,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       if (k % 3 === 0) for (const sx of [-1, 1]) { teil(hals, new THREE.CylinderGeometry(.02, .025, .45, 4).rotateZ(sx * .5), dunkelM, sx * .12, .74, .28); teil(hals, new THREE.BoxGeometry(.2, .03, .12).rotateZ(sx * .3), dunkelM, sx * .24, .94, .28); }
       g.userData.hals = hals; scene.add(g); return g; };
     const NE = lite ? 6 : 12, eh = Array.from({ length: NE }, () => ({ g: eich(), x: 0, z: 0, tx: 0, tz: 0, t: 0, ph: Math.random() * 6, ok: false })); let mitte = [1e9, 1e9];
-    const verteilen = () => { mitte = [cam.tx, cam.tz]; let rr = 0; const nah = treePts.filter(([x, z]) => Math.abs(x - cam.tx) < 70 && Math.abs(z - cam.tz) < 70 && inGruen(x, z)).sort((a, b) => Math.hypot(a[0] - cam.tx, a[1] - cam.tz) - Math.hypot(b[0] - cam.tx, b[1] - cam.tz)).slice(0, 8);
+    const verteilen = () => { mitte = [cam.tx, cam.tz]; let rr = 0; const nah = treePts.filter(([x, z]) => Math.abs(x - cam.tx) < 70 && Math.abs(z - cam.tz) < 70 && inGruen(x, z) && !(data.landmarks || []).some(({ baumfrei: b }) => b && x > b[0] - 9 && x < b[2] + 9 && z > b[1] - 9 && z < b[3] + 9)).sort((a, b) => Math.hypot(a[0] - cam.tx, a[1] - cam.tz) - Math.hypot(b[0] - cam.tx, b[1] - cam.tz)).slice(0, 8);
       eh.forEach((e, i) => { const t = nah.length ? nah[rr++ % nah.length] : null; e.ok = !!t; e.g.visible = e.ok; if (!t) return; e.bx = t[0]; e.bz = t[1]; e.x = e.tx = t[0] + (Math.random() - .5) * 10; e.z = e.tz = t[1] + (Math.random() - .5) * 10; e.t = Math.random() * 3; }); };
     const rd = city.rehe?.[teilFile], NR = rd ? (lite ? 3 : 6) : 0, rehe = Array.from({ length: NR }, (_, k) => { const a = k / NR * 6.28, r = rd[2] * .4 * Math.random(); return { g: reh(k), x: rd[0] + Math.cos(a) * r, z: rd[1] + Math.sin(a) * r, yaw: Math.random() * 6.28, t: Math.random() * 5, gehen: 0, ph: Math.random() * 6 }; });
     // Echte Modelle (Sketchfab, CC BY, Quelle in stadt.json): Grauhörnchen und Rothirsch, erst laden, wenn Tiere zu sehen sind; bis dahin bleiben die einfachen Formen
