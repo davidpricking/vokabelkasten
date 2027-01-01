@@ -105,12 +105,45 @@ def ludwig():
         V, F, U, T, G, b1 = fs.belegen(V, F, U, T, G, B, wahl(False), fels * 1.12, fe, pm, schatten=.38); B = [*B, b1]; V, F, U, T, G, b2 = fs.belegen(V, F, U, T, G, B, wahl(True), haut, fe, pm, relief=.0015, schatten=.45); return V, F, U, T, G, [b1, b2]
     return dict(kennung='a0cc0e7e', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=2.24, stein=[128, 128, 130], teile=T, stadt=dict(stufen=[60000, 9000], bild=3072), bronze=True, ton=(0., [1., 1., 1.]),
                 falsch=lambda m, n, L: m[:, 1] < 2.25, glatt=lambda m, n: (m[:, 1] > 2.68) & (m[:, 1] < 2.84) & (n[:, 1] > .4), flach=True, weg=lambda m, n, e: np.zeros(len(m), bool), belag=belag)
-BAUTEN = dict(ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
+def rausch(P):
+    """weiches Rauschen −1 … 1 im Raum, für Flecken und Adern"""
+    i = np.floor(P).astype(np.int64); f = P - i; f = f * f * (3 - 2 * f); s = 0
+    for a in range(8):
+        d = np.array([a & 1, a >> 1 & 1, a >> 2]); q = i + d; h = np.sin(q @ np.array([127.1, 311.7, 74.7])) * 43758.5453; s = s + (h - np.floor(h)) * np.prod(np.where(d, f, 1 - f), 1)
+    return s * 2 - 1
+def carrousel():
+    # Arc de Triomphe du Carrousel von HoangHiepVu, CC BY 4.0: sehr feine Form, aber ohne Foto (nur Licht und Schatten je Punkt). Farben nach den wirklichen Baustoffen: heller Stein, Säulen aus rosa Marmor, Kapitelle aus Bronze, Fries aus rotem Marmor, Pferde aus grüner Bronze, zwei vergoldete Siegesgöttinnen
+    # Lage: x längs, z nach Westen (Tuilerien), y0 = Pflaster. 1 Einheit = 0,44 m (ohne Quadriga 14,6 m hoch)
+    s = .44; a = .4777; K = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]]) * s; M = np.c_[K, np.array([-.8, 3.6, .9]) * s]; INF = 99; A = (-INF, INF)
+    RAMPE = [[(74, 62, 50), (196, 178, 150), (243, 232, 211)], [(80, 70, 60), (206, 194, 174), (250, 243, 230)], [(78, 44, 38), (174, 114, 100), (236, 204, 190)], [(26, 30, 24), (84, 84, 62), (168, 158, 112)], [(56, 22, 20), (132, 62, 52), (186, 112, 96)], [(22, 36, 32), (82, 110, 96), (156, 186, 166)], [(84, 52, 12), (192, 146, 58), (250, 220, 138)]]
+    def lader(M):
+        D = os.path.join(os.environ.get('SCANS', '.'), '77f843b8/'); g = json.load(open(D + 'scene.gltf')); B = [np.fromfile(D + b['uri'], 'u1') for b in g['buffers']]; V, L, F, n = [], [], [], 0
+        def feld(i): a = g['accessors'][i]; v = g['bufferViews'][a['bufferView']]; t = np.dtype({5126: 'f4', 5121: 'u1', 5123: 'u2', 5125: 'u4'}[a['componentType']]); c = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]; w = t.itemsize * c; st = v.get('byteStride') or w; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); return np.lib.stride_tricks.as_strided(B[v['buffer']][o:], (a['count'], w), (st, 1)).copy().view(t).reshape(-1, c)
+        for m in g['meshes']:
+            for p in m['primitives']: v = feld(p['attributes']['POSITION']); V.append(v[:, [0, 2, 1]] * [1, 1, -1]); L.append(feld(p['attributes']['COLOR_0'])[:, 0].astype(float)); F.append(feld(p['indices']).reshape(-1, 3).astype(int) + n); n += len(v)
+        V, L, F = map(np.concatenate, (V, L, F)); P = V @ M[:, :3].T + M[:, 3]; m = P[F].mean(1); x, y, z = np.abs(m[:, 0]), m[:, 1], np.abs(m[:, 2]); q = P[F]; nn = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); nn /= np.linalg.norm(nn, axis=1)[:, None] + 1e-12
+        r = np.minimum(np.hypot(x - 7.85, z - 4.36), np.hypot(x - 3.23, z - 4.36)); S = np.zeros(len(F), int); S[(y > 11.2) & (z > 3.9)] = 1; S[(r < .52) & (y > 2.95) & (y < 8.72)] = 2; S[(r < .75) & ((y > 2.6) & (y <= 2.95) | (y >= 8.72) & (y < 9.5))] = 3; S[(y > 9.98) & (y < 10.5) & (np.abs(nn[:, 1]) < .5)] = 4; S[y > 15.72] = 5; S[(y > 15.72) & (x > 1.95) & (m[:, 2] > -1.45)] = 6
+        # Himmelslicht und feine Alterung: Flecken, Regenspuren, Adern im Marmor
+        N = np.zeros_like(P); [np.add.at(N, F[:, i], nn) for i in range(3)]; N /= np.linalg.norm(N, axis=1)[:, None] + 1e-12; fl = rausch(P * 1.1) * .5 + rausch(P * 3.1 + 7) * .3 + rausch(P * 9 + 3) * .2; spur = rausch(P * [7, .7, 7] + 11); ad = np.abs(rausch(P * [3, 2, 3] + 1.2 * rausch(P * 2.3)[:, None])); gr = np.unique((np.floor(P / .3).astype(np.int64) + 500) @ [1 << 24, 1 << 12, 1], return_inverse=True)[1].ravel(); rund = (np.bincount(gr, L) / np.bincount(gr))[gr]; v = (L ** .75 + .75 * (L - rund)).clip(.02, 1) * (.86 + .14 * N[:, 1]) * .98
+        stein = v * (1 + .09 * fl) - .1 * np.clip(spur - .15, 0, 1) * (N[:, 1] < .4); marmor = v * .74 + .13 * fl + .26 * np.clip(1 - ad / .1, 0, 1); metall = v * .9 + .1 * fl; W = np.stack([stein, stein, marmor, metall, marmor * .95, metall, v * 1.02])
+        u = W[S[:, None], F].clip(.01, .99).reshape(-1); U = np.c_[u * 255 / 256 + .5 / 256, 1 - (np.repeat(S, 3) * 16 + 8) / 128]
+        h = np.linspace(0, 1, 256); bild = np.zeros((128, 256, 3), 'u1')
+        for i, f in enumerate(RAMPE): bild[i * 16:i * 16 + 16] = np.stack([np.interp(h, [0, .55, 1], [c[j] for c in f]) for j in range(3)], 1)[None]
+        return [(V[F].reshape(-1, 3), np.arange(3 * len(F)).reshape(-1, 3), U, bild)]
+    T = {}
+    for b, Z in (('o', (-INF, -2.9)), ('w', (2.9, INF))):
+        for c, X in (('a', (-INF, 0)), ('b', (0, INF))):
+            T[f'unten-{b}{c}'] = dict(k=(X, (0, 5.65), Z), n=30000, bild=1536); T[f'mitte-{b}{c}'] = dict(k=(X, (5.65, 10.9), Z), n=60000, bild=2048); T[f'oben-{b}{c}'] = dict(k=(X, (10.9, 15.5), Z), n=60000, bild=2048)
+    for c, X in (('a', (-INF, -8.5)), ('b', (8.5, INF))): T['seite-' + c] = dict(k=(X, (0, INF), (-2.9, 2.9)), n=60000, bild=2048)
+    T['innen'] = dict(k=((-8.5, 8.5), (0, 12), (-2.9, 2.9)), n=60000, bild=2048); T['quadriga'] = dict(k=((-8.5, 8.5), (12, INF), (-2.9, 2.9)), n=70000, bild=2048)
+    return dict(kennung='77f843b8', lader=lader, M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.05, stein=[220, 205, 180], teile=T, stadt=dict(stufen=[130000, 22000], bild=4096), bronze=True, ton=(0., [1., 1., 1.]),
+                falsch=lambda m, n, L: (m[:, 1] < .06) | (m[:, 1] < .3) & (n[:, 1] > .9) | (np.abs(m[:, 2]) > 5.5) & (m[:, 1] < 1.3) | (np.abs(m[:, 2]) > 6.5) | (np.abs(m[:, 0]) > 9.8), glatt=lambda m, n: np.zeros(len(m), bool))
+BAUTEN = dict(carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):
     import scan; o = BAUTEN[name](); Z = f'{ARB}/{name}'; os.makedirs(Z, exist_ok=True); V, F, U, T, Li = [], [], [], [], []; nv = 0; ohne = []; schon = {}; i = -1
-    for v, f, uv, t in scan.lade(o['kennung']):
+    for v, f, uv, t in o['lader'](o['M']) if 'lader' in o else scan.lade(o['kennung']):
         h = (t.shape, hash(t[::31, ::29].tobytes()))
         if h in schon: j = schon[h]; g = t @ np.array([.3, .59, .11]); p = uv[f].mean(1); Li.append(uv_farbe(g, p)); V.append(v @ o['M'][:, :3].T + o['M'][:, 3]); U.append(uv); F.append(f + nv); T.append(np.full(len(f), j)); nv += len(v); continue      # mehrere Teile mit demselben Bild
         i += 1; schon[h] = i; leer = t.shape[0] < 10; t = np.full((8, 8, 3), o['stein'], 'u1') if leer else t; Image.fromarray(t).save(f'{Z}/bild{i}.png', compress_level=1)

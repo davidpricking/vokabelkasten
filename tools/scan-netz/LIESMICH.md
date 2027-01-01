@@ -18,6 +18,8 @@ Einzelne Stücke noch einmal: `bash mach-bau.sh arc unten-no`. Ändert sich nur 
 
 `bash mach-bau.sh observatoire`: Fontaine de l'Observatoire (sieben Stücke, etwa 4 Minuten). Helle Reste vom Himmel an dünnen Stäben fallen in `falsch` über die Bildhelligkeit weg.
 
-`bash mach-bau.sh ludwig`: Reiterstatue Ludwigs XIV. an der Pyramide (vier Stücke, etwa 2 Minuten). an der Pyramide (vier Stücke, etwa 2 Minuten). Den Boden unter den Hufen sah kein Foto: `fuellstoff.py` belegt ihn mit der Struktur des Felsrands, die Bleiplatte mit der Haut des Pferds (`belag` in `bau.py`).
+`bash mach-bau.sh ludwig`: Reiterstatue Ludwigs XIV. an der Pyramide (vier Stücke, etwa 2 Minuten). Den Boden unter den Hufen sah kein Foto: `fuellstoff.py` belegt ihn mit der Struktur des Felsrands, die Bleiplatte mit der Haut des Pferds (`belag` in `bau.py`).
 
 `ludwigstein.py` näht aus dem scharf fotografierten oberen Sockel Ludwigs XIV. den Stein für Schaft, Gesims und Stufen (`ludwig-stein.webp`), damit oben und unten dieselbe Farbe haben (David, 2027-01-01).
+
+`bash mach-bau.sh carrousel`: Arc de Triomphe du Carrousel (17 Stücke, etwa 4 Minuten). Der Scan hat kein Foto; `lader` in `bau.py` liest Licht und Schatten je Punkt und gibt jedem Baustoff seine Farbreihe.
