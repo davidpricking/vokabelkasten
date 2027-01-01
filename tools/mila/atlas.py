@@ -12,6 +12,10 @@ for i,(a,b,c,d) in enumerate(Z):
   m=poly([(a,c),(a,d-.25),(a+.5,d-.05),(b-.5,d-.05),(b,d-.3),(b,c)],16);hell=cv2.GaussianBlur(R,(0,0),30);J=w(R,43.2+np.mod(gx-a,1.9)*1.,25.75+(gy-c));Jh=cv2.GaussianBlur(J,(0,0),30);R=R*(1-m)+(J-Jh*.9+hell*.9)*m
 # Licht im Schatten anheben, damit die Sonne der Welt bestimmt, wo es hell ist
 f=(R/255).clip(0,1);l=cv2.GaussianBlur(f.mean(2),(0,0),60)[...,None];f=f*np.clip((.62/np.maximum(l,.2))**.45,.8,1.35);f=f**.95
+# Lücken im Eisen der Balkone: heller Stein dahinter wird zu Schatten, sonst wirkt das Geländer aus der Nähe fleckig
+V=f.mean(2)*255;dk=(V<112).astype(np.uint8);ei=cv2.morphologyEx(dk,cv2.MORPH_CLOSE,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(25,25)));bx=np.zeros((H,W),np.uint8)
+for x0,y0,x1,y1 in [(370,330,685,425),(358,515,628,610),(380,700,725,790),(360,895,850,1000),(1285,338,1585,450),(1335,550,1520,612),(1262,710,1575,805),(1278,880,1622,982),(1790,365,1949,440),(0,1160,405,1240),(662,1160,860,1240),(1080,1135,1315,1236),(1575,1135,1815,1236)]:bx[int(y0*1.25):int(y1*1.25),int(x0*1.25):int(x1*1.25)]=1
+q0=cv2.GaussianBlur((ei*bx).astype(np.float32),(0,0),3)*np.clip((V-95)/60,0,1);f=f*(1-.4*q0[...,None]);g0=cv2.GaussianBlur((ei*bx).astype(np.float32),(0,0),3)[...,None]*.6;f=f*(1-g0)+f.mean(2,keepdims=True)*np.array([1.04,1.0,.97])*g0
 web('mila-wand.webp',f*255,82);cv2.imwrite('/tmp/m/q1.jpg',cv2.resize((f*255).clip(0,255).astype(np.uint8),None,fx=.6,fy=.6))
 a=np.zeros((1024,1024,3),np.float32);P=cv2.imread(F).astype(np.float32);q=lambda x0,y0,x1,y1:P[int(350+y0*2.0333):int(350+y1*2.0333),int(450+x0*2.0333):int(450+x1*2.0333)]
 S=(f*255)
