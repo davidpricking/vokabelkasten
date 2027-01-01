@@ -32,7 +32,9 @@ fc = (ex - X0) / R - .5; fr = (Y1 - ny) / R - .5                      # Pixelmit
 c = np.clip(np.floor(fc).astype(int), 0, mos.shape[1] - 2); r = np.clip(np.floor(fr).astype(int), 0, mos.shape[0] - 2)
 u = np.clip(fc - c, 0, 1); v = np.clip(fr - r, 0, 1)
 z = (mos[r, c] * (1 - u) + mos[r, c + 1] * u) * (1 - v) + (mos[r + 1, c] * (1 - u) + mos[r + 1, c + 1] * u) * v
-z = np.where(np.isnan(z), np.nanmean(z), z)
+if np.isnan(z).any():                                                      # Lücken: Höhe des nächsten gemessenen Landes, sonst stünde am Rand der Kacheln eine Stufe
+    from scipy.ndimage import distance_transform_edt
+    i = distance_transform_edt(~(z > 2.5), return_distances=False, return_indices=True); z = np.where(np.isnan(z), z[tuple(i)], z)
 json.dump({"quelle": QUELLE, "nord": n, "west": w, "dLat": dLat, "dLon": dLon,
            "zeilen": rows, "spalten": cols, "z": [round(float(v), 2) for v in z.ravel()]}, open(out, "w"))
 print(f"{rows}×{cols} Punkte, {np.nanmin(z):.1f}–{np.nanmax(z):.1f} m → {out}")
