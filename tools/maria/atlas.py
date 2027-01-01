@@ -28,7 +28,7 @@ D=eben(tief(f2,938,924))*.3;w0=np.zeros(D.shape);E=np.zeros(D.shape)
 for x in(0,314,628):
   for y in(0,310,620):d=eben(tief(f2[y:y+700,x:x+700],700,700),60);g0=np.outer(np.sin(np.linspace(.05,3.09,700)),np.sin(np.linspace(.05,3.09,700)));E[y:y+700,x:x+700]+=d*g0;w0[y:y+700,x:x+700]+=g0
 D+=E/w0*.5;y=np.maximum(hh-8,0);K=.545;w=(K*u+np.sqrt(K*K*u*u+(1+2*K)*(t*t+y*y)))/(1+2*K);D-=2.2*np.clip((4.5-w)/2.6,0,1)*(hh<15)
-auf=lambda c,b:np.clip((b-np.abs(u-c))/.1,0,1);D+=.9*auf(7.45,.78)*(hh>10.9)+.9*np.clip((8.5-u)/.1,0,1)*np.clip((11.05-hh)/.1,0,1)-.3*np.clip((4.2-np.hypot(t,hh-25.05))/.3,0,1)
+auf=lambda c,b:np.clip((b-np.abs(u-c))/.1,0,1);D+=.9*auf(7.45,.78)*(hh>10.9)+.9*np.clip((8.5-u)/.1,0,1)*np.clip((11.05-hh)/.1,0,1)-.3*np.clip((4.2-np.hypot(t,hh-25.05))/.3,0,1)+.9*np.clip((4.95*(18-hh)/7.1-u)/.12,0,1)*np.clip((hh-10.95)/.1,0,1)
 D=np.clip(cv2.bilateralFilter(D.astype(np.float32),7,.15,3),-3,1.9);D=np.where(u>12.4,np.minimum(D,.12),D)
 def netz(Zt,s_,ziel,oben):
   xs=np.r_[np.arange(0,W-1,s_),W-1];ys=np.r_[np.arange(0,H-1,s_),H-1];h=cv2.GaussianBlur(Zt,(0,0),s_*.35);X,Y=np.meshgrid(xs/S-16.6,(H-1-ys)/S);z=h[ys][:,xs].copy();E=np.interp(np.abs(X),*zip(*oben));z=np.where(Y>E,0,z);Y=np.minimum(Y,E)
