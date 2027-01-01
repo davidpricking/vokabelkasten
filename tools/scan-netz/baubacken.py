@@ -7,11 +7,11 @@ if t != 'stadt':                                                               #
     for i, (a, b) in enumerate(K[t]): k &= (m[:, :, i].max(1) > a - .4) & (m[:, :, i].min(1) < b + .4)
     F, T = F[k], T[k]; u, inv = np.unique(F, return_inverse=True); F = inv.reshape(-1, 3); V, U, G = V[u], U[u], G[u]
 me = bpy.data.meshes.new('voll'); me.vertices.add(len(V)); me.vertices.foreach_set('co', V.ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index', F.ravel().astype('i4')); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start', np.arange(0, F.size, 3, dtype='i4')); me.polygons.foreach_set('loop_total', np.full(len(F), 3, 'i4'))
-me.uv_layers.new(name='u').data.foreach_set('uv', U[F].ravel()); me.attributes.new('g', 'FLOAT', 'POINT').data.foreach_set('value', G)
+me.uv_layers.new(name='u').data.foreach_set('uv', U[F].ravel()); me.attributes.new('g', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', (G if G.ndim == 2 else np.repeat(G[:, None], 3, 1)).astype('f4').ravel())      # Helligkeit, auf Wunsch je Farbe
 for i in range(len(glob.glob(Z + '/bild*.png'))):
     m = bpy.data.materials.new('b%d' % i); me.materials.append(m)
     if not (T == i).any(): continue
-    m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); q = nt.nodes.new('ShaderNodeTexImage'); q.image = bpy.data.images.load(f'{Z}/bild{i}.png'); e = nt.nodes.new('ShaderNodeEmission'); a = nt.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'g'; u = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(q.outputs[0], e.inputs[0]); nt.links.new(a.outputs['Fac'], e.inputs[1]); nt.links.new(e.outputs[0], u.inputs[0])
+    m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); q = nt.nodes.new('ShaderNodeTexImage'); q.image = bpy.data.images.load(f'{Z}/bild{i}.png'); e = nt.nodes.new('ShaderNodeEmission'); a = nt.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'g'; u = nt.nodes.new('ShaderNodeOutputMaterial'); v = nt.nodes.new('ShaderNodeVectorMath'); v.operation = 'MULTIPLY'; nt.links.new(q.outputs[0], v.inputs[0]); nt.links.new(a.outputs['Vector'], v.inputs[1]); nt.links.new(v.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], u.inputs[0])
 me.polygons.foreach_set('material_index', T); me.update(); me.validate(); hi = bpy.data.objects.new('voll', me); sc.collection.objects.link(hi)
 def allein(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
 lo = hi.copy(); lo.data = me.copy(); sc.collection.objects.link(lo); allein(lo); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.remove_doubles(threshold=.004 if t != 'stadt' else .02); bpy.ops.object.mode_set(mode='OBJECT')

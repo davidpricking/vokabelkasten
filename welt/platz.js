@@ -1,5 +1,5 @@
 // Plätze, die in den Kartendaten nur als schmale Wege stehen, nach dem Luftbild gezeichnet: Belag, Linien, Kies, dazu Hecken, Steinbänke und Brüstungen.
-// Angaben in stadt.json unter "plaetze" je Viertel, alles in Metern: boden [Belag], kies, flaechen [[Farbe, Punkte]], linien [[Breite, Punkte]], hecken [Umriss], baenke [[x1, z1, x2, z2]], bruestung [Linienzug], nullpunkt [x, z]
+// Angaben in stadt.json unter "plaetze" je Viertel, alles in Metern: boden [Belag], kies, flaechen [[Farbe, Punkte]], linien [[Breite, Punkte]], sand [Umriss] (Kiesfelder im Belag, darf fehlen), hecken [Umriss], baenke [[x1, z1, x2, z2]], bruestung [Linienzug], nullpunkt [x, z]
 import * as THREE from "../vendor/three.module.min.js";
 export const imFeld = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
 export function platz(P) {
@@ -8,13 +8,13 @@ export function platz(P) {
     // Weg liegt überwiegend auf dem Platz: nicht als eigener Streifen malen (gehen kann man dort weiter)
     verdeckt(p) { let n = 0, m = 0; for (let k = 1; k < p.length; k++) for (let t = 0; t < 1; t += .1) { n++; if (imFeld(p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t, P.boden) || imFeld(p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t, P.kies)) m++; } return m > n * .6; },
     male(g, S, x0, z0) { const f = (p, c) => { feld(g, S, x0, z0, p, true); g.fillStyle = c; g.fill(); }; g.lineCap = "butt"; g.lineJoin = "miter";
-      f(P.kies, "#E6D6B2"); f(P.boden, "#CFC9BD"); for (const [c, p] of P.flaechen) f(p, c);
+      f(P.kies, "#E6D6B2"); f(P.boden, "#CFC9BD"); for (const [c, p] of P.flaechen) f(p, c); for (const p of P.sand || []) f(p, "#E4D5B4");
       for (const [b, p] of P.linien) { feld(g, S, x0, z0, p); g.strokeStyle = "#EFE2C4"; g.lineWidth = Math.max(1, b * S); g.stroke(); }
       for (const p of P.hecken) { f(p, "#5B7A3E"); g.strokeStyle = "#E3DCCB"; g.lineWidth = .35 * S; g.stroke(); }
       if (P.nullpunkt) { const [x, z] = P.nullpunkt, X = (x - x0) * S, Z = (z - z0) * S, kreis = (r, c) => { g.beginPath(); g.arc(X, Z, r * S, 0, 7); g.fillStyle = c; g.fill(); }; kreis(.95, "#A39A8A"); kreis(.8, "#E9E0CC"); kreis(.34, "#8A6A2E");
         g.beginPath(); for (let k = 0; k < 16; k++) { const r = (k % 2 ? .13 : .34) * S, a = k * Math.PI / 8; g.lineTo(X + Math.cos(a) * r, Z + Math.sin(a) * r); } g.closePath(); g.fillStyle = "#E2B95A"; g.fill(); }
       g.lineCap = g.lineJoin = "round"; },
-    maske(g, S, x0, z0) { g.fillStyle = "#000"; feld(g, S, x0, z0, P.kies, true); g.fill(); g.fillStyle = "#FFF"; feld(g, S, x0, z0, P.boden, true); g.fill(); },
+    maske(g, S, x0, z0) { g.fillStyle = "#000"; feld(g, S, x0, z0, P.kies, true); g.fill(); g.fillStyle = "#FFF"; feld(g, S, x0, z0, P.boden, true); g.fill(); g.fillStyle = "#000"; for (const p of P.sand || []) { feld(g, S, x0, z0, p, true); g.fill(); } },
     bauen({ scene, hGround, linie, hash }) { const g = new THREE.Group(), pos = [], col = [], C = new THREE.Color();
       const dreieck = (a, b, c, f) => { pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) col.push(f.r, f.g, f.b); }, vier = (a, b, c, d, f) => { dreieck(a, b, c, f); dreieck(a, c, d, f); };
       const saeule = (p, h, farbe, tief = 1.2) => { let fl = 0; p.forEach(([x, z], i) => { const [u, v] = p[(i + 1) % p.length]; fl += x * v - u * z; }); if (fl < 0) p = p.slice().reverse();      // Umlauf so, dass die Wände nach außen zeigen
