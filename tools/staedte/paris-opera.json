@@ -1,0 +1,27 @@
+{
+  "name": "Opéra",
+  "stadt": "Paris",
+  "out": "welt/paris/opera.json",
+  "origin": [48.8708, 2.3328],
+  "radius": 720,
+  "fineStep": 2,
+  "mainRoads": ["Avenue de l'Opéra", "Boulevard Haussmann", "Boulevard des Capucines", "Boulevard des Italiens", "Boulevard de la Madeleine", "Boulevard Montmartre", "Rue du Quatre Septembre", "Rue La Fayette", "Rue Auber", "Rue Halévy", "Rue Scribe", "Rue de la Paix", "Place Vendôme", "Place de l'Opéra", "Place de la Madeleine", "Rue Royale", "Rue de Richelieu", "Rue de la Chaussée-d'Antin", "Rue Tronchet", "Place Diaghilev", "Rue de Castiglione", "Rue Gluck"],
+  "busRoads": ["Avenue de l'Opéra", "Boulevard Haussmann", "Rue du Quatre Septembre", "Boulevard des Italiens"],
+  "districts": [
+    ["Place de l'Opéra", 48.8709, 2.3319, 90],
+    ["Grands Magasins", 48.8735, 2.3320, 0],
+    ["Square Louvois", 48.8684, 2.3377, 0],
+    ["Place Vendôme", 48.8675, 2.3295, 0],
+    ["Madeleine", 48.8701, 2.3247, 0],
+    ["Bourse", 48.8692, 2.3412, 0]
+  ],
+  "landmarks": [
+    { "name": "L'Opéra Garnier", "type": "opera", "lat": 48.87197, "lon": 2.33173, "d": 0, "at": 0, "clear": 0, "rot": 0, "bau": 60 },
+    { "name": "Les Galeries Lafayette", "type": "label", "lat": 48.87345, "lon": 2.33215, "d": 1, "at": 5, "clear": 0 },
+    { "name": "La Fontaine Louvois", "type": "label", "lat": 48.86845, "lon": 2.33790, "d": 2, "at": 4, "clear": 0 },
+    { "name": "La Colonne Vendôme", "type": "label", "lat": 48.86752, "lon": 2.32945, "d": 3, "at": 5, "clear": 0 },
+    { "name": "L'Église de la Madeleine", "type": "label", "lat": 48.87005, "lon": 2.32455, "d": 4, "at": 5, "clear": 0 },
+    { "name": "Le Palais Brongniart", "type": "label", "lat": 48.86920, "lon": 2.34125, "d": 5, "at": 5, "clear": 0 }
+  ],
+  "river": false
+}

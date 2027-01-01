@@ -171,7 +171,26 @@ def maske():
     K = np.array([[.7071, 0, .7071], [0, 1, 0], [-.7071, -.117, .7071]]) * .001; M = np.c_[K, [.078, -.418, -.0135]]; INF = 99; A = (-INF, INF)
     return dict(kennung='8bc9b959', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=-1, stein=[150, 138, 132], teile={'kopf': dict(k=(A, A, A), n=36000, bild=2048)}, stadt=dict(stufen=[3600, 300], bild=1024), bronze=True, ton=(0., [1., 1., 1.]),
                 falsch=lambda m, n, L: (m[:, 2] < .012) | (m[:, 1] < -.63) | (abs(m[:, 0]) > .26), glatt=lambda m, n: np.zeros(len(m), bool), flach=False, weg=lambda m, n, e: np.zeros(len(m), bool))
-BAUTEN = dict(maske=maske, victorieuse=victorieuse, wallace=wallace, vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
+def ladanse():
+    # „La Danse“ (Jean-Baptiste Carpeaux, 1869, Kopie von Paul Belmondo an der Opéra) von HoangHiepVu, CC BY 4.0: nur Gruppe und Sockel, die Mauer dahinter baut opera.js. x rechts, z aus der Wand, 1 Einheit = 0,19 m (Gesims über dem Bogen 8,35 m)
+    s = .19; M = np.array([[0, 0, -s, -15.4 * -s], [0, s, 0, 16.7 * s + .2], [s, 0, 0, 20.95 * s]]); M[0, 3] = 15.4 * s; INF = 99; A = (-INF, INF)
+    def falsch(m, n, L): return (m[:, 2] < .0) | (m[:, 2] > 2.15) | (np.abs(m[:, 0]) > 1.62) | (m[:, 1] < .12) | (m[:, 1] > 7.4) | (m[:, 2] < .25) & (np.abs(m[:, 0]) > 1.42) & (m[:, 1] < 4)
+    T = {'sockel': dict(k=(A, (-INF, 2.62), A), n=30000, bild=2048), 'unten': dict(k=(A, (2.62, 4.7), A), n=80000, bild=2048), 'oben': dict(k=(A, (4.7, INF), A), n=80000, bild=2048)}
+    def belag(V, F, U, T, G, B, L):
+        # Von oben sah kein Foto hin: Stein vom Sockel derselben Gruppe statt verwischter Flecken
+        import scan, fuellstoff as fs; pm = 400; un = fs.unscharf(V, F, U, T, B) | (T == belag.st)
+        q = fs.eben(scan.backe(L, np.c_[np.eye(3), [0, 0, 0]], (-.95, .95, .24, .84), pm, ss=1)[0].astype(float), 24); stein = fs.stoff([q], 2000, 2000, 70, 24)
+        V, F, U, T, G, b = fs.belegen(V, F, U, T, G, B, lambda m, n, T: un & (m[:, 1] > 2.45) & (n[:, 1] > -.3), (1 + 2.4 * (stein - 1)).clip(.45, 1.5) * np.array([178, 170, 161]) / 128, None, pm, relief=.003, lang=.06, schatten=.55, lage=fs.dreiseitig(pm, 2000, 2000, [0, 4.6, 1]), fest=True); return V, F, U, T, G, [b]
+    return dict(kennung='3eb3104e', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.1, stein=[168, 160, 150], teile=T, stadt=dict(stufen=[50000, 8000], bild=2048), bronze=True, ton=(0., [1., 1., 1.]),
+                falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool), flach=True, weg=lambda m, n, e: np.zeros(len(m), bool), belag=belag)
+def louvois():
+    # Fontaine Louvois (Louis Visconti, Jean-Baptiste Klagmann, 1844) von HoangHiepVu, CC BY 4.0. 1 Einheit = 0,1165 m (Achteck des Beckens im IGN-Luftbild 12,1 m), um 22,5 Grad gedreht wie im Luftbild. Wasser baut louvois.js
+    s = .1165; a = np.radians(22.5); K = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]]) * s; M = np.c_[K, -K @ np.array([-.15, -47.8, 28.95])]; INF = 99; A = (-INF, INF); R = np.linalg.inv(K) * s
+    def falsch(m, n, L): r = np.hypot(m[:, 0], m[:, 2]); y = m[:, 1]; q = np.abs(m @ R.T); d = np.max([q[:, 0], q[:, 2], (q[:, 0] + q[:, 2]) / 2 ** .5], 0); return (d > 6.13) | (y < .02) | (y < .8) & (r < 5.4) & (n[:, 1] > .45) | (y < 1.4) & (r > 2.6) & (d < 5.35) | (n[:, 1] > .2) & ((y > 2.9) & (y < 4.02) & (r < 3.2) | (y > 8.4) & (r < 1.36) & (y < 9.45))
+    T = {**{'rand-' + n: dict(k=(x, (-INF, 1.1), z), n=26000, bild=2048) for n, x, z in (('a', (-INF, 0), (-INF, 0)), ('b', (0, INF), (-INF, 0)), ('c', (-INF, 0), (0, INF)), ('d', (0, INF), (0, INF)))}, 'fuss': dict(k=(A, (1.1, 2.75), A), n=60000, bild=2048), 'schale-a': dict(k=((-INF, 0), (2.75, 4.0), A), n=50000, bild=2048), 'schale-b': dict(k=((0, INF), (2.75, 4.0), A), n=50000, bild=2048), 'frauen': dict(k=(A, (4.0, 8.2), A), n=90000, bild=3072), 'oben': dict(k=(A, (8.2, INF), A), n=45000, bild=2048)}
+    return dict(kennung='c642155f', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.1, stein=[150, 146, 136], teile=T, stadt=dict(stufen=[80000, 10000], bild=3072), bronze=True, ton=(0., [1., 1., 1.]),
+                falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool), flach=True, weg=lambda m, n, e: np.zeros(len(m), bool))
+BAUTEN = dict(ladanse=ladanse, louvois=louvois, maske=maske, victorieuse=victorieuse, wallace=wallace, vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):
@@ -201,8 +220,8 @@ def vor(name):
     V, F, U, T = o['richten'](V, F, U, T, lambda: V[F].mean(1), st); u, inv = np.unique(F, return_inverse=True); F = inv.reshape(-1, 3); V, U = V[u], U[u]
     G = o['hell'](V); i = (name == 'arc') & (np.abs(U - [.5, 1 - 3.5 / 256]) < 1e-5).all(1); G[i & (np.abs(V[:, 0]) < 20.2) & (np.abs(V[:, 2]) < 9.7) & (V[:, 1] < 30)] = .2      # Simse in den Durchgängen: so dunkel wie die Wand daneben, sonst leuchten sie wie Schnee
     if 'belag' in o:                                                          # Flächen ohne Foto mit Stoff aus dem Scan belegen (fuellstoff.py)
-        B = [np.asarray(Image.open(f'{Z}/bild{i}.png').convert('RGB')) for i in range(st + 1)]; V, F, U, T, G, neu = o['belag'](V, F, U, T, G, B, [(v @ o['M'][:, :3].T + o['M'][:, 3], f, uv, t) for v, f, uv, t in scan.lade(o['kennung'])])
-        for i, b in enumerate(neu): Image.fromarray(b).save(f'{Z}/bild{st + 1 + i}.png')
+        B = [np.asarray(Image.open(f'{Z}/bild{i}.png').convert('RGB')) for i in range(max(st + 1, len(ohne)))]; o['belag'].st = st; V, F, U, T, G, neu = o['belag'](V, F, U, T, G, B, [(v @ o['M'][:, :3].T + o['M'][:, 3], f, uv, t) for v, f, uv, t in scan.lade(o['kennung'])])
+        for i, b in enumerate(neu): Image.fromarray(b).save(f'{Z}/bild{len(B) + i}.png')
     np.savez(f'{Z}/voll.npz', V=V.astype('f4'), F=F.astype('i4'), U=U.astype('f4'), T=T.astype('i4'), G=G.astype('f4')); json.dump(dict(teile=o['teile'], stadt=o['stadt'], boden=o['boden']), open(f'{Z}/plan.json', 'w')); print(name, 'voll', len(F), V.min(0).round(2), V.max(0).round(2), 'Bilder', len(ohne))
 class Licht:
     """Lichtrichtung je Punkt, nur aus dem vollen Scan und dem Ort berechnet: So passen alle Stücke und Stufen zusammen, und das Licht springt nie von Dreieck zu Dreieck.
