@@ -2,7 +2,7 @@
 // Alles steht auf dem echten Grundriss (OpenStreetMap, ODbL). Fassaden sind Reliefs aus entzerrten freien Fotos (tools/santpau, Quellen in stadt.json), Kuppeln, Turm und Dächer sind gebaut.
 // Achsen: x Osten, z Süden, Ursprung 41,4122 / 2,1744, y = 0 ist die Schwelle des Haupteingangs.
 // Vereinfacht: Rückseiten und Seiten wiederholen das Fensterfeld der Vorderseite, alle Pavillons sind gleich gebaut, die Statuen am Dach fehlen.
-import { bauhilfe } from "./bauhilfe.js";
+import { bauhilfe, bauphase } from "./bauhilfe.js";
 export const PLATZ = { m: [0, -44.2] };
 // Pavillons: Mitte der Kuppelrunde x, z, Richtung des Saals, Länge, Höhe des Bodens über dem Haupteingang (das Gelände steigt nach Norden)
 const PAV = [[27.1, 1.5, 1, 29.7, .5], [26.9, -38.3, 1, 29.8, 2.2], [27.3, -77.9, 1, 28.6, 3.6], [-40, 1.8, -1, 29.9, 2.2], [-40, -38.3, -1, 29.9, 4.4], [-40.5, -77.3, -1, 29.4, 6.3], [26, -117.5, 1, 44, 6.8], [-39, -117.5, -1, 44, 8.6]], OPY = 4.5;
@@ -70,7 +70,7 @@ export const santpau = W => ({ santpau(mk = {}) {
     felder.push([0, [-15.13, 44.25], [2.03, 44.25], 0, 1]);
     // nach Bauteilen bündeln, damit nur das Nahe fein gezeichnet wird
     const G = new Map(); for (const f of felder) { const x = (f[1][0] + f[2][0]) / 2, z = (f[1][1] + f[2][1]) / 2, s = f[0] ? Math.round(x / 34) + "," + Math.round(z / 30) : "mitte"; G.has(s) || G.set(s, []); G.get(s).push(f); }
-    for (const F of G.values()) { const a = leer(), c = leer(); for (const f of F) { setz(c, f, 1); if (!W.lite) setz(a, f, 0); } const e = netz(c, m.bild); e.geometry.computeBoundingBox(); fern.push(e); if (W.lite) { nah.push(null); continue; } const q = netz(a, m.bild); q.visible = false; q.userData.kiste = e.geometry.boundingBox; nah.push(q); } })().catch(e => console.warn("Sant Pau", e));
+    for (const F of G.values()) { const a = leer(), c = leer(); for (const f of F) { setz(c, f, 1); if (!W.lite) setz(a, f, 0); } const e = netz(c, m.bild); e.geometry.computeBoundingBox(); fern.push(e); if (W.lite) { nah.push(null); continue; } const q = netz(a, m.bild); q.visible = false; q.userData.kiste = e.geometry.boundingBox; nah.push(q); } bauphase(g, [...nah, ...fern]); })().catch(e => console.warn("Sant Pau", e));
   // Palmen und Büsche im Vorhof, Orangenbäume zwischen den Pavillons
   for (const [x, z] of [[-20.5, 54], [7.5, 54], [-26, 60], [13, 60]]) palme(x, gel(x, z) - .1, z, 9); for (const [x, z] of [[-18.5, 46.6], [-20.6, 48.8], [-22.8, 51], [-25, 53.2], [-27.3, 55.4], [5.6, 46.6], [7.7, 48.8], [9.9, 51], [12.1, 53.2], [14.4, 55.4]]) busch(x, gel(x, z) - .1, z, 1.5, 1.2, 1.3, 200);
   for (const s of [-1, 1]) for (const z of [15, -14, -24, -52, -64, -92, -102]) { const x = -6.5 + s * 17, h = gel(x, z); rohr(N.dunkel, [[x, h - .3, z], [x + .05, h + 1.2, z], [x, h + 2.3, z]], .13, 8, [.34, .27, .2]); busch(x, h + 1.9, z, 1.5, 1.8, 1.5, 420); for (let i = 0; i < 22; i++) { const a = i * 2.4, t = .25 + (i % 7) / 7 * 1.1; dreh(N.glatt, x + Math.cos(a) * Math.sin(t) * 1.6, h + 1.9 + Math.cos(t) * 1.85, z + Math.sin(a) * Math.sin(t) * 1.6, [[.01, -.08], [.08, 0], [.01, .08]], 6, null, 1, 1, [.95, .5, .1]); } }

@@ -74,12 +74,21 @@
   },
   {
    "name": "El Palacio de la Música",
-   "type": "label",
-   "lat": 41.38755,
-   "lon": 2.1753,
+   "type": "palau",
+   "lat": 41.387460,
+   "lon": 2.175564,
    "d": 2,
    "at": 5,
-   "clear": 0
+   "clear": 2,
+   "rot": 0,
+   "bau": 32,
+   "weg": [
+    [
+     -27.7,
+     -13.7,
+     6
+    ]
+   ]
   },
   {
    "name": "El Arco de Triunfo",
