@@ -35,7 +35,7 @@
    "Casa Milà",
    41.3953,
    2.1619,
-   0
+   90
   ],
   [
    "Rambla de Catalunya",
@@ -67,6 +67,17 @@
    "clear": 11,
    "rot": 0,
    "bau": 50
+  },
+  {
+   "name": "La Casa Milà",
+   "type": "mila",
+   "lat": 41.3953159,
+   "lon": 2.1618446,
+   "d": 0,
+   "at": 0,
+   "clear": 14,
+   "rot": 0,
+   "bau": 60
   }
  ]
 }

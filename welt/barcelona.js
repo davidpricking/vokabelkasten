@@ -2,7 +2,8 @@
 import { makeWorld } from "./stadt.js";
 import { bauten } from "./barcelona/bauten.js";
 import { batllo } from "./barcelona/batllo.js";
-const w = makeWorld(new URL("./barcelona/stadt.json", import.meta.url).href, { bauten: W => ({ ...bauten(W), ...batllo(W) }) });
+import { mila } from "./barcelona/mila.js";
+const w = makeWorld(new URL("./barcelona/stadt.json", import.meta.url).href, { bauten: W => ({ ...bauten(W), ...batllo(W), ...mila(W) }) });
 export const open = w.open;
 export const pending = w.pending;
 export const vorladen = w.vorladen;
