@@ -806,9 +806,10 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   let city3 = null, city3F = null, cityG = null, cityOther = null, cityRoof = null, plates = null, groundBag = null;
   const growing = [];                                         // Häuser, die gerade wachsen (steht hier oben, weil LSTEHT beim ersten Aufbau schon nachsieht)
   let LAEDEN = null; const LSTEHT = i => isBuilt(i) && !growing.some(g => g.i === i);   // bunte Ladenfronten (stadt.json „laeden“) hängen nur an Häusern, die fertig sind
+  const WEGHAUS = new Set();                                  // Häuser, die beim „Erleben“ dicht vor der Front stünden (stadt.json „erleben“, `weg`): so lange ausgeblendet
   function rebuild() {
     const walls = Bag(), wallsF = Bag(), other = Bag(), roofs = Bag(), pl = Bag(); groundBag = Bag();
-    for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t, undefined, undefined, roofs); }
+    for (let k = 0; k < W.built.length; k++) { const b = W.built[k].b, t = shownTier[b] ?? 1; if (k < built && !WEGHAUS.has(b) && !growing.some(g => g.i === b)) house(b, t >= 2 ? wallsF : walls, other, t, undefined, undefined, roofs); }
     for (const i of MITBAU.keys()) if (mitFertig(i) && !PALAST.has(i)) house(i, walls, other, 1, undefined, undefined, roofs);
     // freie Bauplätze in offenen Vierteln: helle Grundplatten, damit man sieht, wo die Stadt wachsen wird
     const SL = STIL.look, sW = SL !== "leer" ? Bag() : null, sO = SL !== "leer" ? Bag() : null;
@@ -828,7 +829,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
   function weissStep() { if (!modellLook || !kach || !KUL) { if (weiss) weiss.g.visible = false; if (plates) plates.visible = true; return; }
     if (!weiss) { const L = meta.filter(m => !markHide.has(m.i) && !MITBAU.has(m.i));
       weiss = kach.modell(L.map(m => ({ h: m.top - m.lo - 2.5, rc: 0, da: m.dach || 0, st: m.st || 0, pts: m.pts, holes: [], sd: m.i, y: m.lo, df: null }))); weiss.nr = new Map(L.map((m, n) => [m.i, n])); scene.add(weiss.g); }
-    weiss.g.visible = true; if (plates) plates.visible = false; for (const [i, n] of weiss.nr) weiss.zeig(n, !isBuilt(i)); }
+    weiss.g.visible = true; if (plates) plates.visible = false; for (const [i, n] of weiss.nr) weiss.zeig(n, !isBuilt(i) && !WEGHAUS.has(i)); }
   // Mitgebaute Häuser: solange die Baustelle läuft, bis zur Bauhöhe geschnitten; danach stehen sie fest im Stadtbild (rebuild)
   const HOFMARKE = data.landmarks.find(m => m.type === "carree") || { d: 1e9 };      // Der Hof steht nie ohne den Palast darum herum
   const mitFertig = i => MITBAU.has(i) && owner[i] < 0 && markOn(MITBAU.get(i)) && bauP(MITBAU.get(i)) >= 1 && !mitG.has(i), mitG = new Map();
@@ -3630,7 +3631,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
     lauf(g); }
   // Steckt eine kleine Kugel (rund 60 cm) an dieser Stelle in Boden, Haus, Wahrzeichen, Baumkrone, Zaun oder Laterne?
   function belegt(x, y, z, ohneKrone) { const g = boden(x, z); if (y < g + .5) return true;
-    for (const [a, b] of [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]]) { const m = hausBei(x + a, z + b); if (m && y < m.top + 2.5 + (m.kuppeln?.some(k => Math.hypot(x - k[0], z - k[1]) < k[2]) ? 18 : 0)) return true; }
+    for (const [a, b] of [[0, 0], [.6, 0], [-.6, 0], [0, .6], [0, -.6]]) { const m = hausBei(x + a, z + b); if (m && !WEGHAUS.has(m.i) && y < m.top + 2.5 + (m.kuppeln?.some(k => Math.hypot(x - k[0], z - k[1]) < k[2]) ? 18 : 0)) return true; }
     for (const P of PALAST.values()) if (P.g?.visible && y > g + 6 && y < P.g.position.y + P.g.userData.dach && imGang({ gaenge: P.g.userData.gaenge }, x, z)) return true;
     for (const o of FEST.length ? marks.concat(FEST) : marks) { if (!o.visible || o.userData.grow < 1) continue; const R = markVox(o), b = R.box; if (x < b.min.x || x > b.max.x || y < b.min.y || y > b.max.y || z < b.min.z || z > b.max.z) continue; if (!R.S) voxFuellen(o, R);
       if (y > g + 2 ? R.S.has(vk(x, y, z)) || R.S.has(vk(x, y - .6, z)) || R.S.has(vk(x + .6, y, z)) || R.S.has(vk(x - .6, y, z)) || R.S.has(vk(x, y, z + .6)) || R.S.has(vk(x, y, z - .6)) : R.S.has(vk(x, y + .4, z))) return true; }
@@ -3661,10 +3662,12 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
   let ERL = null; const erlAn = () => !!ERL?.an;
   // Beim „Erleben“ sind die Bäume rings um den Bau (40 m) weg, damit der Blick frei ist (David 31.12.2026); danach stehen sie wieder da
   function baeumeWeg(c) { if (c) { const w = c.dreh * Math.PI / 180, C = Math.cos(w), S = Math.sin(w); BAUM.weg = (x, z) => { x -= c.mitte[0]; z -= c.mitte[1]; return Math.abs(x * C + z * S) < c.halb[0] + 40 && Math.abs(z * C - x * S) < c.halb[1] + 40; }; } else BAUM.weg = null; if (xmas) xmas.visible = !c; BAUM.near?.fill(2); baumLod(true); }
+  // Ein Haus dicht vor der Front würde den Blick von vorne verstellen (St Paul's): Es steht erst nach dem „Erleben“ wieder da
+  function haeuserWeg(c) { const w = c?.weg || []; if (!w.length && !WEGHAUS.size) return; WEGHAUS.clear(); w.forEach(i => WEGHAUS.add(i)); rebuild(); }
   function erlebenAn(mk) { const c = city.erleben?.[mk.name], o = marks.find(q => q.userData.mk === mk); if (!c || !o || erlAn() || tour || inRoom) return; hideSheet(); if (geh.an) gehenSofortAus(); if (fly) { const q = fly.res; fly = null; q?.(); }
     ERL ||= erleben({ THREE, renderer, camera, el, hAt, belegt: (x, y, z) => belegt(x, y, z, !!BAUM.weg?.(x, z)), say: api.say, esc, resize, ruhig: reduce, licht: n => { const d = _sf.copy(sun.userData.dir).normalize(); return NIGHT > .5 ? .7 : clamp((d.x * n[0] + d.z * n[1]) * 4, 0, 1) * (1 - NIGHT); } });
     Object.assign(cam, { tx: c.mitte[0], tz: c.mitte[1], ty: hAt(...c.mitte), dist: 150, pol: 1.15, hoch: 0, frei: true });
-    baeumeWeg(c); ERL.start(o, c, () => { baeumeWeg(null); cam.az = ERL.blick(); cam.dist = 150; cam.pol = 1.15; renderer.shadowMap.autoUpdate = true; camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); placeCam(); }); schattenT = 1.2; }
+    baeumeWeg(c); haeuserWeg(c); ERL.start(o, c, () => { baeumeWeg(null); haeuserWeg(null); cam.az = ERL.blick(); cam.dist = 150; cam.pol = 1.15; renderer.shadowMap.autoUpdate = true; camera.far = 6000; camera.near = 2; camera.updateProjectionMatrix(); placeCam(); }); schattenT = 1.2; }
   let schattenT = 0, erlT = 0, erlTipp = null;
   const ptrs = new Map(); let pinch0 = 0, mid0 = null, downAt = null;
   const cv = renderer.domElement;

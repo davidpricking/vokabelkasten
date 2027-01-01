@@ -1,0 +1,122 @@
+{
+ "name": "St Paul's",
+ "stadt": "London",
+ "out": "welt/london/stpauls.json",
+ "origin": [
+  51.5113,
+  -0.0985
+ ],
+ "radius": 640,
+ "fineStep": 2,
+ "river": true,
+ "waterLevelM": 2.3,
+ "mainRoads": [
+  "Ludgate Hill",
+  "St Paul's Churchyard",
+  "Cannon Street",
+  "Queen Victoria Street",
+  "New Change",
+  "Cheapside",
+  "Newgate Street",
+  "Upper Thames Street",
+  "Blackfriars Bridge",
+  "Southwark Bridge",
+  "Queen Street Place",
+  "King William Street",
+  "Southwark Street",
+  "Farringdon Street",
+  "New Bridge Street",
+  "Fleet Street",
+  "St Martin's Le Grand",
+  "Poultry",
+  "Queen Street",
+  "Holborn Viaduct",
+  "Aldersgate Street",
+  "King Edward Street"
+ ],
+ "busRoads": [
+  "Ludgate Hill",
+  "St Paul's Churchyard",
+  "Cannon Street",
+  "New Change",
+  "Cheapside",
+  "Newgate Street",
+  "Blackfriars Bridge",
+  "Southwark Bridge",
+  "Southwark Street",
+  "Fleet Street"
+ ],
+ "districts": [
+  [
+   "St Paul's",
+   51.5138,
+   -0.0984,
+   100
+  ],
+  [
+   "Bankside",
+   51.508,
+   -0.0985,
+   0
+  ],
+  [
+   "Ludgate Hill",
+   51.514,
+   -0.1025,
+   0
+  ],
+  [
+   "Cheapside",
+   51.5142,
+   -0.094,
+   0
+  ],
+  [
+   "Blackfriars",
+   51.512,
+   -0.1035,
+   0
+  ],
+  [
+   "Queenhithe",
+   51.5113,
+   -0.0955,
+   0
+  ],
+  [
+   "Paternoster Square",
+   51.5147,
+   -0.0992,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "St Paul's Cathedral",
+   "type": "label",
+   "lat": 51.51378,
+   "lon": -0.09836,
+   "d": 0,
+   "at": 0,
+   "clear": 0
+  },
+  {
+   "name": "The Millennium Bridge",
+   "type": "label",
+   "lat": 51.50975,
+   "lon": -0.09848,
+   "d": 1,
+   "at": 0,
+   "clear": 0
+  },
+  {
+   "name": "Shakespeare's Globe",
+   "type": "label",
+   "lat": 51.5081,
+   "lon": -0.09716,
+   "d": 1,
+   "at": 0,
+   "clear": 0
+  }
+ ]
+}
