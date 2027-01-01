@@ -138,7 +138,14 @@ def carrousel():
     T['innen'] = dict(k=((-8.5, 8.5), (0, 12), (-2.9, 2.9)), n=60000, bild=2048); T['quadriga'] = dict(k=((-8.5, 8.5), (12, INF), (-2.9, 2.9)), n=70000, bild=2048)
     return dict(kennung='77f843b8', lader=lader, M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.05, stein=[220, 205, 180], teile=T, stadt=dict(stufen=[130000, 22000], bild=4096), bronze=True, ton=(0., [1., 1., 1.]),
                 falsch=lambda m, n, L: (m[:, 1] < .06) | (m[:, 1] < .3) & (n[:, 1] > .9) | (np.abs(m[:, 2]) > 5.5) & (m[:, 1] < 1.3) | (np.abs(m[:, 2]) > 6.5) | (np.abs(m[:, 0]) > 9.8), glatt=lambda m, n: np.zeros(len(m), bool))
-BAUTEN = dict(carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
+def vosges():
+    # Einer der vier gleichen Brunnen der Place des Vosges (Ménager, 1825) von Rudy Outreville, CC BY 4.0. 1 Einheit = 1 m (Beckenrand im Luftbild 5,8 m). Becken und Wasser baut vosges.js
+    K = np.eye(3); M = np.c_[K, [-.045, 0, -.365]]; INF = 99; A = (-INF, INF)
+    def falsch(m, n, L): r = np.hypot(m[:, 0], m[:, 2]); y = m[:, 1]; return (y < .3) & (r > .62) | (y < .1) | (y > 3.78) | (n[:, 1] > .25) & ((y > 1.9) & (y < 2.27) & (r > .32) & (r < 1.19) | (y > 3.12) & (y < 3.62) & (r > .17) & (r < .62))      # Reste der Wasserflächen und der gefrorene Strahl an der Spitze
+    T = {'unten': dict(k=(A, (-INF, 1.45), A), n=30000, bild=2048), 'schale-a': dict(k=((-INF, 0), (1.45, 2.4), A), n=60000, bild=2048), 'schale-b': dict(k=((0, INF), (1.45, 2.4), A), n=60000, bild=2048), 'oben': dict(k=(A, (2.4, INF), A), n=45000, bild=2048)}
+    return dict(kennung='0f667422', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.1, stein=[150, 142, 128], teile=T, stadt=dict(stufen=[60000, 7000], bild=3072), bronze=True, ton=(0., [1., 1., 1.]),
+                falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool), flach=True, weg=lambda m, n, e: np.zeros(len(m), bool))
+BAUTEN = dict(vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):

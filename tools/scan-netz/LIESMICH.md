@@ -23,3 +23,5 @@ Einzelne Stücke noch einmal: `bash mach-bau.sh arc unten-no`. Ändert sich nur 
 `ludwigstein.py` näht aus dem scharf fotografierten oberen Sockel Ludwigs XIV. den Stein für Schaft, Gesims und Stufen (`ludwig-stein.webp`), damit oben und unten dieselbe Farbe haben (David, 2027-01-01).
 
 `bash mach-bau.sh carrousel`: Arc de Triomphe du Carrousel (17 Stücke, etwa 4 Minuten). Der Scan hat kein Foto; `lader` in `bau.py` liest Licht und Schatten je Punkt und gibt jedem Baustoff seine Farbreihe.
+
+`bash mach-bau.sh vosges`: Brunnen der Place des Vosges (vier Stücke, etwa 2 Minuten).
