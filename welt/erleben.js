@@ -18,14 +18,16 @@ export function erleben({ THREE, renderer, camera, el, hAt, belegt, say, esc, re
     const H = o.userData.huelle, reihe = H && H.parent.children.map(c => c.visible); if (H) H.parent.children.forEach(c => { c.visible = c === H; });      // feines Gitterwerk: Es zählt die geschlossene Form
     renderer.shadowMap.autoUpdate = false; sc.add(o); renderer.setClearColor(0, 0);
     try { for (const s of S) { const W = s.w = Math.ceil(s.l / RAST), H = s.h = Math.ceil(hoch / RAST), rt = new THREE.WebGLRenderTarget(W, H), k = new THREE.OrthographicCamera(-s.l / 2, s.l / 2, hoch / 2, -hoch / 2, 0, TIEFE + VOR), mx = s.a[0] + s.r[0] * s.l / 2, mz = s.a[1] + s.r[1] * s.l / 2;
-        k.position.set(mx + s.n[0] * VOR, y0 + hoch / 2, mz + s.n[1] * VOR); k.lookAt(mx, y0 + hoch / 2, mz); k.updateMatrixWorld(true); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, k); const px = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); rt.dispose();
+        k.position.set(mx + s.n[0] * VOR, y0 + hoch / 2, mz + s.n[1] * VOR); k.lookAt(mx, y0 + hoch / 2, mz); k.updateMatrixWorld(true); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, k); const px = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
         s.t = new Float32Array(W * H); for (let i = 0; i < W * H; i++) s.t[i] = (1 - px[i * 4] / 255) * (TIEFE + VOR) - VOR;
-        eng(s, px);
+        // Wo in dieser Tiefe nichts steht, noch einmal durch den ganzen Bau schauen: Sonst gilt der Bauch eines Schiffs, das hinter dem Bug breiter wird, vom Bug aus als Luft (David 01.01.2027)
+        const roh = s.roh = s.t.map((v, i) => px[i * 4 + 3] ? v : 99), lang = 2 * Z.c.halb[S.indexOf(s) & 1]; if (!Z.c.hof && lang > TIEFE) { k.far = VOR + lang; k.updateProjectionMatrix(); renderer.clear(); renderer.render(sc, k); const p2 = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, p2); for (let i = 0; i < W * H; i++) if (roh[i] === 99 && p2[i * 4 + 3]) roh[i] = Math.max(TIEFE, (1 - p2[i * 4] / 255) * k.far - VOR - k.far / 255); }
+        rt.dispose(); eng(s);
         // Oberkante des Baus je Spalte (höchste Stelle der 3 m daneben): nah dran geht es nicht höher, sonst schaut man über das Dach ins Leere
         const kante = Array.from({ length: W }, (_, x) => { let y = H - 1; while (y > 0 && s.t[y * W + x] > TIEFE - 1.5) y--; return y * RAST; }); s.oben = kante.map((_, x) => Math.max(...kante.slice(Math.max(0, x - 6), x + 7))); trichter(s); } }
     finally { if (H) H.parent.children.forEach((c, i) => { c.visible = reihe[i]; }); renderer.setRenderTarget(null); renderer.setClearColor(alt, aa); renderer.shadowMap.autoUpdate = sch; vater ? vater.add(o) : sc.remove(o); sc.overrideMaterial.dispose(); } }
   // Für das Stehen davor: `roh` = wo ist die Wand wirklich, `eng` = wie tief darf man hinein, wenn überall `nah` Meter Abstand bleiben. Durch Tore sieht man hindurch (99); was niedriger ist als 1,5 m (Poller, Ketten), hält nicht auf
-  function eng(s, px) { const { t, w, h } = s, R = Z.nah, k = Math.ceil(R / RAST), roh = s.roh = t.map((v, i) => px[i * 4 + 3] ? v : 99), S = []; for (let y = 0; y < 3; y++) roh.copyWithin(y * w, 3 * w, 4 * w);
+  function eng(s) { const { w, h } = s, R = Z.nah, k = Math.ceil(R / RAST), roh = s.roh, S = []; for (let y = 0; y < 3; y++) roh.copyWithin(y * w, 3 * w, 4 * w);
     for (let y = -k; y <= k; y++) for (let x = -k; x <= k; x++) { const q = R * R - (x * x + y * y) * RAST * RAST; if (q >= 0) S.push([x, y, Math.sqrt(q)]); }
     s.eng = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 99; for (const [a, b, q] of S) { const X = x + a, Y = y + b; if (X >= 0 && X < w && Y >= 0 && Y < h) m = Math.min(m, roh[Y * w + X] - q); } s.eng[y * w + x] = m; } }
   // Luft an dieser Stelle? feld "roh": wirklich nur Luft, "eng": auch genug Abstand zu jeder Wand
