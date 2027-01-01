@@ -1140,10 +1140,12 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
       for (const [list, blau, txt, h] of [[halt, 0, "BUS STOP", 2.6], [tube, 1, "UNDERGROUND", 3.2]]) { if (!list.length) continue; const tx = BCN ? raute(blau) : ro(blau, txt); dispose.push(tx);
         setz(list, new THREE.InstancedMesh(new THREE.CylinderGeometry(.05, .05, h, 6).translate(0, h / 2, 0), pfahl, list.length),
           new THREE.InstancedMesh(new THREE.BoxGeometry(.06, .62, .62).translate(0, h + .2, .36), new THREE.MeshLambertMaterial({ map: tx }), list.length)); } } }
+  const WALLACE = city.wallace?.[teilFile.replace(/\.json$/, "")];      // echte Orte der Wallace-Brunnen (opt.streuen); die übrigen Trinkbrunnen dieser Stadt sind dann schlichte Pfosten
   if (data.fountains) { const fb = Bag(), sC = C("#D9D0C0"), wC = C("#7FB2D0"), gC = C("#24513A");
     for (let k = 0; k + 2 < data.fountains.length; k += 3) { const x = data.fountains[k] / 10, z = data.fountains[k + 1] / 10, y = hAt(x, z); kreis(x, z, data.fountains[k + 2] ? 2.9 : .4);
       if (data.fountains[k + 2]) { for (let a = 0; a < 12; a++) { const t = a / 12 * Math.PI * 2; box(fb, x + Math.sin(t) * 2.6, y - .2, z + Math.cos(t) * 2.6, t, 1.4, .8, .35, sC, 0); }
         box(fb, x, y, z, 0, 4.8, .45, 4.8, wC, 0); box(fb, x, y, z, 0, .5, 1.8, .5, sC, 0); box(fb, x, y + 1.8, z, 0, 1.2, .2, 1.2, sC, 0); }
+      else if (WALLACE) { if (WALLACE.some(q => Math.hypot(q[0] - x, q[1] - z) < 1)) continue; box(fb, x, y, z, 0, .3, .12, .3, gC, 0); box(fb, x, y + .12, z, 0, .2, .85, .2, gC, 0); box(fb, x, y + .97, z, 0, .28, .1, .28, gC, 0); box(fb, x, y + .7, z + .15, 0, .05, .06, .12, gC, 0); }
       else { box(fb, x, y, z, 0, .5, 2.2, .5, gC, 0); box(fb, x, y + 2.2, z, Math.PI / 4, .9, .5, .9, gC, 0); } }
     scene.add(meshOf(fb, flatMat)); }
   const outer = new THREE.Mesh(new THREE.RingGeometry(EXT * .98, 9000, 64, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: city.boden || "#D2C4AA" })); outer.position.y = -.3; outer.receiveShadow = true; scene.add(outer);
@@ -2566,7 +2568,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     g.setAttribute("position", new THREE.BufferAttribute(n.pos.slice(), 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.setIndex(new THREE.BufferAttribute(n.idx.slice(), 1)); g.computeVertexNormals(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) if (!(Math.abs(N.getX(i)) + Math.abs(N.getY(i)) + Math.abs(N.getZ(i)) > 1e-6)) N.setXYZ(i, 0, 1, 0);   // entartete Dreiecke: sonst schwarze Punkte
     return g; };
   netz.rumpf = t => NETZ[t]?.rumpf;
-  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz, WL, photoRelief }));
+  if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz, WL, photoRelief })); if (WALLACE) opt.streuen?.({ THREE, L, C, glowing, dispose, lite, hAt }, scene, WALLACE);
   // Wahrzeichen in Vierteln, über denen noch Nebel liegt, sind nicht zu sehen: Dort steht nur ein leerer Platzhalter (David 23.12.: schneller laden).
   // Neue Viertel öffnen sich nur beim Öffnen der Welt (openD), darum fehlt später nichts; stilApi „alle“ baut sie nach.
   const markLeer = mk => { const o = new THREE.Group(); o.position.set(mk.x, hAt(mk.x, mk.z), mk.z); Object.assign(o.userData, { mk, leer: true, grow: W.mk.includes(mk.name) ? 1 : 0 }); o.visible = false; scene.add(o); return o; };

@@ -25,3 +25,5 @@ Einzelne Stücke noch einmal: `bash mach-bau.sh arc unten-no`. Ändert sich nur 
 `bash mach-bau.sh carrousel`: Arc de Triomphe du Carrousel (17 Stücke, etwa 4 Minuten). Der Scan hat kein Foto; `lader` in `bau.py` liest Licht und Schatten je Punkt und gibt jedem Baustoff seine Farbreihe.
 
 `bash mach-bau.sh vosges`: Brunnen der Place des Vosges (vier Stücke, etwa 2 Minuten).
+
+`bash mach-bau.sh wallace`: Wallace-Brunnen (vier Stücke, etwa 2 Minuten). Das runde Bodenbild `wallace-boden.webp` ist die senkrechte Ansicht des Scans von oben (tools/foto-relief/scan.py `backe`), rund ausgeschnitten und in der Mitte mit Betongrau gefüllt.

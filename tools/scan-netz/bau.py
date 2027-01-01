@@ -145,7 +145,13 @@ def vosges():
     T = {'unten': dict(k=(A, (-INF, 1.45), A), n=30000, bild=2048), 'schale-a': dict(k=((-INF, 0), (1.45, 2.4), A), n=60000, bild=2048), 'schale-b': dict(k=((0, INF), (1.45, 2.4), A), n=60000, bild=2048), 'oben': dict(k=(A, (2.4, INF), A), n=45000, bild=2048)}
     return dict(kennung='0f667422', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.1, stein=[150, 142, 128], teile=T, stadt=dict(stufen=[60000, 7000], bild=3072), bronze=True, ton=(0., [1., 1., 1.]),
                 falsch=falsch, glatt=lambda m, n: np.zeros(len(m), bool), flach=True, weg=lambda m, n, e: np.zeros(len(m), bool))
-BAUTEN = dict(vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
+def wallace():
+    # Wallace-Brunnen (Charles-Auguste Lebourg, 1872) von Maurice Svay, CC BY 4.0, Gusseisen. 1 Einheit = 1,03 m (Brunnen 2,71 m hoch), y 0 = Pflaster; das Pflaster mit dem Rost ist ein eigenes Bild (wallace-boden.webp, senkrechte Ansicht des Scans)
+    s = 1.032; a = np.radians(31); K = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]]) * s; M = np.c_[K, -K @ np.array([.0804, -.63, -.0172])]; INF = 99; A = (-INF, INF)
+    T = {'fuss': dict(k=(A, (-INF, .72), A), n=45000, bild=2048), 'sockel': dict(k=(A, (.72, 1.24), A), n=45000, bild=2048), 'frauen': dict(k=(A, (1.24, 1.97), A), n=70000, bild=2048), 'kuppel': dict(k=(A, (1.97, INF), A), n=55000, bild=2048)}
+    return dict(kennung='5be06c9f', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.03, stein=[38, 66, 58], teile=T, stadt=dict(stufen=[60000, 9000], bild=2048), bronze=True, ton=(0., [1., 1., 1.]),
+                falsch=lambda m, n, L: (m[:, 1] < .03) | (np.hypot(m[:, 0], m[:, 2]) > .8), glatt=lambda m, n: np.zeros(len(m), bool), flach=True, weg=lambda m, n, e: np.zeros(len(m), bool))
+BAUTEN = dict(wallace=wallace, vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):
