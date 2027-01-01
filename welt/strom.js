@@ -1,8 +1,9 @@
 // Strömung im Fluss: Das Wasser zieht sichtbar flussabwärts, um Kurven und um Inseln herum (Davids Wunsch, 2027-01-01).
 // Beim Laden wird einmal ausgerechnet, wohin das Wasser fließt: wie durch ein Rohr vom Zufluss zum Abfluss, an den Ufern entlang (Potentialströmung auf einem groben Raster).
 // Das Ergebnis ist ein kleines Bild mit Richtung und Stärke. Die Grafikkarte verschiebt damit ein Wellenmuster; es kommen keine Dreiecke dazu.
-export function stromFeld(THREE, { EXT, nass, von, nach }) {
-  const st = Math.max(10, EXT / 80), n = Math.ceil(2 * EXT / st), N = n * n, X = i => -EXT + (i + .5) * st, W = new Uint8Array(N); let da = 0;
+// `weit`: die Flüsse ringsum bis zum Horizont (Bodenbild, gröber). Dort liegen mehrere Flussstücke; jeder Punkt aus von/nach gilt für das nächste Wasser in seiner Nähe.
+export function stromFeld(THREE, { EXT, nass, von, nach, weit: RING }) {
+  const st = RING ? 2 * EXT / 320 : Math.max(10, EXT / 80), n = Math.ceil(2 * EXT / st), N = n * n, X = i => -EXT + (i + .5) * st, W = new Uint8Array(N); let da = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (nass(X(i), X(j))) { W[j * n + i] = 1; da++; }
   if (!da) return null;
   const nachbarn = (k, f) => { const i = k % n, j = (k - i) / n; if (i) f(k - 1); if (i < n - 1) f(k + 1); if (j) f(k - n); if (j < n - 1) f(k + n); }, rand = k => { const i = k % n, j = (k - i) / n; return i < 2 || j < 2 || i > n - 3 || j > n - 3; };
@@ -10,7 +11,8 @@ export function stromFeld(THREE, { EXT, nass, von, nach }) {
   { const r = Math.max(1, Math.round(34 / st)), R = new Uint8Array(W), dehne = (Q, wert) => { for (let q = 0; q < r; q++) { const neu = []; for (let k = 0; k < N; k++) if (Q[k] !== wert) { let hat = false; nachbarn(k, m => { if (Q[m] === wert) hat = true; }); if (hat) neu.push(k); } for (const k of neu) Q[k] = wert; } }; dehne(R, 1); dehne(R, 0); for (let k = 0; k < N; k++) W[k] |= R[k]; }
   // Jedes Stück Wasser am Rand des Viertels ist Zufluss oder Abfluss, je nachdem, welcher Punkt aus `strom` in stadt.json näher liegt
   const ein = new Set(), aus = new Set(), S = [], gesehen = new Uint8Array(N), fern = (L, x, z) => Math.min(...L.map(p => Math.hypot(p[0] - x, p[1] - z)));
-  for (let k0 = 0; k0 < N; k0++) if (W[k0] && rand(k0) && !gesehen[k0]) { const T = [k0]; gesehen[k0] = 1; let x = 0, z = 0; for (let q = 0; q < T.length; q++) { const k = T[q]; x += X(k % n); z += X(Math.floor(k / n)); nachbarn(k, m => { if (W[m] && rand(m) && !gesehen[m]) { gesehen[m] = 1; T.push(m); } }); } x /= T.length; z /= T.length; const M = fern(von, x, z) < fern(nach, x, z) ? ein : aus; for (const k of T) M.add(k); }
+  if (RING) for (const [L, M] of [[von, ein], [nach, aus]]) for (const [x, z] of L) { let b = -1, bd = 500; for (let k = 0; k < N; k++) if (W[k]) { const d = Math.hypot(X(k % n) - x, X(Math.floor(k / n)) - z); if (d < bd) { bd = d; b = k; } } if (b >= 0) for (let k = 0; k < N; k++) if (W[k] && Math.hypot(k % n - b % n, Math.floor(k / n) - Math.floor(b / n)) < 9) M.add(k); }
+  else for (let k0 = 0; k0 < N; k0++) if (W[k0] && rand(k0) && !gesehen[k0]) { const T = [k0]; gesehen[k0] = 1; let x = 0, z = 0; for (let q = 0; q < T.length; q++) { const k = T[q]; x += X(k % n); z += X(Math.floor(k / n)); nachbarn(k, m => { if (W[m] && rand(m) && !gesehen[m]) { gesehen[m] = 1; T.push(m); } }); } x /= T.length; z /= T.length; const M = fern(von, x, z) < fern(nach, x, z) ? ein : aus; for (const k of T) M.add(k); }
   if (!ein.size || !aus.size) return null;
   // Weg im Wasser vom Zufluss aus
   const G = new Float32Array(N).fill(-1), Q = [...ein]; for (const k of Q) G[k] = 0; let weit = 1; for (let q = 0; q < Q.length; q++) nachbarn(Q[q], m => { if (W[m] && G[m] < 0) { weit = G[m] = G[Q[q]] + 1; Q.push(m); } }); if (![...aus].some(k => G[k] > 0)) return null;
@@ -34,7 +36,8 @@ export function stromMuster(THREE) { if (muster) return muster; const n = 128, D
   muster = new THREE.DataTexture(D, n, n); muster.wrapS = muster.wrapT = THREE.RepeatWrapping; muster.magFilter = THREE.LinearFilter; muster.minFilter = THREE.LinearMipmapLinearFilter; muster.generateMipmaps = true; muster.needsUpdate = true; return muster; }
 // Programmteil für die Grafikkarte: zwei Lagen wandern mit der Strömung und blenden ineinander über, damit sich das Muster nie verzerrt. Ergebnis: Neigung in d, hellere und dunklere Streifen in wStr, feiner Schaum in wSch
 export const STROM_KOPF = "uniform sampler2D uStrom, uStromM; uniform float uStromR; float wStr = 0.0, wSch = 0.0;\n";
-export const STROM_TEIL = `{ vec2 v = texture2D(uStrom, (p + uStromR * 0.5) / uStromR).xy * 2.0 - 1.0; float l = max(length(v), 0.001); float ab = length(p - cameraPosition.xz), weg = 7.0 * (1.0 + min(ab, 450.0) / 130.0), f0 = fract(t / 6.0 + 0.35 * sin(p.x * 0.011) * sin(p.y * 0.013)), f1 = fract(f0 + 0.5), g = abs(1.0 - 2.0 * f0); vec2 r = v / l, a = p - v * weg * (f0 - 0.5), b = p - v * weg * (f1 - 0.5) + 37.0;
-  vec3 m = mix(texture2D(uStromM, a / 26.0).xyz, texture2D(uStromM, b / 26.0).xyz, g) - 0.5;
-  float q = mix(texture2D(uStromM, (a - r * 7.0) / 58.0).z + texture2D(uStromM, a / 58.0).z + texture2D(uStromM, (a + r * 7.0) / 58.0).z, texture2D(uStromM, (b - r * 7.0) / 58.0).z + texture2D(uStromM, b / 58.0).z + texture2D(uStromM, (b + r * 7.0) / 58.0).z, g) / 3.0 - 0.5;
-  float k = smoothstep(0.03, 0.3, l), nahe = 1.0 - smoothstep(120.0, 500.0, ab); d += m.xy * 0.42 * k; wStr = (q * 1.9 + m.z * 0.5) * k; wSch = smoothstep(0.1, 0.3, q) * smoothstep(0.1, 0.34, m.z) * k * nahe; }`;
+// gross: Maßstab des Musters (1 im Viertel; in der Ferne größer, sonst wäre es dort nicht zu sehen)
+export const stromTeil = (gross = 1) => { const m = v => (v * gross).toFixed(1); return `{ vec2 v = texture2D(uStrom, (p + uStromR * 0.5) / uStromR).xy * 2.0 - 1.0; float l = max(length(v), 0.001); float ab = length(p - cameraPosition.xz), weg = ${m(7)} * (1.0 + min(ab, 450.0) / 130.0), f0 = fract(t / 6.0 + 0.35 * sin(p.x * 0.011) * sin(p.y * 0.013)), f1 = fract(f0 + 0.5), g = abs(1.0 - 2.0 * f0); vec2 r = v / l, a = p - v * weg * (f0 - 0.5), b = p - v * weg * (f1 - 0.5) + 37.0;
+  vec3 m = mix(texture2D(uStromM, a / ${m(26)}).xyz, texture2D(uStromM, b / ${m(26)}).xyz, g) - 0.5;
+  float q = mix(texture2D(uStromM, (a - r * ${m(7)}) / ${m(58)}).z + texture2D(uStromM, a / ${m(58)}).z + texture2D(uStromM, (a + r * ${m(7)}) / ${m(58)}).z, texture2D(uStromM, (b - r * ${m(7)}) / ${m(58)}).z + texture2D(uStromM, b / ${m(58)}).z + texture2D(uStromM, (b + r * ${m(7)}) / ${m(58)}).z, g) / 3.0 - 0.5;
+  float k = smoothstep(0.03, 0.3, l), nahe = 1.0 - smoothstep(120.0, 500.0, ab); d += m.xy * 0.42 * k; wStr = (q * 1.9 + m.z * 0.5) * k; wSch = smoothstep(0.1, 0.3, q) * smoothstep(0.1, 0.34, m.z) * k * nahe; }`; };

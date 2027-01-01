@@ -168,7 +168,7 @@ export function herzjesu(W) {
     // Mauerkern: unsichtbar im Inneren, damit man durch kein Fenster hindurchsieht
     box(S, -9.4, 9.4, U, 24.8, -20, 30, .5, ""); box(S, -24.6, 24.6, U, 24.8, -9.2, 9.2, .5, "");
 
-    const w = LAGE.w, o = [LAGE.x - mk.x, LAGE.z - mk.z], dreht = q => { const n = neu(); lege(q, n, o, w); return n; }; lege(S, K.A.stein, o, w);
+    const w = LAGE.w, o = [LAGE.x - (mk.ox ?? mk.x), LAGE.z - (mk.oz ?? mk.z)], dreht = q => { const n = neu(); lege(q, n, o, w); return n; }; lege(S, K.A.stein, o, w);
     const g = alsWahrzeichen(K, 90), dazu = zusatz(K, g); dazu(dreht(G), etiennefront(W, K).glas()); dazu(dreht(KU), schuppen()); dazu(dreht(D), belag()); dazu(dreht(BR), metall("#5E7A68", "#6A8A78"), .3);
     GO.feinteile(g, THREE, W.lite ? 110 : 190, [o[0], 30, o[1]]);
     const Q = new THREE.Mesh(K.geo(dreht(QU)), querstein()); Q.castShadow = Q.receiveShadow = true; Q.userData.netz = 1; g.add(Q);
