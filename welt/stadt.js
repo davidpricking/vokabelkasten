@@ -444,7 +444,10 @@ async function openCity(cityUrl, root, api, opt = {}) {
   const bridgeAt = (x, z) => { const list = BR.length && BRB.get(Math.floor(x / BRC) * 4096 + Math.floor(z / BRC)); if (!list) return null; let best = null;
     for (const b of list) { const dx = b.bx - b.ax, dz = b.bz - b.az, t = clamp(((x - b.ax) * dx + (z - b.az) * dz) / (b.l * b.l), 0, 1); if (Math.hypot(x - b.ax - dx * t, z - b.az - dz * t) > b.w) continue;
       const h = b.deck(b.d0 + t * b.l); if (best === null || h > best) best = h; } return best; };
-  const hAt = BR.length ? (x, z) => { const g = hGround(x, z), b = bridgeAt(x, z); return b !== null && b > g ? b : g; } : hGround;
+  // Gebaute Ebenen (`ebenen` in stadt.json, runde Terrasse mit Stufen vorn und hinten): m Mitte, w Drehung, r Halbmesser, h Höhe; b halbe Breite der Stufen, die bis r1 auf h1 fallen
+  const EB = city.ebenen?.[teilFile.replace(/\.json$/, "")], ebene = EB && ((x, z) => { const dx = x - EB.m[0], dz = z - EB.m[1], d = Math.hypot(dx, dz); if (d > EB.r1) return -1e9; if (d <= EB.r) return EB.h;
+    return Math.abs(dx * Math.cos(EB.w) + dz * Math.sin(EB.w)) > EB.b ? -1e9 : EB.h + (EB.h1 - EB.h) * (d - EB.r) / (EB.r1 - EB.r); });
+  const hAt = EB ? (x, z) => { const b = BR.length ? bridgeAt(x, z) : null; return Math.max(hGround(x, z), b ?? -1e9, ebene(x, z)); } : BR.length ? (x, z) => { const g = hGround(x, z), b = bridgeAt(x, z); return b !== null && b > g ? b : g; } : hGround;
 
   // ---------- Häuser aus den Daten ----------
   const DIST = data.districts;                    // [Name, x, z, Vorsprung]
@@ -871,6 +874,7 @@ ${farbe ? "{ vec3 sc = sampledDiffuseColor.rgb; float bd = sc.b - sc.r; glas = 0
     car.forEach(r => { line(r); g.strokeStyle = "#CFC6B6"; g.lineWidth = (r.w + 3.2) * S; g.stroke(); });           // Gehsteig
     car.forEach(r => { line(r); g.strokeStyle = "#8F877B"; g.lineWidth = (r.w + (span < 200 ? .3 : .5)) * S; g.stroke(); });            // Bordstein
     car.forEach(r => { line(r); g.strokeStyle = r.k === 1 ? "#77746F" : "#6B6966"; g.lineWidth = r.w * S; g.stroke(); });
+    if (PLATZ?.P.rot) PLATZ.P.rot.forEach(i => { const r = BD.roads[i]; if (!r || !inB(r)) return; line(r); g.strokeStyle = PLATZ.P.rotfarbe; g.lineWidth = r.w * S; g.stroke(); });      // rot gefärbte Straßen (The Mall)
     car.filter(r => r.k > 1 && r.w >= 9).forEach(r => { line(r); g.strokeStyle = "rgba(245,243,235,.85)"; g.lineWidth = Math.max(1, .18 * S); g.setLineDash([3 * S, 4 * S]); g.stroke(); g.setLineDash([]); });
     // Nur im scharfen Nahbild: Zebrastreifen an Kreuzungen und Gullys am Bordstein (David 23.12.)
     if (S >= 3) { const KN = new Map(), kk = ([x, z]) => Math.round(x * 2) * 100003 + Math.round(z * 2);

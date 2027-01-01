@@ -1,0 +1,103 @@
+{
+ "name": "Buckingham Palace",
+ "stadt": "London",
+ "out": "welt/london/buckingham.json",
+ "origin": [
+  51.5018,
+  -0.1405
+ ],
+ "radius": 640,
+ "fineStep": 2,
+ "river": false,
+ "mainRoads": [
+  "The Mall",
+  "Constitution Hill",
+  "Buckingham Gate",
+  "Birdcage Walk",
+  "Spur Road",
+  "Buckingham Palace Road",
+  "Victoria Street",
+  "Piccadilly",
+  "St James's Street",
+  "Pall Mall",
+  "Grosvenor Place",
+  "Lower Grosvenor Place",
+  "Queens Gardens",
+  "Bressenden Place",
+  "Petty France",
+  "Broadway",
+  "Jermyn Street"
+ ],
+ "busRoads": [
+  "Victoria Street",
+  "Piccadilly",
+  "Buckingham Palace Road",
+  "Grosvenor Place",
+  "Bressenden Place",
+  "Buckingham Gate"
+ ],
+ "districts": [
+  [
+   "Buckingham Palace",
+   51.5018,
+   -0.1405,
+   100
+  ],
+  [
+   "St James's Park",
+   51.5025,
+   -0.1345,
+   0
+  ],
+  [
+   "Green Park",
+   51.5045,
+   -0.1435,
+   0
+  ],
+  [
+   "St James's",
+   51.506,
+   -0.138,
+   0
+  ],
+  [
+   "Victoria",
+   51.4975,
+   -0.1405,
+   0
+  ],
+  [
+   "Belgravia",
+   51.4985,
+   -0.148,
+   0
+  ],
+  [
+   "Piccadilly",
+   51.5068,
+   -0.142,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "Buckingham Palace",
+   "type": "label",
+   "lat": 51.50118,
+   "lon": -0.14188,
+   "d": 0,
+   "at": 0,
+   "clear": 0
+  },
+  {
+   "name": "The Victoria Memorial",
+   "type": "label",
+   "lat": 51.50186,
+   "lon": -0.14063,
+   "d": 1,
+   "at": 0,
+   "clear": 0
+  }
+ ]
+}
