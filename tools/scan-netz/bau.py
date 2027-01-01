@@ -151,7 +151,22 @@ def wallace():
     T = {'fuss': dict(k=(A, (-INF, .72), A), n=45000, bild=2048), 'sockel': dict(k=(A, (.72, 1.24), A), n=45000, bild=2048), 'frauen': dict(k=(A, (1.24, 1.97), A), n=70000, bild=2048), 'kuppel': dict(k=(A, (1.97, INF), A), n=55000, bild=2048)}
     return dict(kennung='5be06c9f', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.03, stein=[38, 66, 58], teile=T, stadt=dict(stufen=[60000, 9000], bild=2048), bronze=True, ton=(0., [1., 1., 1.]),
                 falsch=lambda m, n, L: (m[:, 1] < .03) | (np.hypot(m[:, 0], m[:, 2]) > .8), glatt=lambda m, n: np.zeros(len(m), bool), flach=True, weg=lambda m, n, e: np.zeros(len(m), bool))
-BAUTEN = dict(wallace=wallace, vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
+def victorieuse():
+    # La France victorieuse (Antoine-François Gérard, 1809) auf dem nördlichen Sockel an der Place du Carrousel, von Dystopia, CC BY 4.0. 1 Einheit = 0,35 m (Grundriss 2,5 x 3,5 m aus OpenStreetMap, Höhe am Schatten im Luftbild geprüft), z = Blickrichtung
+    s = .35; M = np.c_[np.eye(3) * s, np.array([.39, -.24, -1.78]) * s]; INF = 99; A = (-INF, INF)
+    T = {'haus': dict(k=(A, (-INF, 4.05), A), n=25000, bild=3072), 'vorn': dict(k=(A, (4.05, 5.9), (-.1, INF)), n=60000, bild=2048), 'hinten': dict(k=(A, (4.05, 5.9), (-INF, -.1)), n=60000, bild=2048), 'oben': dict(k=(A, (5.9, INF), A), n=60000, bild=2048)}
+    def belag(V, F, U, T, G, B, L):
+        # Fotografiert wurde nur vom Boden aus. Auf dem Schoß laufen die Falten des Rocks weiter: das Bild von vorn, am Knie nach hinten umgeklappt. Alles andere Verwischte bekommt Stein aus dem Scan
+        import scan, fuellstoff as fs; from scipy import ndimage as ni; pm = 500; un = fs.unscharf(V, F, U, T, B); x0, x1, y0, y1 = -.75, .85, 4.55, 6.0
+        C, Z = scan.backe(L, np.c_[np.eye(3), [0, 0, 0]], (x0, x1, y0, y1), pm, ss=1); Z = np.where(Z < -1e8, 0, Z); h = (ni.gaussian_filter(Z, 3) - ni.gaussian_filter(Z, 45)).clip(-.035, .035); KZ, KY = 1.16, 5.50
+        def rock(P, n): t = np.hypot(np.clip(KZ - P[..., 2], 0, 9), np.clip(P[..., 1] - KY, 0, 9)); return np.stack([(P[..., 0] - x0) * pm, (y1 - KY + .66 * t) * pm], -1)
+        def schoss(m, n, T): x, y, z = m.T; return un & (x > -.47) & (x < .52) & (y > KY - .02) & (y < 6.25) & (z > -.1) & (n[:, 1] > .2)
+        V, F, U, T, G, b1 = fs.belegen(V, F, U, T, G, B, schoss, C / 128., None, pm, lage=rock, hoehe=h, schatten=.25, fest=True); B = [*B, b1]; un = np.zeros(len(F), bool); un[T < len(B) - 1] = fs.unscharf(V, F[T < len(B) - 1], U, T[T < len(B) - 1], B)
+        leiste = fs.eben(scan.backe(L, np.c_[scan.ansicht((1, 0, 0), (0, 0, -1)), [0, 0, 0]], (-.97, -.86, -1.1, 1.2), pm, ss=1)[0].astype(float), 30).transpose(1, 0, 2); stein = fs.stoff([leiste], 1900, 1900, 50, 20)
+        V, F, U, T, G, b2 = fs.belegen(V, F, U, T, G, B, lambda m, n, T: (un | (n[:, 1] > .9) & (m[:, 1] < 4.75) & (T == 0)) & (m[:, 1] > 3.9), 1 + .55 * (stein - 1), None, pm, relief=.002, lang=.06, schatten=.3, lage=fs.dreiseitig(pm, 1900, 1900, [0, 5.75, 0]), eigen=True); return V, F, U, T, G, [b1, b2]
+    return dict(kennung='62562707', M=M, richten=lambda V, F, U, T, W, st: (V, F, U, T), hell=lambda V: np.ones(len(V)), boden=.02, stein=[158, 146, 130], teile=T, stadt=dict(stufen=[50000, 7000], bild=3072), bronze=True, ton=(0., [1., 1., 1.]),
+                falsch=lambda m, n, L: m[:, 1] < .02, glatt=lambda m, n: np.zeros(len(m), bool), flach=False, weg=lambda m, n, e: np.zeros(len(m), bool), belag=belag)
+BAUTEN = dict(victorieuse=victorieuse, wallace=wallace, vosges=vosges, carrousel=carrousel, ludwig=ludwig, arc=arc, michel=michel, etienne=etienne, carree=carree, observatoire=observatoire)
 def uv_farbe(B, uv): return B[((1 - uv[..., 1] % 1) * B.shape[0]).astype(int).clip(0, B.shape[0] - 1), (uv[..., 0] % 1 * B.shape[1]).astype(int).clip(0, B.shape[1] - 1)]
 
 def vor(name):

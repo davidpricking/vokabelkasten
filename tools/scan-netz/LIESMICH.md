@@ -27,3 +27,5 @@ Einzelne Stücke noch einmal: `bash mach-bau.sh arc unten-no`. Ändert sich nur 
 `bash mach-bau.sh vosges`: Brunnen der Place des Vosges (vier Stücke, etwa 2 Minuten).
 
 `bash mach-bau.sh wallace`: Wallace-Brunnen (vier Stücke, etwa 2 Minuten). Das runde Bodenbild `wallace-boden.webp` ist die senkrechte Ansicht des Scans von oben (tools/foto-relief/scan.py `backe`), rund ausgeschnitten und in der Mitte mit Betongrau gefüllt.
+
+`bash mach-bau.sh victorieuse`: La France victorieuse (vier Stücke, etwa 2 Minuten). Hier `flach=False`: Die ebenen Sockelwände bestehen aus wenigen großen, einfarbigen Dreiecken, die sonst für Lücken gehalten und dunkel gefüllt würden.
