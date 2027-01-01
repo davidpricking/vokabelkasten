@@ -1,9 +1,9 @@
 # Baukörper aus den building:part-Umrissen von OpenStreetMap: sichtbare Wandstücke (ohne Strebepfeiler, die baut das Programm) und Dächer.
-# Aufruf: python3 tools/westminster/teile.py <osm.json> <ziel.json> x0 x1 z0 z1 [ohne-id,…]   (Meter im Viertel Westminster)
-import json,math,sys
+# Aufruf: python3 tools/westminster/teile.py <osm.json> <ziel.json> x0 x1 z0 z1 [ohne-id,…]   (Meter im Viertel; Mitte über MITTE=lat,lon, sonst Westminster)
+import json,math,os,sys
 from shapely.geometry import Polygon,LineString,Point
 from shapely.ops import unary_union
-LA,LO=51.5012,-.1232;KX=math.cos(math.radians(LA))*111320
+LA,LO=map(float,os.environ.get('MITTE','51.5012,-.1232').split(','));KX=math.cos(math.radians(LA))*111320
 q,ziel=sys.argv[1:3];x0,x1,z0,z1=map(float,sys.argv[3:7]);ohne={int(i) for i in (sys.argv[7].split(',') if len(sys.argv)>7 else []) if i}
 PF=[];SB=[];T=[];zahl=lambda s,d:float(str(s).split()[0]) if s else d
 for e in json.load(open(q))['elements']:

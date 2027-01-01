@@ -1,0 +1,126 @@
+{
+ "name": "Tower",
+ "stadt": "London",
+ "out": "welt/london/tower.json",
+ "origin": [
+  51.5072,
+  -0.0772
+ ],
+ "radius": 760,
+ "fineStep": 2,
+ "river": true,
+ "waterLevelM": 2.3,
+ "hafenbecken": [130305344, 256560703, 256564630, 256565163],
+ "mainRoads": [
+  "Tower Bridge",
+  "Tower Bridge Approach",
+  "Tower Bridge Road",
+  "Tower Hill",
+  "Byward Street",
+  "Lower Thames Street",
+  "East Smithfield",
+  "Minories",
+  "Mansell Street",
+  "Tooley Street",
+  "Fenchurch Street",
+  "Great Tower Street",
+  "Eastcheap",
+  "Gracechurch Street",
+  "London Bridge",
+  "Leadenhall Street",
+  "Aldgate High Street",
+  "Goodman's Yard",
+  "Shorter Street",
+  "Jamaica Road"
+ ],
+ "busRoads": [
+  "Tower Bridge",
+  "Tower Bridge Approach",
+  "Tower Bridge Road",
+  "Tower Hill",
+  "Byward Street",
+  "Tooley Street",
+  "Fenchurch Street",
+  "London Bridge",
+  "Mansell Street"
+ ],
+ "districts": [
+  [
+   "Tower of London",
+   51.50811,
+   -0.07597,
+   100
+  ],
+  [
+   "Tower Bridge",
+   51.5055,
+   -0.07536,
+   0
+  ],
+  [
+   "City Hall und More London",
+   51.5049,
+   -0.079,
+   0
+  ],
+  [
+   "St Katharine Docks",
+   51.5065,
+   -0.0715,
+   0
+  ],
+  [
+   "Tower Hill",
+   51.5102,
+   -0.077,
+   0
+  ],
+  [
+   "Monument",
+   51.5101,
+   -0.086,
+   0
+  ],
+  [
+   "Shad Thames",
+   51.5038,
+   -0.0737,
+   0
+  ],
+  [
+   "Aldgate",
+   51.513,
+   -0.077,
+   0
+  ]
+ ],
+ "landmarks": [
+  {
+   "name": "The Tower of London",
+   "type": "label",
+   "lat": 51.50811,
+   "lon": -0.07607,
+   "d": 0,
+   "at": 0,
+   "clear": 0
+  },
+  {
+   "name": "Tower Bridge",
+   "type": "label",
+   "lat": 51.50551,
+   "lon": -0.07536,
+   "d": 1,
+   "at": 0,
+   "clear": 0
+  },
+  {
+   "name": "HMS Belfast",
+   "type": "label",
+   "lat": 51.50658,
+   "lon": -0.08138,
+   "d": 2,
+   "at": 4,
+   "clear": 0
+  }
+ ]
+}

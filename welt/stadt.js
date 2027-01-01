@@ -309,7 +309,7 @@ async function vorladen(cityUrl, state = {}) {
   const city = await (await fetch(cityUrl)).json(), fr = Math.min(city.teile.length, state.frei || 1), TK = t => t.replace(/\.json$/, "");
   const teil = city.teile.slice(0, fr).find(t => TK(t) === state.auf) || city.teile[fr - 1] || city.teile[0];
   const urls = [new URL(teil, cityUrl), new URL("boden-" + TK(teil) + ".webp", cityUrl), ...(city.daecher ? [new URL(city.daecher + teil, cityUrl)] : []),
-    ...["baeume.json", "autos4.json", "figuren-fern.json", "figuren3.json", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url)), ...Object.values(city.netze || {}).map(f => new URL("modelle/" + f, cityUrl))];
+    ...["baeume.json", "autos4.json", "figuren-fern.json", "figuren4.json", "figuren4.webp", "figuren4-maske.webp", "../vendor/GLTFLoader.js", "../vendor/BufferGeometryUtils.js", "../vendor/meshopt_decoder.module.js", "tiere/eichhoernchen.glb", ...(city.rehe ? ["tiere/hirsch.glb"] : [])].map(f => new URL(f, import.meta.url)), ...Object.values(city.netze || {}).map(f => new URL("modelle/" + f, cityUrl))];
   for (const u of urls) { try { const r = await fetch(u); if (r.ok) await r.arrayBuffer(); } catch (e) {} }   // nacheinander, damit das Handy nicht stockt
   await stadtVorladen(city, cityUrl);
   return true;
@@ -1081,6 +1081,21 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
     const wm = meshOf(wb, flatMat); wm.receiveShadow = true; scene.add(wm);
     if (balu.length) { const bI = new THREE.InstancedMesh(new THREE.CylinderGeometry(.07, .11, .68, 6).translate(0, .48, 0), new THREE.MeshLambertMaterial({ color: "#EEE8DC" }), balu.length);
       balu.forEach(([x, y, z], k) => { _m.makeTranslation(x, y, z); bI.setMatrixAt(k, _m); }); bI.castShadow = true; scene.add(bI); } }
+  // Kaimauer am Fluss (`kaimauer` in stadt.json, je Viertel): folgt der Wasserlinie im Gelände und verdeckt die Zacken des 4-m-Rasters. Oben liegt ein Streifen Pflaster bis zum festen Boden, unten ist der Stein vom Wasser dunkel
+  if (WL != null && (city.kaimauer || {})[teilFile.replace(/\.json$/, "")]) { const sl = 4, n = Math.floor(EXT * 2 / sl), lv = WL + .3, H = new Float32Array((n + 1) * (n + 1)), an = new Map(), kb = Bag(), X = i => -EXT + i * sl; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) H[j * (n + 1) + i] = hGround(X(i), X(j)) - lv;
+    // Linie Wasser/Land (Land liegt links der Laufrichtung), zu Zügen verkettet
+    const kn = (i, j, k, l) => { const a = H[j * (n + 1) + i], b = H[l * (n + 1) + k], f = a / (a - b); return { id: Math.min(j * (n + 1) + i, l * (n + 1) + k) * 2 + (i === k ? 1 : 0), x: X(i) + (X(k) - X(i)) * f, z: X(j) + (X(l) - X(j)) * f }; };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const E = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], L = E.map(([a, b]) => H[b * (n + 1) + a] > 0), ein = [], aus = []; for (let k = 0; k < 4; k++) { const m = (k + 1) % 4; if (L[k] && !L[m]) ein.push(kn(...E[k], ...E[m])); else if (!L[k] && L[m]) aus.push(kn(...E[k], ...E[m])); } ein.forEach((a, k) => an.set(a.id, [a, aus[k]])); }
+    const ziel = new Set([...an.values()].map(e => e[1].id)), starts = [...an.keys()].filter(k => !ziel.has(k)), zuege = []; for (const s of [...starts, ...an.keys()]) { let e = an.get(s); if (!e) continue; const z = [e[0]]; while (e) { an.delete(e[0].id); z.push(e[1]); e = an.get(e[1].id); } zuege.push(z); }
+    const q4 = (a, b, c, d, nx, ny, nz, col) => { for (const q of [a, c, b, a, d, c]) vert(kb, q[0], q[1], q[2], nx, ny, nz, col, 0); }, zu = k => { const s = Math.sin(k * 127.1 + 31.7) * 43758.5; return s - Math.floor(s); }, NASS = C("#6B6A55"), KAI = C("#CBBFA8"), PFL = C("#CFC7B8"), DECK = C("#E4DCCB"), ton = (c, f) => c.clone().multiplyScalar(f);
+    for (const z of zuege) { let len = 0; const P = [z[0]]; for (let k = 1; k < z.length; k++) { const l = Math.hypot(z[k].x - z[k - 1].x, z[k].z - z[k - 1].z); len += l; if (Math.hypot(z[k].x - P[P.length - 1].x, z[k].z - P[P.length - 1].z) > 1.9) P.push(z[k]); } if (len < 60 || P.length < 12) continue;
+      const mi = (A, f, r) => A.map((_, k) => { let s = 0, m = 0; for (let d = -r; d <= r; d++) { const q = A[k + d]; if (q) { const w = r + 1 - Math.abs(d); s += f(q) * w; m += w; } } return s / m; }), sx = mi(P, q => q.x, 3), sz = mi(P, q => q.z, 3), K = P.map((_, k) => { const a = Math.max(0, k - 1), b = Math.min(P.length - 1, k + 1), dx = sx[b] - sx[a], dz = sz[b] - sz[a], l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l; return { nx, nz, x: sx[k], z: sz[k] }; });
+      const sd = K.reduce((s, q) => s + Math.sign(hGround(q.x + q.nx * 5, q.z + q.nz * 5) - hGround(q.x - q.nx * 5, q.z - q.nz * 5)), 0) > 0 ? -1 : 1; for (const q of K) { q.nx *= sd; q.nz *= sd; q.x += q.nx * 1.9; q.z += q.nz * 1.9; q.h = Math.max(hGround(q.x - q.nx * 5.5, q.z - q.nz * 5.5), hGround(q.x - q.nx * 7, q.z - q.nz * 7)); }      // n zeigt zum Wasser
+      const top = mi(K, q => Math.min(q.h, WL + 7), 5); let lauf = 0; for (let k = 0; k + 1 < K.length; k++) { const A = K[k], B = K[k + 1], ta = top[k] + .05, tb = top[k + 1] + .05, l = Math.hypot(B.x - A.x, B.z - A.z); lauf += l; if (Math.min(ta, tb) < WL + 1.3 || l > 9) continue; const nx = (A.nx + B.nx) / 2, nz = (A.nz + B.nz) / 2, [a, b] = sd > 0 ? [B, A] : [A, B], [ya, yb] = sd > 0 ? [tb, ta] : [ta, tb], R = Math.ceil((Math.max(ta, tb) - WL + 1) / .75), pt = (q, y, v) => [q.x + q.nx * v, y, q.z + q.nz * v];
+        for (let r = 0; r < R; r++) { const u = r / R, o = (r + 1) / R, h = (q, t, y) => WL - 1 + (y - WL + 1) * t, y = h(0, u, ya), c = y < WL + .7 ? ton(NASS, .85 + zu(k * 7 + r) * .25) : ton(KAI, .84 + zu(k * 13 + r * 5) * .24); q4(pt(b, h(0, u, yb), 0), pt(a, h(0, u, ya), 0), pt(a, h(0, o, ya), 0), pt(b, h(0, o, yb), 0), nx, 0, nz, c); }
+        q4(pt(b, yb - .3, .16), pt(a, ya - .3, .16), pt(a, ya, .16), pt(b, yb, .16), nx, 0, nz, DECK); q4(pt(b, yb, .16), pt(a, ya, .16), pt(a, ya, -.7), pt(b, yb, -.7), 0, 1, 0, ton(DECK, .96 + zu(k) * .08));
+        for (let r = 0; r < 3; r++) { const v0 = -.7 - r * 1.7, v1 = v0 - 1.7, ia = Math.max(hGround(a.x + a.nx * v1, a.z + a.nz * v1) + .05, ya - .6), ib = Math.max(hGround(b.x + b.nx * v1, b.z + b.nz * v1) + .05, yb - .6), e = r === 2; q4(pt(b, yb, v0), pt(a, ya, v0), pt(a, e ? ia : ya, v1), pt(b, e ? ib : yb, v1), 0, 1, 0, ton(PFL, .9 + zu(k * 3 + r * 11) * .14)); } } }
+    if (kb.p?.length || kb.pos?.length) { const km = meshOf(kb, flatMat); km.receiveShadow = true; scene.add(km); } }
   // Brunnenbecken: niedriger Steinrand entlang der echten Form
   if (data.water) { const rb = Bag(), rc = C("#E4DCCC");
     data.water.forEach(a => { const p = decode(a, 0); for (let k = 0; k < p.length; k++) { const [x0, z0] = p[k], [x1, z1] = p[(k + 1) % p.length], l = Math.hypot(x1 - x0, z1 - z0); if (l < .1) continue; linie(x0, z0, x1, z1, .45);
@@ -1535,7 +1550,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
   const versinken = (m, k) => { m.onBeforeCompile = sh => { sh.uniforms.uDf = { value: scene.fog.color }; sh.uniforms.uDk = { value: k }; sh.vertexShader = "varying vec3 vDw;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvDw = (modelMatrix * vec4(position, 1.)).xyz;");
       sh.fragmentShader = "varying vec3 vDw; uniform vec3 uDf; uniform float uDk;\n" + sh.fragmentShader.replace("#include <colorspace_fragment>", "{ vec3 d = vDw - cameraPosition; gl_FragColor.rgb = mix(gl_FragColor.rgb, uDf, uDk * (1. - smoothstep(-.012, .004, d.y / length(d.xz)))); }\n#include <colorspace_fragment>"); }; m.customProgramCacheKey = () => "versinken"; };
   if (city.kacheln) (city.fern || []).forEach(f => { const dx = (f.lon - LON) * Math.cos(LAT * Math.PI / 180) * 111320, dz = -(f.lat - LAT) * 110540, l = Math.hypot(dx, dz);
-    if ((data.landmarks || []).some(m => m.x != null && Math.hypot(m.x - dx, m.z - dz) < 90) || l < data.radius + 60) return;   // im Viertel selbst: echtes Wahrzeichen bzw. Häuser wachsen erst mit den Wörtern
+    if ((data.landmarks || []).some(m => m.x != null && Math.hypot(m.x - dx, m.z - dz) < 90) || l < data.radius + 60 && !f.auchnah) return;   // im Viertel selbst: echtes Wahrzeichen bzw. Häuser wachsen erst mit den Wörtern
     const far = l > 2600, haze = clamp((l - 2600) / 3000, 0, .55), M = (col, em, map, nacht) => { const m = new THREE.MeshLambertMaterial({ color: C(col).lerp(C("#CFE7F7"), haze), emissive: C(em || "#FFC27A"), emissiveIntensity: 0, fog: !far, ...(map && { map, emissiveMap: nacht || map }) }); if (far) versinken(m, l > 3600 ? 1 : .45); fernMats.push([m, f.licht ?? .35]); return m; };
     const form = fernBauen(THREE, f, M, canvasTex), g = form || new THREE.Group(), y0 = hAt(clamp(dx, -EXTW, EXTW), clamp(dz, -EXTW, EXTW)) - 2;
     if (form); else if (f.art === "pyramide") { const py = new THREE.Mesh(new THREE.ConeGeometry(f.b * .7071, f.h, 4, 1, true).rotateY(Math.PI / 4).translate(0, f.h / 2 + 2, 0), M("#9FB4C4", "#FFE6B0")); py.rotation.y = -(f.dreh || 0) * Math.PI / 180; g.add(py); }
@@ -2886,7 +2901,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
   }
   const pM = new THREE.Matrix4(), pL = new THREE.Matrix4(), pR = new THREE.Matrix4();
   function placePerson(p, x, z, yaw, swing, bob, arm) {
-    const zu = geh.an; if (zu) { const dx = x - camera.position.x, dz = z - camera.position.z, sn = Math.sin(yaw), cs = Math.cos(yaw), vor = Math.abs(dx * sn + dz * cs), quer = dx * cs - dz * sn;   // beim Spazieren weichen sie aus
+    p.zul = [x, z, yaw, bob, arm]; const zu = geh.an; if (zu) { const dx = x - camera.position.x, dz = z - camera.position.z, sn = Math.sin(yaw), cs = Math.cos(yaw), vor = Math.abs(dx * sn + dz * cs), quer = dx * cs - dz * sn;   // beim Spazieren weichen sie aus
       if (vor < 4 && Math.abs(quer) < 1.1) { const m = (quer < 0 ? -1.1 : 1.1) - quer, w = m * clamp((4 - vor) / 2.4, 0, 1); x += cs * w; z -= sn * w; } }
     p.weg = (p.weg || 0) + Math.min(1, Math.hypot(x - (p.px ?? x), z - (p.pz ?? z))); p.px = x; p.pz = z; p.yw = yaw;
     pM.compose(_v.set(x, (p.y ?? hAt(x, z)) + .86 * p.s + bob, z), _q.setFromEuler(_e.set(0, yaw, 0)), _s.setScalar(p.s * 1.25)); pM.multiply(pL.makeTranslation(0, -.86, 0));
@@ -2901,7 +2916,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
   }
 
   // ---------- Echte Figuren (frei lizenzierte Modelle) in zwei Stufen ----------
-  // Nah: welt/figuren3.json (tools/figuren/figuren3.py), fünf Menschen mit Gesicht, Händen und echter Gehbewegung; Knochenmatrizen je Bild liegen in einer kleinen Textur.
+  // Nah: welt/figuren4.json + .webp (tools/figuren/figuren4.py), acht Menschen mit echter Kleidung und echter Gehbewegung; Knochenmatrizen je Bild liegen in einer kleinen Textur. Die Maske sagt, wo Jacke und Hose eine andere Farbe bekommen dürfen.
   // Weiter weg: welt/figuren-fern.json (tools/figuren/fern.py), einfache Figuren, Beine/Arme bewegt der Shader. Klötzchen sieht man nur noch winzig in der Ferne (David 23.12.).
   const FIG = { an: false, slots: [], nah: [], R: lite ? 45 : small ? 70 : 90, r: 40, N: lite ? 24 : small ? 40 : 60, z: 0, RF: lite ? 180 : small ? 280 : 400 };
   const FIGT = ["Haut", "Haar", "Oben", "Unten", "Schuh"];
@@ -2925,34 +2940,47 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
         fig.teile.haar.geometry.setAttribute("teil", new THREE.BufferAttribute(new Float32Array(fig.teile.haar.geometry.attributes.position.count), 1)); }
       FIG.slots.push(fig); });
     FIG.an = true;
-    const n = await (await fetch(new URL("./figuren3.json", import.meta.url))).json(); if (!alive) return;
-    n.figuren.forEach(f => FIG.nah.push(figurNah(f, n.knochen, n.bilder, u8))); } catch (e) { console.warn("Figuren nicht geladen", e); } })();
-  function figurNah(f, NB, bilder, u8) {
+    const L = new THREE.TextureLoader(), u = x => new URL(x, import.meta.url).href, [n, haut, maske] = await Promise.all([fetch(u("./figuren4.json")).then(x => x.json()), L.loadAsync(u("./figuren4.webp")), L.loadAsync(u("./figuren4-maske.webp"))]); if (!alive) return;
+    haut.colorSpace = THREE.SRGBColorSpace; haut.anisotropy = 4; for (const t of [haut, maske]) t.flipY = false;
+    FIG.nah.push(...n.figuren.map(f => figurNah(f, n.knochen, n.bilder, u8, haut, maske))); anziehen(); STEHT.n = -1; } catch (e) { console.warn("Figuren nicht geladen", e); } })();
+  function figurNah(f, NB, bilder, u8, haut, maske) {
     const geo = new THREE.BufferGeometry(), M = new Int16Array(u8(f.m)), tex = new THREE.DataTexture(new Float32Array(M).map(v => v / 12000), NB * 3, M.length / (NB * 12), THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true;
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(new Int16Array(u8(f.p))).map(v => v / 12000), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(u8(f.n)), 3, true));
-    geo.setAttribute("kn", new THREE.BufferAttribute(new Uint8Array(u8(f.k)), 4)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(u8(f.i)), 1));
-    const farben = FIGT.map(t => { const a = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N * 3), 3); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("f" + t, a); return a; });
-    const bild = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N), 1); bild.setUsage(THREE.DynamicDrawUsage); geo.setAttribute("bild", bild);
-    const patch = (m, bunt) => { m.onBeforeCompile = sh => { sh.uniforms.uKn = { value: tex };
-        sh.vertexShader = `uniform highp sampler2D uKn; attribute vec4 kn; attribute float bild;${bunt ? FIGT.map(t => ` attribute vec3 f${t};`).join("") + " varying vec3 vFig; varying vec2 vWeste;" : ""}
+    geo.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(u8(f.u)), 2, true)); geo.setAttribute("kn", new THREE.BufferAttribute(new Uint8Array(u8(f.k)), 4)); geo.setIndex(new THREE.BufferAttribute(new Uint16Array(u8(f.i)), 1));
+    const neu = (name, z) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(FIG.N * z), z); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; }, oben = neu("fOben", 3), unten = neu("fUnten", 3), bild = neu("bild", 1);
+    const patch = (m, bunt) => { m.onBeforeCompile = sh => { sh.uniforms.uKn = { value: tex }; sh.uniforms.uMaske = { value: maske }; sh.uniforms.uStoffHell = { value: new THREE.Vector2(...f.hell) };
+        sh.vertexShader = `uniform highp sampler2D uKn; attribute vec4 kn; attribute float bild;${bunt ? " attribute vec3 fOben, fUnten; varying vec3 vOben, vUnten; varying float vHoch;" : ""}
           mat4 knM(float b, int z){ int x = int(b + .5) * 3; return transpose(mat4(texelFetch(uKn, ivec2(x, z), 0), texelFetch(uKn, ivec2(x + 1, z), 0), texelFetch(uKn, ivec2(x + 2, z), 0), vec4(0., 0., 0., 1.))); }
           mat4 knB(int z){ return knM(kn.y, z) + (knM(kn.x, z) - knM(kn.y, z)) * (kn.z / 255.); }\n` +
-          sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mat3(fgM) * objectNormal;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed = (fgM * vec4(transformed, 1.)).xyz;")
+          sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = mat3(fgM) * objectNormal;").replace("#include <begin_vertex>", `#include <begin_vertex>\ntransformed = (fgM * vec4(transformed, 1.)).xyz;${bunt ? " vHoch = transformed.y;" : ""}`)
             .replace("void main() {", `void main() {
-            int z0 = int(bild), z1 = z0 >= ${bilder} ? z0 : (z0 + 1) % ${bilder}; mat4 fgM = knB(z0); if (z1 != z0) fgM += (knB(z1) - fgM) * fract(bild);
-            ${bunt ? "vFig = kn.w < .5 ? fHaut : kn.w < 1.5 ? fHaar : kn.w < 2.5 ? fOben : kn.w < 3.5 ? fUnten : kn.w < 4.5 ? fSchuh : kn.w < 5.5 ? vec3(.88) : kn.w < 6.5 ? vec3(.02) : fHaut * vec3(.8, .5, .48); vWeste = vec2(kn.w > 1.5 && kn.w < 2.5 && fOben.r > 1.5 ? 1. : 0., position.y); if (vWeste.x > .5) vFig.r = 1.;" : ""}`);
-        if (bunt) sh.fragmentShader = "varying vec3 vFig; varying vec2 vWeste;\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
-          diffuseColor.rgb *= vFig; if (vWeste.x > .9 && (abs(vWeste.y - 1.06) < .028 || abs(vWeste.y - 1.2) < .028)) diffuseColor.rgb = vec3(.8, .82, .8);   // Leuchtstreifen der Warnweste`); };
-      m.customProgramCacheKey = () => "figurNah" + bunt; return m; };
-    const im = new THREE.InstancedMesh(geo, patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), true), FIG.N); im.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false);
+            int z0 = int(bild), z1 = z0 >= ${bilder} ? z0 : (z0 + 1) % ${bilder}; mat4 fgM = knB(z0); if (z1 != z0) fgM += (knB(z1) - fgM) * fract(bild);${bunt ? " vOben = fOben; vUnten = fUnten;" : ""}`);
+        // Farbe wechseln heißt: Falten und Nähte des Stoffs bleiben (Helligkeit gegen den Mittelwert), nur der Ton ist neu. Rot unter 0 = Stoff wie in der Vorlage
+        if (bunt) sh.fragmentShader = "varying vec3 vOben, vUnten; varying float vHoch; uniform sampler2D uMaske; uniform vec2 uStoffHell;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+          { vec2 mk = texture2D(uMaske, vMapUv).rg; float h = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+            if (vUnten.r > -.5) diffuseColor.rgb = mix(diffuseColor.rgb, vUnten * min(h / uStoffHell.y, 2.2), mk.g);
+            if (vOben.r > 1.5) { vec3 w = vec3(1., vOben.gb); if (abs(vHoch - 1.06) < .028 || abs(vHoch - 1.2) < .028) w = vec3(.8, .82, .8); diffuseColor.rgb = mix(diffuseColor.rgb, w * clamp(h / uStoffHell.x, .5, 1.3), mk.r); }   // Warnweste mit Leuchtstreifen
+            else if (vOben.r > -.5) diffuseColor.rgb = mix(diffuseColor.rgb, vOben * min(h / uStoffHell.x, 2.2), mk.r); }`); };
+      m.customProgramCacheKey = () => "figurNah4" + bunt; return m; };
+    const im = new THREE.InstancedMesh(geo, patch(new THREE.MeshLambertMaterial({ map: haut }), true), FIG.N); im.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false);
     im.count = 0; im.frustumCulled = false; im.castShadow = true; im.visible = showPeople; scene.add(im);
-    return { im, farben, bild, n: 0, schritt: f.schritt, frau: f.frau, hand: f.hand, kopf: f.kopf, bilder };
+    return { im, oben, unten, bild, n: 0, name: f.name, schritt: f.schritt, frau: f.frau, hand: f.hand, zeigt: f.zeigt, kopf: f.kopf, farben: f.farben.map(c => C(c)), bilder };
   }
+  // Jeder Mensch bekommt fest eine der acht Figuren und seine Kleiderfarben (ruhige Stadtfarben, wenige kräftige); die einfache Figur in der Ferne trägt dieselben
+  const STOFF = ["#24324A", "#6B2A35", "#2F4A3C", "#2A2A2E", "#D9CFBC", "#B88A3A", "#A85B42", "#6F8296", "#A9BFD0", "#E8E4DA", "#8C9A7C", "#B59A78", "#B23A3A", "#4B6C93"].map(c => C(c)), HOSE = ["#2B3A55", "#26262B", "#8C7E68", "#4A5568", "#4F6E96"].map(c => C(c));
+  function anziehen() {
+    for (const p of [...people, ...tours]) {
+      const kid = p.s < .9, pool = FIG.nah.filter(f => kid ? /hemd|pulli/.test(f.name) : true), f = pool[(p.k * 5 + Math.floor(p.k / 8) * 3) % pool.length]; p.fig = f; p.oben = p.unten = null;
+      if (f.name !== "bluse" && (p.guide || hash(p.k * 2.3 + 1) < .62)) p.oben = STOFF[Math.floor(hash(p.k * 3.1 + 2) * (/shirt|blazer/.test(f.name) ? 4 : STOFF.length))];   // T-Shirt und Hosenanzug nur dunkel
+      if (/hemd|shirt|pulli|bluse/.test(f.name) && hash(p.k * 4.7) < .5) p.unten = HOSE[Math.floor(hash(p.k * 5.9) * HOSE.length)];
+      const [haut, haar, o, u, schuh] = f.farben, k = p.k; ppl.head.setColorAt(k, haut); ppl.hair.setColorAt(k, haar); ppl.body.setColorAt(k, p.oben || o); ppl.hip.setColorAt(k, p.unten || u);
+      for (const sd of [0, 1]) { ppl.leg.setColorAt(k * 2 + sd, p.unten || u); ppl.arm.setColorAt(k * 2 + sd, p.oben || o); ppl.shoe.setColorAt(k * 2 + sd, schuh); } }
+    for (const k in ppl) ppl[k].instanceColor.needsUpdate = true; }
   const _fc = new THREE.Color();
   function figur(p, swing, arm) {
     if (!FIG.an || !showPeople) return; const wd = Math.hypot(p.px - camera.position.x, p.pz - camera.position.z); if (wd > FIG.RF) return;
-    const art = p.k % 7 < 3 ? 1 : 0;
-    if (wd < FIG.R) { FIG.z += wd < FIG.r; if (wd < FIG.r && FIG.nah.length && nahFigur(p, art, swing, arm)) return weg(p); }
+    const art = p.fig ? p.fig.frau : p.k % 7 < 3 ? 1 : 0;
+    if (wd < FIG.R) { FIG.z += wd < FIG.r; if (wd < FIG.r && FIG.nah.length && nahFigur(p, swing, arm)) return weg(p); }
     const fig = FIG.slots[art], n = fig.n++;
     if (fig.n > fig.max) { fig.n = fig.max; return; }
     for (const [cls, im] of Object.entries(fig.teile)) { im.setMatrixAt(n, pM);
@@ -2960,38 +2988,56 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
     fig.pose.setXYZW(n, swing, arm ? arm[1] : -swing * .9, arm ? arm[0] : swing * .9, arm ? -.32 : 0); weg(p); }
   function weg(p) { for (const k of ["body", "hip", "head", "hair"]) ppl[k].setMatrixAt(p.k, _hide); for (const sd of [0, 1]) for (const k of ["leg", "shoe", "arm"]) ppl[k].setMatrixAt(p.k * 2 + sd, _hide); }
   const nM = new THREE.Matrix4();
-  function nahFigur(p, frau, swing, arm) {
-    const pool = FIG.nah.filter(f => f.frau === frau), f = pool[Math.floor(p.k / 7) % pool.length]; if (!f || f.n >= FIG.N) return false; const n = f.n++, s = p.s * (geh.an ? 1 : 1.25);
+  function nahFigur(p, swing, arm) {
+    const f = p.fig; if (!f || f.n >= FIG.N) return false; if (p.guide && !swing) arm = [-1, 0]; const n = f.n++, s = (p.s < .9 ? p.s * 1.1 : p.s) * (geh.an || erlAn() ? 1 : 1.25);
     nM.compose(_v.set(p.px, p.y ?? hAt(p.px, p.pz), p.pz), _q.setFromEuler(_e.set(0, p.yw, 0)), _s.setScalar(s)); f.im.setMatrixAt(n, nM);
-    f.bild.setX(n, arm ? f.bilder + (arm[1] ? 1 : 2) : swing === 0 ? f.bilder : ((p.weg / (f.schritt * s) + p.ph) % 1) * f.bilder);
-    [[ppl.head, p.k], [ppl.hair, p.k], [ppl.body, p.k], [ppl.hip, p.k], [ppl.shoe, p.k * 2]].forEach(([q, i], t) => { q.getColorAt(i, _fc); f.farben[t].setXYZ(n, _fc.r, _fc.g, _fc.b); });
-    if (p.tour) {                                                                 // Handy, Mütze und Rucksack an die feinere Figur anpassen
-      if (arm && arm[1]) tx.phone.setMatrixAt(p.t, pL.makeTranslation(0, f.hand[1] + .05, f.hand[2] + .03).premultiply(nM)); else tx.phone.setMatrixAt(p.t, _hide);
-      if (p.cap) { const c = f.kopf[1] / .125; tx.cap.setMatrixAt(p.t, pL.makeTranslation(0, f.kopf[0] - .085, f.kopf[2]).multiply(pR.makeScale(c, 1, c * 1.12)).premultiply(nM)); } }
+    f.bild.setX(n, arm ? f.bilder + (arm[1] ? 1 : 2) : swing === 0 ? f.bilder + [0, 3, 4][p.k % 3] : ((p.weg / (f.schritt * s) + p.ph) % 1) * f.bilder);
+    if (p.oben) f.oben.setXYZ(n, p.oben.r, p.oben.g, p.oben.b); else f.oben.setX(n, -1); if (p.unten) f.unten.setXYZ(n, p.unten.r, p.unten.g, p.unten.b); else f.unten.setX(n, -1);
+    if (p.tour) {                                                                 // Handy, Mütze, Rucksack und Fähnchen an die feinere Figur anpassen
+      const setz = (k, x, y, z, m) => { pL.makeTranslation(x, y, z); if (m) pL.multiply(pR.makeScale(m, m, m)); tx[k].setMatrixAt(p.t, pL.premultiply(nM)); }, H = f.kopf[0];
+      if (arm && arm[1]) setz("phone", 0, f.hand[1] + .06, f.hand[2] + .05); else tx.phone.setMatrixAt(p.t, _hide);
+      if (p.bag) setz("bag", 0, H * .715, f.name === "pulli" ? -.235 : -.21); if (p.guide) arm ? setz("flag", f.zeigt[0], f.zeigt[1] - .05, f.zeigt[2] + .03, .42) : setz("flag", -.3, H * .52, .1, .6);
+      if (p.cap) /mantel|bluse|pulli/.test(f.name) ? tx.cap.setMatrixAt(p.t, _hide) : setz("cap", 0, H - .1, f.kopf[2] + (f.frau ? .01 : 0), Math.min(1, f.kopf[1] / .1)); }
     return true; }
   // Bauarbeiter: dieselben Figuren mit Warnweste (fOben.r = 2 schaltet im Shader die Leuchtstreifen ein), Arbeitshose und Helm
   const HELM = (() => { const pr = [[0, .125], [.055, .118], [.1, .085], [.124, .03], [.128, 0], [.165, -.008], [.165, -.02], [.12, -.02]].map(([x, y]) => new THREE.Vector2(x, y)).reverse();
     const im = new THREE.InstancedMesh(new THREE.LatheGeometry(pr, 14).scale(1, 1, 1.14), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 60); im.count = 0; im.frustumCulled = false; im.castShadow = true; scene.add(im); return im; })();
-  const ARB = { n: 0, liste: [], helm: ["#F2C614", "#F2C614", "#F4F4F0", "#F2C614", "#2F6DB5"].map(c => C(c)), haut: ["#E2B48C", "#C98F66", "#8D5A3B", "#EBC4A2"].map(c => C(c)), haar: ["#2B1D14", "#4A3322", "#15110F"].map(c => C(c)), hose: ["#2D3A55", "#3B4048", "#5A4A38"].map(c => C(c)), weste: C("#FF6A10"), schuh: C("#3A2A1C") };
+  const ARB = { n: 0, liste: [], zuletzt: [], helm: ["#F2C614", "#F2C614", "#F4F4F0", "#F2C614", "#2F6DB5"].map(c => C(c)), haut: ["#E2B48C", "#C98F66", "#8D5A3B", "#EBC4A2"].map(c => C(c)), haar: ["#2B1D14", "#4A3322", "#15110F"].map(c => C(c)), hose: ["#2D3A55", "#3B4048", "#5A4A38"].map(c => C(c)), weste: C("#FF6A10"), schuh: C("#3A2A1C") };
   function arbeiter(w) { if (!FIG.an || ARB.liste.length >= 60 || Math.hypot(w.p.x - camera.position.x, w.p.y - camera.position.y, w.p.z - camera.position.z) > FIG.RF) return false; ARB.liste.push(w); return true; }
   function arbeiterSetzen() {
+    ARB.zuletzt = ARB.liste.slice();
     ARB.liste.forEach((w, i) => { const k = w.k, wd = Math.hypot(w.p.x - camera.position.x, w.p.z - camera.position.z), farben = [ARB.haut[k % 4], ARB.haar[k % 3], ARB.weste, ARB.hose[k % 3], ARB.schuh];
-      const pool = FIG.nah.filter(f => !f.frau), f = pool[k % (pool.length || 1)], nah = f && wd < FIG.R && f.n < FIG.N, sl = FIG.slots[0]; let kopf;
+      const pool = FIG.nah.filter(f => /parka|hemd/.test(f.name)), f = pool[k % (pool.length || 1)], nah = f && wd < FIG.R && f.n < FIG.N, sl = FIG.slots[0]; let kopf;
       nM.compose(w.p, _q.setFromEuler(_e.set(0, w.yaw, 0)), _s.setScalar(1));
       if (nah) { const n = f.n++; f.im.setMatrixAt(n, nM); f.bild.setX(n, w.geht ? ((w.weg / f.schritt + k * .37) % 1) * f.bilder : f.bilder + (k % 5 === 2 ? 2 : 0));
-        farben.forEach((c, t) => f.farben[t].setXYZ(n, t === 2 ? 2 : c.r, c.g, c.b)); kopf = f.kopf; }
+        f.oben.setXYZ(n, 2, ARB.weste.g, ARB.weste.b); f.unten.setXYZ(n, farben[3].r, farben[3].g, farben[3].b); kopf = f.kopf; }
       else { if (sl.n >= sl.max) return; const n = sl.n++, sw = w.geht ? Math.sin(w.weg * 3.8 + k) * .55 : 0; for (const [cls, im] of Object.entries(sl.teile)) { im.setMatrixAt(n, nM); im.setColorAt(n, farben[["haut", "haar", "oben", "unten", "schuh"].indexOf(cls)]); }
         sl.pose.setXYZW(n, sw, -sw * .9, sw * .9, 0); kopf = [sl.kopf[1], sl.kopf[3] * 1.12, sl.kopf[2]]; }
       const c = kopf[1] / .108; HELM.setMatrixAt(i, pL.makeTranslation(0, kopf[0] - .1, kopf[2]).multiply(pR.makeScale(c, c, c)).premultiply(nM)); HELM.setColorAt(i, ARB.helm[k % 5]); });
     HELM.count = ARB.liste.length; HELM.instanceMatrix.needsUpdate = true; if (HELM.instanceColor) HELM.instanceColor.needsUpdate = true; ARB.liste.length = 0; }
   function figurenStart() { FIG.slots.forEach(f => f.n = 0); FIG.nah.forEach(f => f.n = 0); FIG.z = 0; }
   function figurenEnde() { arbeiterSetzen(); FIG.r = clamp(FIG.r * (FIG.z > FIG.N ? .93 : FIG.z < FIG.N * .8 ? 1.03 : 1), 6, FIG.R);     // viele Menschen auf einmal: feine Figuren nur für die nächsten
-    FIG.nah.forEach(f => { f.im.count = f.n; f.im.visible = f.n > 0; f.im.instanceMatrix.needsUpdate = f.bild.needsUpdate = true; f.farben.forEach(a => a.needsUpdate = true); });
+    FIG.nah.forEach(f => { f.im.count = f.n; f.im.visible = f.n > 0; f.im.instanceMatrix.needsUpdate = f.bild.needsUpdate = f.oben.needsUpdate = f.unten.needsUpdate = true; });
     FIG.slots.forEach(f => { for (const im of Object.values(f.teile)) { im.count = f.n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.visible = f.n > 0; } f.pose.needsUpdate = true; }); }
+
+  // Beim Erleben steht das Leben still. Wer der Kamera nah ist, soll trotzdem als feine Figur dastehen (David 01.01.2027): darum die Stufen neu wählen,
+  // sobald die Kamera ein Stück weiter ist. Wer gerade ging, steht dabei ruhig, statt mitten im Schritt zu erstarren.
+  const STEHT = { x: 1e9, y: 0, z: 0, n: -1 };
+  function figurenStehen() {
+    const c = camera.position; if (!FIG.an || !showPeople || FIG.nah.length === STEHT.n && Math.hypot(c.x - STEHT.x, c.y - STEHT.y, c.z - STEHT.z) < 1.5) return;
+    Object.assign(STEHT, { x: c.x, y: c.y, z: c.z, n: FIG.nah.length }); figurenStart(); ARB.liste = [...new Set([...ARB.liste, ...ARB.zuletzt])].slice(0, 60);
+    for (const p of [...people, ...tours]) if (p.zul) { const [x, z, yaw, , arm] = p.zul; placePerson(p, x, z, yaw, 0, 0, arm); }
+    for (const k in ppl) ppl[k].instanceMatrix.needsUpdate = true; for (const k in tx) tx[k].instanceMatrix.needsUpdate = true;
+    figurenEnde(); }
 
   // ---------- Touristen: an offenen Wahrzeichen auf Vorplätzen – schauen, fotografieren, schlendern, Gruppen mit Fähnchen ----------
   const _hide = new THREE.Matrix4().makeScale(0, 0, 0);
-  const tGeo = { phone: new THREE.BoxGeometry(.09, .16, .02), bag: new THREE.BoxGeometry(.3, .38, .16), cap: new THREE.SphereGeometry(.135, 10, 5, 0, 6.3, 0, 1.25).scale(1, .8, 1),
+  // Rucksack: Quader mit runden Kanten und einer Vordertasche; Kappe: Halbkugel mit Schirm
+  function zusammen(teile) { const P = teile.flatMap(g => [...g.toNonIndexed().attributes.position.array]), g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.computeVertexNormals(); return g; }
+  function rund(b, h, t, seg = 12) { const g = new THREE.SphereGeometry(1, seg, 8), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const e = v => Math.sign(v) * Math.abs(v) ** .45; a.setXYZ(i, e(a.getX(i)) * b / 2, e(a.getY(i)) * h / 2, e(a.getZ(i)) * t / 2); } return g; }
+  function rucksack() { return zusammen([rund(.28, .42, .15), rund(.21, .17, .07).translate(0, -.08, -.08)]); }
+  function kappe() { const schirm = new THREE.CylinderGeometry(.1, .1, .012, 12, 1, false, -Math.PI / 2, Math.PI).scale(.98, 1, 1.5).translate(0, .02, .095).rotateX(.16); return zusammen([new THREE.SphereGeometry(.118, 14, 6, 0, 6.3, 0, 1.5).scale(1, .86, 1.14), schirm]); }
+  const tGeo = { phone: new THREE.BoxGeometry(.09, .16, .02), bag: rucksack(), cap: kappe(),
     flag: new THREE.BufferGeometry().copy(new THREE.CylinderGeometry(.015, .015, 2.2, 5).translate(0, 1.0, 0)) };
   { const fl = new THREE.BoxGeometry(.42, .3, .015).translate(.22, 1.95, 0), a = tGeo.flag.toNonIndexed(), b = fl.toNonIndexed(), pos = new Float32Array(a.attributes.position.count * 3 + b.attributes.position.count * 3);
     pos.set(a.attributes.position.array); pos.set(b.attributes.position.array, a.attributes.position.array.length); tGeo.flag = new THREE.BufferGeometry(); tGeo.flag.setAttribute("position", new THREE.BufferAttribute(pos, 3)); tGeo.flag.computeVertexNormals(); }
@@ -3035,7 +3081,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
         ppl.head.setColorAt(k, C(SKIN[Math.floor(rnd() * SKIN.length)])); ppl.hair.setColorAt(k, C(HAIR[Math.floor(rnd() * HAIR.length)]));
         const jc = C(p.guide ? fc : TJ[Math.floor(rnd() * TJ.length)]), pc = C(rnd() < .35 ? "#D9C9A3" : PANTS[Math.floor(rnd() * PANTS.length)]); ppl.body.setColorAt(k, jc); ppl.hip.setColorAt(k, pc);
         for (const side of [0, 1]) { ppl.leg.setColorAt(k * 2 + side, pc); ppl.arm.setColorAt(k * 2 + side, jc); ppl.shoe.setColorAt(k * 2 + side, C(rnd() < .5 ? "#F4EFE6" : "#1A1A1E")); }
-        tx.bag.setColorAt(p.t, C(["#2B3A55", "#D7263D", "#F2B705", "#1A1A1E", "#2E7D4F"][Math.floor(rnd() * 5)])); tx.cap.setColorAt(p.t, C(["#F4EFE6", "#1C3F94", "#D7263D", "#F2B705"][Math.floor(rnd() * 4)])); tx.flag.setColorAt(p.t, C(fc)); tx.phone.setColorAt(p.t, C("#1A1A1E"));
+        tx.bag.setColorAt(p.t, C(["#2B3A55", "#8E3B34", "#B88A3A", "#26262B", "#3F5B4A"][Math.floor(rnd() * 5)])); tx.cap.setColorAt(p.t, C(["#E8E2D4", "#24324A", "#A33A3A", "#5B6B4A"][Math.floor(rnd() * 4)])); tx.flag.setColorAt(p.t, C(fc)); tx.phone.setColorAt(p.t, C("#1A1A1E"));
       }
     }
     // Gruppen erst aufstellen, wenn ihr Wahrzeichen ganz steht (Strahltest braucht die fertige Form); wenige pro Bild
@@ -3046,7 +3092,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
           if (g.zn.surf) { const ny = g.zn.surf(nx, nz); if (ny === null || Math.abs(ny - c.y) > .6) continue; x = nx; z = nz; y = ny; break; } else if (okAt(g.zn, nx, nz)) { x = nx; z = nz; break; } }
         Object.assign(p, { x, z, y, gx: c.x, gz: c.z, tx: x, tz: z }); }); } };
   }
-  function hidePerson(p) { for (const k of ["body", "hip", "head", "hair"]) ppl[k].setMatrixAt(p.k, _hide); for (const sd of [0, 1]) for (const k of ["leg", "shoe", "arm"]) ppl[k].setMatrixAt(p.k * 2 + sd, _hide);
+  function hidePerson(p) { p.zul = null; for (const k of ["body", "hip", "head", "hair"]) ppl[k].setMatrixAt(p.k, _hide); for (const sd of [0, 1]) for (const k of ["leg", "shoe", "arm"]) ppl[k].setMatrixAt(p.k * 2 + sd, _hide);
     if (p.tour) for (const k in tx) tx[k].setMatrixAt(p.t, _hide); }
   for (let k = PEOPLE + tours.length; k < ALLP; k++) hidePerson({ k });
   for (let t = tours.length; t < TOUR; t++) for (const k in tx) tx[k].setMatrixAt(t, _hide);
@@ -4536,7 +4582,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
     feinStep(dt);
     for (const o of marks) if (o.visible && o.userData.tick) o.userData.tick(T, NIGHT, STD, camera);   // bewegte Teile an Wahrzeichen (Zeitball, Laser)
     baumLod(); ARTEN.zeit.value += dt;
-    if (!erlAn()) {   // beim Erleben steht das Leben still, die Rechenzeit gehört dem Bauwerk
+    if (erlAn()) figurenStehen(); else { STEHT.n = -1;   // beim Erleben steht das Leben still, die Rechenzeit gehört dem Bauwerk
     // Menschen
     figurenStart();
     people.forEach(p => {
@@ -4846,7 +4892,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
   balken.style.transform = getComputedStyle(balken).transform; balken.style.animation = "none"; balken.offsetWidth; balken.style.transition = "transform .25s"; balken.style.transform = "scaleX(1)"; setTimeout(() => { ladeEl.classList.add("weg"); setTimeout(() => ladeEl.remove(), 600); }, 250);
   if (alive) { if (!raf) frame(); intro(); }
   bereit = true;
-  ERGEBNIS = { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { strom: STROM, stromweit: () => ringMesh?.userData.strom, tief: { cam, TIEF, belegt: (...a) => belegt(...a), zoom: k => zoom(k), schieb: (x, z) => schieb(x, z), ort: () => { placeCam(); return camera.position.toArray(); } }, kulisse: a => { if (a != null) KUL?.setz(a); return KUL && [KUL.soll, KUL.uR.value]; }, gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, erleben: { an: n => erlebenAn(MARKS.find(m => m.name === n)), stand: () => ERL }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
+  ERGEBNIS = { close, runde: rundeApi, stil: stilApi, bauVorschau, _probe: { strom: STROM, menschen: () => [...people, ...tours], stromweit: () => ringMesh?.userData.strom, tief: { cam, TIEF, belegt: (...a) => belegt(...a), zoom: k => zoom(k), schieb: (x, z) => schieb(x, z), ort: () => { placeCam(); return camera.position.toArray(); } }, kulisse: a => { if (a != null) KUL?.setz(a); return KUL && [KUL.soll, KUL.uR.value]; }, gram: () => ({ gp: ROOT.gp, gb: GB, ga: W.ga, mk: W.mk, offen: MARKS.filter(m => m.bau).map(m => [m.name, bauK(m), steineOffen(m), bauP(m)]) }), geh: () => ({ an: geh.an, abseits: !!geh.f, fuss: geh.fuss, ...(geh.an ? gehPos() : {}), yaw: geh.yaw, frei: !tour && !fly }), gehTest: { setz: (x, z, yaw) => { Object.assign(geh, { fuss: null, yaw, zieh: 0, v: 0, ziel: 0, f: { x, z, weg: 0 } }); }, netz: gehNetz, bei: (a, b, s) => gehenBei(a, b, s), los: gehLos, halt: () => { geh.ziel = 0; }, erleben: { an: n => erlebenAn(MARKS.find(m => m.name === n)), stand: () => ERL }, schau: y => { geh.yaw = y; }, schritt: dt => { geh.t0 = performance.now() - dt * 1000; gehStep(dt); }, frei: wegFrei, haus: hausBei, fuss: fussBei, wand: wandBei, belag: belagBei, durch: (a, b, c, d) => HIND.bei(c, d).some(o => o.r == null && kreuzt(a, b, c, d, o) >= 0), inKlein: (x, z) => HIND.bei(x, z).some(o => o.r != null && Math.hypot(x - o.x, z - o.z) < o.r) }, gespraech: art => { gsZwang = art; gsT = 0; gsAktiv = null; return people.filter(p => p.px != null && Math.hypot(p.px - camera.position.x, p.pz - camera.position.z) < 220).length; }, gsPaar: () => gsAktiv && gsAktiv.k >= 0 ? [gsAktiv.p.px, gsAktiv.p.pz, gsAktiv.q.px, gsAktiv.q.pz] : null, autos: halt => cars.map(c => { if (halt) c.v = 0; return [c.px, c.pz, c.yaw, c.k]; }), leute: () => people.filter(p => p.px != null).map(p => [p.px, p.pz]), tiere: () => TIERE.info(), hoehe: (x, z) => hAt(x, z), nah: () => NAH.ms, marks: () => marks, kamera: o => { if (fly) { fly.res?.(); fly = null; } cam.frei = true; Object.assign(cam, o); }, gebaut: () => W.built.map(w => [meta[w.b].x, meta[w.b].z, meta[w.b].top, w.en]), raum: k => enterRoom(k), artenRM: v => { ARTEN.RM = DZ.uRM.value = v; ARTEN.liste.forEach(A => A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); }, arten: an => { ARTEN.an = an; ARTEN.liste.forEach(A => A.ast.count = A.bl.count = A.astM.count = A.blM.count = 0); BAUM.near.fill(2); baumLod(true); return ARTEN.liste.length; }, fig: FIG, auto: AUTO, cars, baeume: alt => { BAUM.R = alt ? -1 : (lite ? 160 : 260); baumLod(true); return; if (!treeI.userData.neu) treeI.userData.neu = [treeI.geometry, trunkI.geometry, treeI.material.vertexColors]; const [g1, g2] = treeI.userData.neu;
       treeI.geometry = alt ? new THREE.IcosahedronGeometry(1, 1) : g1; trunkI.geometry = alt ? new THREE.CylinderGeometry(.25, .35, 1, 5).translate(0, .5, 0) : g2; treeI.material.vertexColors = trunkI.material.vertexColors = !alt; trunkI.material.color.set(alt ? "#6B5544" : "#B4A88F"); treeI.material.needsUpdate = trunkI.material.needsUpdate = true; }, nb: nbMarks, signs, askSheet, startWalk, newTask, satzSheet, arrive, talk: () => { talkT = 0; const n = labels.length; stepTalk(0); return [showPeople, inRoom, cam.dist, people.length, labels.length - n]; }, kach, cam, placeCam, boats, people, bau: p => sites.forEach(s => s.force = p), tempo: v => { bauTempo = v; }, sites, renderer, hAt, flyTo, enterRoom, select, meta, W, scene, setT: v => { T = v; }, markSheet, infoSheet, MARKS } };
   return ERGEBNIS;
 }
