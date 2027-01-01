@@ -97,7 +97,7 @@ export function ruhmeshalle(W) {
 
     { const x = W0 + 6, y = 41; box(DU, x - .09, x + .09, GY + 7, y, -.09, .09, .8, "u"); const F = [[.12, .22, .5], [1, 1, .98], [.8, .12, .16]], Q = (t, h) => [x + .12 + t * .55, y - .3 - h * 2.5 - t * .22, .1 + t * .62 + Math.sin(t * 2.6) * .22]; for (let i = 0; i < 9; i++) { const a = i * .4, b = a + .4; for (const um of [0, 1]) { const q = [Q(a, 1), Q(b, 1), Q(b, 0), Q(a, 0)]; quad(FL, ...(um ? q.reverse() : q), F[Math.floor(i / 3)]); } } }
 
-    const w = 17.99 * PI / 180, o = [224.9 - mk.x + 1.85 * Math.sin(w), -21 - mk.z - 1.85 * Math.cos(w)], [g1, d1, a1, b1, f1] = [G, D, AU, DU, FL].map(q => { const n = neu(); lege(q, n, o, w, .45); return n; }); lege(S, K.A.stein, o, w, .45);
+    const w = 17.99 * PI / 180, o = [224.9 - (mk.ox ?? mk.x) + 1.85 * Math.sin(w), -21 - (mk.oz ?? mk.z) - 1.85 * Math.cos(w)], [g1, d1, a1, b1, f1] = [G, D, AU, DU, FL].map(q => { const n = neu(); lege(q, n, o, w, .45); return n; }); lege(S, K.A.stein, o, w, .45);
     const g = alsWahrzeichen(K, 91), dazu = zusatz(K, g); dazu(g1, fensterglas()); dazu(d1, K.MAT.dach); dazu(a1, metall("#E9BC4A", "#D99A2B"), .6); dazu(b1, metall("#B4B9B8", "#A9B4BC"), .32); dazu(f1, metall("#FFFFFF", "#8890A0"), .3);
     const h = new THREE.Group(); h.rotation.y = -w; h.position.set(o[0], .45, o[1]); g.add(h); const nachts = m => { m.emissive = W.C("#FFD9A0"); m.emissiveMap = m.map; m.emissiveIntensity = K.MAT.stein.emissiveIntensity; W.glowing.push([m, .34]); };
     // Giebelfeld als Tiefenrelief aus dem Foto (Fronton Pantheon Paris 2016-12-03, CC BY-SA 4.0): die Patrie verteilt Kränze, von David d'Angers

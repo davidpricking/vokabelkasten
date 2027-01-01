@@ -2,7 +2,7 @@
 // Solange der Scan nicht da ist, stehen dort die gebauten Hofseiten; danach blendet louvre.js sie aus (HOF.scan). x nach Osten, z nach Süden, 0 = Hofmitte, Höhe 0 = Vorplatz der Pyramide.
 import { scanbau } from "./scanbau.js";
 import { HOF } from "./louvre.js";
-export const carree = W => { const { THREE, L, C, glowing, hAt } = W; return { carree(mk) { const g = new THREE.Group(), o = new THREE.Group(); HOF.scan = false; g.add(o); o.position.y = hAt(-74, 23.2) - hAt(mk.x, mk.z);
+export const carree = W => { const { THREE, L, C, glowing, hAt } = W; return { carree(mk) { const g = new THREE.Group(), o = new THREE.Group(); HOF.scan = false; g.add(o); o.position.y = hAt(mk.x - 74 - (mk.ox ?? mk.x), mk.z + 23.2 - (mk.oz ?? mk.z)) - hAt(mk.x, mk.z);
     const st = L("#6A6458"), blei = L("#8C9096"); st.emissive = C("#B09468"); st.emissiveIntensity = 0; glowing.push([st, .12]); st.side = THREE.DoubleSide;
     const M = (geo, m = st, wohin = o) => { const q = new THREE.Mesh(geo, m); q.receiveShadow = true; wohin.add(q); return q; }, K = (x0, x1, y0, y1, z0, z1) => new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     const eins = list => { const p = [], n = []; for (const q0 of list) { const q = q0.toNonIndexed(); p.push(...q.attributes.position.array); n.push(...q.attributes.normal.array); q0.dispose(); q.dispose(); } return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(p, 3)).setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); };
@@ -15,7 +15,7 @@ export const carree = W => { const { THREE, L, C, glowing, hAt } = W; return { c
     M(eins(mauer)); M(eins(dach), blei);
     const schlicht = new THREE.Group(); M(eins(einfach), L("#CFC2A8"), schlicht); schlicht.traverse(q => { if (q.isMesh) q.userData.netz = q.userData.wand = 1; }); o.add(schlicht);
     // Wasserbecken in der Mitte (Radius 9,4 m nach Luftbild und IGN-Laser), der Rand steht kaum über dem Pflaster
-    const grund = hAt(mk.x, mk.z) - (hAt(-74, 23.2)), rand = L("#CFC6B2"), B = (r, y) => new THREE.Vector2(r, grund + y), becken = new THREE.LatheGeometry([B(8.9, .1), B(8.9, .34), B(9, .4), B(9.5, .4), B(9.6, .33), B(9.6, -.4)], 72);
+    const grund = hAt(mk.x, mk.z) - (hAt(mk.x - 74 - (mk.ox ?? mk.x), mk.z + 23.2 - (mk.oz ?? mk.z))), rand = L("#CFC6B2"), B = (r, y) => new THREE.Vector2(r, grund + y), becken = new THREE.LatheGeometry([B(8.9, .1), B(8.9, .34), B(9, .4), B(9.5, .4), B(9.6, .33), B(9.6, -.4)], 72);
     M(becken, rand).castShadow = true; M(new THREE.CircleGeometry(8.95, 64).rotateX(-Math.PI / 2).translate(0, grund + .2, 0), new THREE.MeshPhongMaterial({ color: "#A8C6CC", specular: "#DDE9EE", shininess: 90 }));
     Object.defineProperty(o.userData, "site", { get: () => g.userData.site, enumerable: true });
     const nah = scanbau(W)(o, "carree", { schlicht, licht: () => st.emissiveIntensity / .12, nah: 20, weit: 175, hell: [1.27, 1.25, 1.22] });
