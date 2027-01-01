@@ -114,7 +114,7 @@ for (const el of osm.elements) {
       const offen = g.length > 3 && g[0].lat === g.at(-1).lat && g[0].lon === g.at(-1).lon ? g.slice(0, -1) : g;   // geschlossene Wege offen vereinfachen (sonst fällt der Ring zusammen)
       const pts = simplify(offen.map(xy), .8); if (pts.length < 3 || !pts.some(p => Math.hypot(...p) < R + 300)) continue;
       river.push([role === "inner" ? 1 : 0, ...flat(pts)]);
-      if (t.water === "river" || t.tidal === "yes" || t.waterway === "riverbank" || t.water === "dock" || t.waterway === "dock") flussRinge.push(pts); }
+      if (t.water === "river" || t.tidal === "yes" || t.waterway === "riverbank" || t.water === "dock" || t.waterway === "dock" || cfg.hafenbecken?.includes(el.id)) flussRinge.push(pts); }
     continue;
   }
   const outers = el.type === "way" ? (el.geometry ? [el.geometry] : [])

@@ -10,6 +10,7 @@
  "fineStep": 2,
  "river": true,
  "waterLevelM": 2.3,
+ "hafenbecken": [130305344, 256560703, 256564630, 256565163],
  "mainRoads": [
   "Tower Bridge",
   "Tower Bridge Approach",
