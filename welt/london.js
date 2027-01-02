@@ -1,5 +1,6 @@
 // London-Welt (Englisch): der Baukasten welt/stadt.js mit den Daten aus welt/london/.
 import { makeWorld } from "./stadt.js";
+import { versatz } from "./london/versatz.js";
 import { bauten } from "./london/bauten.js";
 import { bigben } from "./london/bigben.js";
 import { westbridge } from "./london/westbridge.js";
@@ -14,7 +15,7 @@ import { victoria } from "./london/victoria.js";
 import { stpauls } from "./london/stpauls.js";
 import { globe } from "./london/globe.js";
 import { fussbruecke } from "./london/fussbruecke.js";
-const w = makeWorld(new URL("./london/stadt.json", import.meta.url).href, { bauten: W => ({ ...bauten(W), ...riesenrad(W), ...parlament(W), ...bigben(W), ...abbey(W), ...westbridge(W), ...towerbridge(W), ...burg(W), ...belfast(W), ...palast(W), ...victoria(W), ...stpauls(W), ...globe(W), ...fussbruecke(W) }) });
+const w = makeWorld(new URL("./london/stadt.json", import.meta.url).href, { versatz, bauten: W => ({ ...bauten(W), ...riesenrad(W), ...parlament(W), ...bigben(W), ...abbey(W), ...westbridge(W), ...towerbridge(W), ...burg(W), ...belfast(W), ...palast(W), ...victoria(W), ...stpauls(W), ...globe(W), ...fussbruecke(W) }) });
 export const open = w.open;
 export const pending = w.pending;
 export const vorladen = w.vorladen;

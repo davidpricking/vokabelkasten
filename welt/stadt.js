@@ -2613,11 +2613,15 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
     return g; };
   netz.rumpf = t => NETZ[t]?.rumpf;
   if (opt.bauten) Object.assign(BUILD, opt.bauten({ THREE, L, C, lvTag, glowing, canvasTex, dispose, lite, hAt, netz, WL, photoRelief })); if (WALLACE) opt.streuen?.({ THREE, L, C, glowing, dispose, lite, hAt }, scene, WALLACE);
+  // Flimmern: Flächen, die genau aufeinanderliegen, ein bis drei Zentimeter auseinanderrücken (Liste aus tools/flimmern, passt nur zu Netzen mit derselben Punktzahl)
+  const trenne = (typ, o) => { const V = opt.versatz?.[typ]; if (!V) return; const M = []; o.traverse(c => { if (c.isMesh) M.push(c); }); const mal = new Map(); for (const c of M) mal.set(c.geometry, (mal.get(c.geometry) || 0) + 1);
+    for (const nr in V) { const c = M[nr], [n, l] = V[nr]; if (c?.geometry.attributes.position?.count !== n) continue; if (mal.get(c.geometry) > 1) c.geometry = c.geometry.clone(); const P = c.geometry.attributes.position;
+      for (const [[x, y, z], r] of l) for (let i = 0; i < r.length; i += 2) for (let k = r[i]; k < r[i] + r[i + 1]; k++) P.setXYZ(k, P.getX(k) + x / 1000, P.getY(k) + y / 1000, P.getZ(k) + z / 1000); P.needsUpdate = true; } };
   // Wahrzeichen in Vierteln, über denen noch Nebel liegt, sind nicht zu sehen: Dort steht nur ein leerer Platzhalter (David 23.12.: schneller laden).
   // Neue Viertel öffnen sich nur beim Öffnen der Welt (openD), darum fehlt später nichts; stilApi „alle“ baut sie nach.
   const markLeer = mk => { const o = new THREE.Group(); o.position.set(mk.x, hAt(mk.x, mk.z), mk.z); Object.assign(o.userData, { mk, leer: true, grow: W.mk.includes(mk.name) ? 1 : 0 }); o.visible = false; scene.add(o); return o; };
   const markBau = mk => {
-    const o = (BUILD[mk.type] || BUILD.label)(mk); if (mk.type !== "funicular" && !window.__noMerge) mergeStatic(o); o.rotation.y = mk.rot || 0;
+    const o = (BUILD[mk.type] || BUILD.label)(mk); if (mk.type !== "funicular" && !window.__noMerge) mergeStatic(o); trenne(mk.type, o); o.rotation.y = mk.rot || 0;
     const ba = o.userData.baseAt, bp = ba ? new THREE.Vector3(ba[0], 0, ba[1]).applyAxisAngle(new THREE.Vector3(0, 1, 0), o.rotation.y) : null;   // Bauten auf Sockel: Höhe vom Vorplatz
     o.position.set(mk.x, bp ? hAt(mk.x + bp.x, mk.z + bp.z) : hAt(mk.x, mk.z), mk.z);
     o.traverse(c => { if (c.isMesh) c.userData.mark = mk; }); o.userData.mk = mk; o.userData.grow = W.mk.includes(mk.name) ? 1 : 0; o.visible = false; scene.add(o);
@@ -3546,7 +3550,7 @@ ${strom ? "d *= 0.6;" + stromTeil() : "d += vec2(0.62, -0.78) * cos(dot(p, vec2(
   // Ein Wahrzeichen erscheint, wenn es dort schon steht (W.mk des Nachbarn) oder der Nachbar ganz offen ist. Sparmodus: nur der nächste Nachbar.
   const nbPal = []; const nbMarks = [], NB_FULL = small ? 320 : 400;
   const nbBuild = (mk, full) => { const was = lite; lite = was || !full; let o; try { o = BUILD[mk.type](mk); } finally { lite = was; }
-    if (!window.__noMerge) mergeStatic(o); return o; };
+    if (!window.__noMerge) mergeStatic(o); trenne(mk.type, o); return o; };
   const nbPlace = (o, mk) => { o.rotation.y = mk.rot || 0; const ba = o.userData.baseAt, bp = ba ? new THREE.Vector3(ba[0], 0, ba[1]).applyAxisAngle(UPV, o.rotation.y) : null;
     const px = mk.x + (bp ? bp.x : 0), pz = mk.z + (bp ? bp.z : 0); o.position.set(mk.x, hAt(clamp(px, -EXTW, EXTW), clamp(pz, -EXTW, EXTW)), mk.z);
     o.userData.mk = mk; o.userData.grow = 1; o.userData.lvNow = -1; scene.add(o); };
