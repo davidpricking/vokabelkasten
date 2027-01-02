@@ -13,7 +13,7 @@ const KACHELN_L = "london-kacheln-1", KACH_L = /\/welt\/london\/(kacheln\/|boden
 const KACHELN_B = "barcelona-kacheln-1", KACH_B = /\/welt\/barcelona\/(kacheln\/|boden-)/;
 // Große Welt-Daten (Viertel-Dateien *.json, Bäume, Autos, Figuren, Modelle, Reliefs, Fotos; nicht *.js und nicht stadt.json):
 // eigener Speicher, bleibt bei neuer Welt-Fassung erhalten (David 22.12.: sonst lädt jedes Update die ganze Welt neu). Nur erhöhen, wenn sich solche Daten ändern.
-const DATEN = "welt-daten-4", DAT = /\/welt\/(?!.*\.js$)(?!.*\/stadt\.json$)/;
+const DATEN = "welt-daten-5", DAT = /\/welt\/(?!.*\.js$)(?!.*\/stadt\.json$)/;
 const LAZY = /\/(welt\/|vendor\/(three\.module|OrbitControls|MapControls|GLTFLoader|meshopt_decoder|BufferGeometryUtils))/;
 const WELTSPEICHER = [WELT, DATEN, KACHELN, KACHELN_L, KACHELN_B];
 // Speicher für eine Welt-Datei
