@@ -2,8 +2,8 @@
 # python3 tools/palau/aufraeumen.py   (Maße in Metern in Weltkoordinaten des Viertels, Grundriss aus OSM)
 import json
 F='welt/barcelona/born.json';d=json.load(open(F));OX,OZ=0,0
-HAUS=[[[-543.2, 11.5], [-531.6, 0.5], [-531.2, -3.7], [-569.9, -44.7], [-585.0, -30.4], [-583.4, -28.2], [-578.0, -22.0], [-576.2, -17.5], [-560.3, 3.0], [-550.1, 3.4]]]
-HOF=[[0,0],[0,0],[0,0]]
+HAUS=[[[-543.2, 11.5], [-531.6, 0.5], [-531.2, -3.7], [-569.9, -44.7], [-585.0, -30.4], [-583.4, -28.2], [-578.0, -22.0], [-576.2, -17.5], [-560.3, 3.0], [-550.1, 3.4]],[[-602.6, -21.5], [-595.4, -13.9], [-595.9, -9.3], [-591.5, -9.0], [-582.0, -17.5], [-570.9, -0.5], [-580.4, 8.4], [-562.2, 27.7], [-543.4, 9.9], [-586.9, -36.3]],[[-589.1, -0.3], [-586.5, 2.3], [-585.5, 1.4], [-588.0, -1.3]]]
+HOF=[[-593.1, -6.4], [-582.2, -16.7], [-570.6, -1.5], [-580.1, 7.4]]  # Café-Platz vor der Glaswand
 def drin(Q,x,z):
   c=False
   for i in range(len(Q)):
@@ -41,4 +41,11 @@ for k,w in enumerate(d['roads']):
     if k in br:nb.append(len(neu))
     neu.append(w[:2]+[c for q in t for c in q])
 print('roads',len(d['roads']),'->',len(neu));d['roads']=neu;d['bridges']=nb
+# Der Platz ist laut Laserscan eben; das grobe Höhenmodell hebt ihn nach hinten um bis zu 0,7 m. PLATZ: links, rechts, hinten, vorn im Achsenkreuz des Baus
+D=d['dem'];PLATZ=(-38,-11,-54,2);c,s=.727,.686;ein=0
+for j in range(D['n']):
+  for i in range(D['n']):
+    x=D['x0']+i*D['step']+537.57;z=D['z0']+j*D['step']-4.4;lx,lz=c*x-s*z,s*x+c*z
+    if PLATZ[0]<lx<PLATZ[1] and PLATZ[2]<lz<PLATZ[3]:D['h'][j*D['n']+i]=100;ein+=1
+print('dem',ein,'Punkte eingeebnet')
 json.dump(d,open(F,'w'),ensure_ascii=False,separators=(',',':'))
