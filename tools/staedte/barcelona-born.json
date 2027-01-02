@@ -23,10 +23,16 @@
  ],
  "districts": [
   [
+   "Santa Maria del Mar",
+   41.3838,
+   2.1819,
+   90
+  ],
+  [
    "Arc de Triomf",
    41.3911,
    2.1806,
-   90
+   0
   ],
   [
    "Parc de la Ciutadella",
@@ -41,12 +47,6 @@
    0
   ],
   [
-   "Santa Maria del Mar",
-   41.3838,
-   2.1819,
-   0
-  ],
-  [
    "Mercat del Born",
    41.3857,
    2.1838,
@@ -55,48 +55,49 @@
  ],
  "landmarks": [
   {
-   "name": "El Arco de Triunfo",
-   "type": "arctriomf",
-   "lat": 41.391042,
-   "lon": 2.180645,
+   "name": "Santa María del Mar",
+   "type": "maria",
+   "lat": 41.38381,
+   "lon": 2.182,
    "d": 0,
    "at": 0,
-   "clear": 10,
+   "clear": 14,
    "rot": 0,
-   "bau": 40
+   "bau": 90,
+   "weg": [
+    [
+     13.9,
+     -26.2,
+     8
+    ]
+   ]
   },
   {
    "name": "El Palacio de la Música",
-   "type": "palaumusica",
+   "type": "label",
    "lat": 41.38755,
    "lon": 2.1753,
    "d": 2,
-   "at": 0,
-   "clear": 16,
-   "rot": 0,
-   "bau": 50
+   "at": 5,
+   "clear": 0
   },
   {
-   "name": "Santa María del Mar",
-   "type": "santamaria",
-   "lat": 41.383813,
-   "lon": 2.182031,
+   "name": "El Arco de Triunfo",
+   "type": "label",
+   "lat": 41.391042,
+   "lon": 2.180645,
    "d": 3,
-   "at": 0,
-   "clear": 22,
-   "rot": 0,
-   "bau": 55
+   "at": 5,
+   "clear": 0
   },
   {
    "name": "La Cascada",
-   "type": "cascada",
+   "type": "label",
    "lat": 41.390145,
    "lon": 2.186532,
    "d": 1,
    "at": 4,
-   "clear": 12,
-   "rot": 0,
-   "bau": 30
+   "clear": 0
   }
  ],
  "river": true,
