@@ -14,47 +14,28 @@ def satz(a,x,y,m=None):
 T=[]
 def teil(V,G,UV,C):T.append((V.astype(np.float32),G,UV,C))
 def einfach(V,F,ziel):V,G=fs.simplify(V.astype(np.float32),F.astype(np.int32),target_count=min(ziel,len(F)-2),agg=5);return V,G
-# Löwe: Umriss von der Seite und Breite von vorn zusammen ergeben den Körper, Gesicht und Brust tragen das Bild von vorn (04-loewen-04, CC0)
-def loewenkoerper(m,S,x,y,w,h):
-  from skimage.measure import marching_cubes as mc
-  from scipy.ndimage import gaussian_filter,distance_transform_edt
-  a=cv2.imread(D+'04-loewen-04.jpg')[200:3560,1388-640:1388+640];a=cv2.resize(a,(240,630),interpolation=cv2.INTER_AREA);gm=np.full(a.shape[:2],cv2.GC_BGD,np.uint8);gm[5:622,38:200]=cv2.GC_PR_BGD;gm[20:300,48:190]=cv2.GC_PR_FGD;gm[300:610,60:175]=cv2.GC_PR_FGD;gm[80:300,80:160]=cv2.GC_FGD;cv2.setRNGSeed(1);cv2.grabCut(a,gm,None,np.zeros((1,65)),np.zeros((1,65)),6,cv2.GC_INIT_WITH_MASK);f=((gm==1)|(gm==3)).astype(np.uint8);f=cv2.erode(cv2.morphologyEx(f,cv2.MORPH_OPEN,np.ones((5,5))),np.ones((3,3)));_,ix=distance_transform_edt(1-f,return_indices=True);a=a[ix[0],ix[1]];q=a.mean(2,keepdims=True).astype(np.float32);satz((q*1.05+20)*np.array([1.02,1.,1.03]),840,1412);cv2.imwrite('/tmp/m/lv.jpg',np.hstack([a,cv2.cvtColor(f*255,cv2.COLOR_GRAY2BGR)]))
-  e=.02;nx,ny,nz=int(w/S/e)+8,int(h/S/e)+8,46;gx=(np.arange(nx)-4)*e-w/S/2;gy=(np.arange(ny)-4)*e;gz=(np.arange(nz)-nz/2+.5)*e;M_=cv2.warpAffine(m.astype(np.float32),np.float32([[S*e,0,w/2+gx[0]*S],[0,-S*e,h-gy[0]*S]]),(nx,ny),flags=cv2.INTER_AREA|cv2.WARP_INVERSE_MAP)
-  dt=distance_transform_edt(M_>.5)*e;B=np.interp(gy,[0,.5,.8,1,1.45,1.6,1.8,2.05],[.27,.25,.27,.33,.36,.29,.25,.2])[:,None]*np.ones(nx);hinten=np.clip((-gx-.1)/.3,0,1);B=B*(1-hinten)+.31*hinten;k=np.interp(gy,[.7,1],[.1,.3])[:,None];zz=B*np.sqrt(np.clip(1-(1-np.clip(dt/k,0,1))**2,0,1));bein=np.clip((.78-gy)/.1,0,1)[:,None]
-  vol=(zz[...,None]-np.abs(gz))/e;innen=(np.abs(gz)-.045-.05*hinten[None,:,None])/e;vol=np.where(bein[...,None]>.5,np.minimum(vol,innen),vol);vol=np.where((M_>.3)[...,None],np.clip(vol,-2,2),-2.);vol=gaussian_filter(vol,.9)
-  V,F,_,_=mc(vol,0);V=np.stack([gx[0]+V[:,1]*e,gy[0]+V[:,0]*e,gz[0]+V[:,2]*e],1)
-  for zi in(6000,1100):
-    W,G=einfach(V,F,zi);n=np.cross(W[G[:,1]]-W[G[:,0]],W[G[:,2]]-W[G[:,0]])
-    if (n*(W[G].mean(1)-[0,1.1,0])).sum()<0:G=G[:,::-1];n=-n
-    n/=np.linalg.norm(n,axis=1)[:,None]+1e-9;v=(n[:,0]>.62)&(W[G].mean(1)[:,0]>.25);US=np.stack([(x+.5+W[:,0]*S+w/2)/2048,1-(y+.5+h-W[:,1]*S)/2048],1);UF=np.stack([(840+120-W[:,2]*1500/1280*240)/2048,1-(1412+(3500-200-W[:,1]/2.05*3240)/3360*630)/2048],1);a1,G1=np.unique(G[~v],return_inverse=True);a2,G2=np.unique(G[v],return_inverse=True);N_=np.vstack([W[a1],W[a2]]);teil(N_,np.vstack([G1.reshape(-1,3),G2.reshape(-1,3)+len(a1)]),np.vstack([US[a1],UF[a2]]).clip(0,1),np.full((len(N_),3),255))
-  print('Löwe',len(V))
 # ---------- Figuren: aufgeblasene Körper aus der freigestellten Form, vorn und hinten ----------
 px=[640,0,0]
-def koerper(n,H,dick,det,ziele,voll=None,x=None,y=None,loewe=False,knick=0,sitz=0):
+def koerper(n,H,dick,det,ziele,voll=None,x=None,y=None,knick=0,sitz=0):
   global px
   a=cv2.imread(Z+n+'.png',-1);m=(a[...,3]>127).astype(np.uint8);b=a[...,:3].astype(np.float32);himmel=((b[...,0]>b[...,2]+28)&(b.sum(2)>300))
   if n in('sieg1','sieg2','adler'):m&=(~himmel).astype(np.uint8);m=cv2.morphologyEx(m,cv2.MORPH_OPEN,np.ones((3,3)))
   nn,lb,st,_=cv2.connectedComponentsWithStats(m);m=(lb==1+np.argmax(st[1:,4])).astype(np.uint8)
-  if loewe:   # die hinteren Beine sind im Foto nur Fetzen: weg damit, das Modell spiegelt die vordere Hälfte
-    h,w=m.shape;Y,X=np.mgrid[:h,:w];X=X/w;Y=Y/h;kt,_=cv2.findContours(m,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE);m=cv2.drawContours(np.zeros_like(m),kt,-1,1,-1);m[((X<.15)&(Y>.78))|((X<.12)&(Y>.72))|((X>.795)&(Y>.72)&(Y<.885))]=0
-    nn,lb,st,_=cv2.connectedComponentsWithStats(m);m=(lb==1+np.argmax(st[1:,4])).astype(np.uint8);b=cv2.inpaint(b.astype(np.uint8),((a[...,3]<128)&(m>0)).astype(np.uint8),5,cv2.INPAINT_TELEA).astype(np.float32)
-  elif n in('sieg1','sieg2','siegv','adler','bug','drache','medaille'):   # helle Himmelsreste zwischen den Flügeln schließen
+  if n in('sieg1','sieg2','siegv','adler','bug','drache','medaille'):   # helle Himmelsreste zwischen den Flügeln schließen
     gr=cv2.dilate(((b.mean(2)>150)&(m>0)).astype(np.uint8),np.ones((7,7)));b=cv2.inpaint(b.astype(np.uint8),gr,5,cv2.INPAINT_TELEA).astype(np.float32);q=b.mean(2,keepdims=True);q=q*np.minimum(1,105/np.maximum(cv2.GaussianBlur(q,(0,0),5)[...,None],1));b=q*1.25*np.array([.9,1.03,.87])+14
-  elif not loewe:b=(b.mean(2,keepdims=True)*.6*np.array([.86,1.02,1.14])+b*.4);b=b*np.minimum(1.9,np.array([110,135,153])/np.median(b[m>0],0))   # alle Steinfiguren im gleichen Steinton
-  if not loewe and n in('moench','koenigin','fackel','paar'):md=np.median(b[m>0],0);b=md+(b-md)*.9*np.where(b>md,.55,.8);b=np.minimum(b,md*1.3)
-  if loewe:q=b.mean(2,keepdims=True);b=(q*.72+22)*np.array([1.02,1.0,1.03])
+  else:b=(b.mean(2,keepdims=True)*.6*np.array([.86,1.02,1.14])+b*.4);b=b*np.minimum(1.9,np.array([110,135,153])/np.median(b[m>0],0))   # alle Steinfiguren im gleichen Steinton
+  if n in('moench','koenigin','fackel','paar'):md=np.median(b[m>0],0);b=md+(b-md)*.9*np.where(b>md,.55,.8);b=np.minimum(b,md*1.3)
   h,w=m.shape;f=cv2.GaussianBlur(b*m[...,None],(0,0),4)/np.maximum(cv2.GaussianBlur(m.astype(np.float32),(0,0),4),.05)[...,None];b2=np.where(m[...,None]>0,b,f);satz(b2,x,y,cv2.dilate(m,np.ones((3,3))))
   S=h/H;dt=cv2.distanceTransform(m,cv2.DIST_L2,5)/S;R=dick;z=dick*np.sqrt(np.clip(1-(1-np.clip(dt/R,0,1))**2,0,1))+fein(b,h/9,m)*det*np.clip(dt/(.25*dick),0,1);z=np.maximum(z,0)
-  if loewe:return loewenkoerper(m,S,x,y,w,h)
   for st_,zi in zip((4,9),ziele):
     xs=np.arange(0,w,st_);ys=np.arange(0,h,st_);X,Y=np.meshgrid((xs-w/2)/S,(h-ys)/S);zz=cv2.GaussianBlur(z.astype(np.float32),(0,0),st_*.35)[ys][:,xs];mm=cv2.dilate(m,np.ones((st_+1,st_+1)))[ys][:,xs].ravel()>0;c=np.zeros_like(zz);rz=-zz*.8
-    nx=len(xs);i=(np.arange(len(ys)-1)[:,None]*nx+np.arange(nx-1)).ravel();Fq=np.concatenate([np.stack([i,i+nx+1,i+1],1),np.stack([i,i+nx,i+nx+1],1)]);F=Fq[mm[Fq].all(1)];zahl=np.bincount(F.ravel(),minlength=len(mm));mi_=zahl>=6;zz=(zz.ravel()*mi_);hi_=-zz*.8   # am Rand liegen vorn und hinten aufeinander
+    nx=len(xs);i=(np.arange(len(ys)-1)[:,None]*nx+np.arange(nx-1)).ravel();Fq=np.concatenate([np.stack([i,i+nx+1,i+1],1),np.stack([i,i+nx,i+nx+1],1)]);F=Fq[mm[Fq].all(1)];zahl=np.bincount(F.ravel(),minlength=len(mm));mi_=zahl>=6;zz=(zz.ravel()*mi_);hi_=-zz*(.25 if sitz else .8)   # am Rand liegen vorn und hinten aufeinander
     bg=(knick*np.maximum(0,np.abs(X)-.28)-sitz*(np.clip((.5*H-Y)/(.16*H),0,1)-.35)).ravel();P=np.stack([X.ravel(),Y.ravel()],1);n0=len(P);V=np.vstack([np.c_[P,zz-bg],np.c_[P,hi_-bg]]);hin=np.arange(n0);hin=np.where(mi_,hin+n0,hin);F=np.vstack([F,hin[F][:,::-1]]);u=np.unique(F);r=np.zeros(len(V),int);r[u]=np.arange(len(u));V,G=einfach(V[u],r[F],zi)
     UV=np.stack([(x+.5+V[:,0]*S+w/2)/2048,1-(y+.5+h-V[:,1]*S)/2048],1).clip(0,1);teil(V,G,UV,np.full((len(V),3),255))
   print(n,w,h)
 # Reihenfolge wie in colom.js
 koerper('sieg1',4.6,.3,.14,(6000,900),x=0,y=0,knick=.45);koerper('siegv',3.9,.3,.14,(6000,900),x=250,y=0,knick=.6);koerper('adler',1.85,.38,.14,(3000,500),x=570,y=0,knick=.6);koerper('bug',2.1,.55,.25,(6000,800),x=740,y=0);koerper('drache',2.9,.35,.18,(4000,600),x=1092,y=0);koerper('medaille',4.7,.16,.1,(4000,600),x=1336,y=0)
-koerper('moench',3.2,.42,.16,(5000,700),x=1516,y=0);koerper('koenigin',4.0,.7,.3,(6000,800),x=1706,y=0,sitz=.55);koerper('fackel',4.2,.7,.3,(7000,900),x=0,y=540,sitz=.6);koerper('paar',3.3,.5,.25,(7000,900),x=370,y=572);koerper('loewe',2.05,.46,.07,(4500,700),x=790,y=540,loewe=True)
+koerper('moench',3.2,.42,.16,(5000,700),x=1516,y=0);koerper('koenigin',4.0,.7,.3,(6000,800),x=1706,y=0,sitz=.55);koerper('fackel',4.2,.7,.3,(7000,900),x=0,y=540,sitz=.6);koerper('paar',3.3,.5,.25,(7000,900),x=370,y=572)
 # ---------- Kapitell, Krone und Kuppel: ein Viertel rundum aus dem Foto abgewickelt ----------
 k=cv2.imread(D+'03-kapitell-figur-03.jpg');HK=[(210,49.7),(385,48.6),(470,47.3),(640,45.5),(735,44.6),(965,43.25),(1050,42.6),(1440,39.1),(1690,37.2)]
 RK=[(210,118),(260,122),(300,100),(360,95),(392,128),(430,195),(475,238),(520,246),(600,262),(640,268),(665,248),(735,222),(800,200),(900,186),(955,140),(975,148),(1000,205),(1050,210),(1110,200),(1200,190),(1300,176),(1400,160),(1440,172),(1470,162),(1560,163),(1660,168),(1690,160)]
@@ -77,15 +58,32 @@ far=np.array([122,116,96])*(1-oben[:,None]*.5)+np.array([150,160,140])*oben[:,No
 for zi in(26000,3500):
   W,G=einfach(V,F,zi);_,j=tr.query(W,k=4);teil(W,G,np.tile([[1540.5/2048,1-1700.5/2048]],(len(W),1)),C[j].mean(1))
 satz(np.full((40,40,3),255.),1520,1680)
+# ---------- Bronzetafeln und Wappen am Sockel: echtes Relief, rund um den Kegel gebogen (Fotos 018, 019 und Barselona014) ----------
+E='/tmp/kol2/'
+def kegelteil(a,d,x,y,b,h0,h1,hub,ziele,poly=None,grund=.03):
+  h,w=a.shape[:2];satz(a,x,y);m=np.ones((h,w),np.uint8) if poly is None else cv2.fillPoly(np.zeros((h,w),np.uint8),[np.array(poly,np.int32)],1)
+  lo,hi=np.percentile(d[m>0],[3,99]);r=np.clip((d-lo)/(hi-lo),0,1)
+  for st_,zi in zip((3,10),ziele):
+    xs=np.r_[np.arange(0,w-1,st_),w-1];ys=np.r_[np.arange(0,h-1,st_),h-1];U,V_=np.meshgrid(xs/(w-1),ys/(h-1));rr=cv2.GaussianBlur(r.astype(np.float32),(0,0),st_*.35)[ys][:,xs];mm=cv2.erode(m,np.ones((3,3)))[ys][:,xs]>0;mm[0]=mm[-1]=False;mm[:,0]=mm[:,-1]=False
+    H_=h1-(h1-h0)*V_;R=7.95-.23*(H_-2.45)/1.57+np.where(mm,grund+hub*rr,-.04);W_=(U-.5)*b/7.85;nx=len(xs);i=(np.arange(len(ys)-1)[:,None]*nx+np.arange(nx-1)).ravel();F=np.concatenate([np.stack([i,i+nx+1,i+1],1),np.stack([i,i+nx,i+nx+1],1)]);F=F[mm.ravel()[F].any(1)];V=np.stack([np.sin(W_)*R,H_,np.cos(W_)*R],-1).reshape(-1,3);u=np.unique(F);q=np.zeros(len(V),int);q[u]=np.arange(len(u));V,G=einfach(V[u],q[F],zi)
+    w_=np.arctan2(V[:,0],V[:,2]);UV=np.stack([(x+.5+(w_*7.85/b+.5)*(w-1))/2048,1-(y+.5+(h1-V[:,1])/(h1-h0)*(h-1))/2048],1).clip(0,1);teil(V,G,UV,np.full((len(V),3),255))
+def zug(f,q,w,h):return cv2.warpPerspective(cv2.imread(E+f),cv2.getPerspectiveTransform(np.float32(q),np.float32([[0,0],[w,0],[w,h],[0,h]])),(w,h),flags=cv2.INTER_CUBIC).astype(np.float32)
+def bronze(a):   # gleiche Grundfarbe, Licht und Schatten bleiben
+  g_=a.mean(2);g_=(g_-g_.mean())/g_.std();g_=np.clip(g_,-1.7,2.4);return np.clip(104+g_[...,None]*36,16,225)*np.array([.9,1.,.88])
+def ta_(a):return fein(np.clip(255*(a/255)**.6,0,255),40)+.25*(cv2.GaussianBlur(a.mean(2),(0,0),1)-cv2.GaussianBlur(a.mean(2),(0,0),14))/60
+a=zug('g18.jpg',[(664,1966),(1316,1924),(1268,2132),(604,2152)],640,176);a2=zug('g14.jpg',[(600,1112),(976,1113),(972,1216),(580,1212)],640,176);g1=bronze(a);g2=bronze(a2);w_=np.clip((np.arange(640)-548)/24,0,1)[None,:,None];A_t=g1*(1-w_)+g2*w_
+kegelteil(A_t,ta_(a)*(1-w_[...,0])+ta_(a2)*w_[...,0],790,540,3.3,2.62,3.54,.13,(5200,500))
+a=zug('g19.jpg',[(2359,2163),(3222,2180),(3280,2432),(2392,2424)],640,176);kegelteil(bronze(a),ta_(a),790,730,3.3,2.62,3.54,.13,(5200,500))
+a=cv2.imread(E+'g18.jpg')[1710:2190,1550:1915].astype(np.float32);P_=[(1625,1745),(1665,1722),(1700,1745),(1738,1720),(1775,1745),(1815,1725),(1858,1760),(1852,1800),(1834,1860),(1850,1862),(1850,1930),(1907,1965),(1897,1990),(1852,2030),(1852,2097),(1797,2097),(1802,2130),(1735,2180),(1670,2130),(1678,2097),(1610,2097),(1610,2030),(1563,1990),(1556,1965),(1618,1925),(1620,1862),(1650,1855),(1630,1800)]
+da=fein(a,90);a=np.clip(a*1.32,0,235)*np.array([.88,.97,1.04]);kegelteil(a,da,790,920,1.18,2.42,3.97,.2,(4200,500),[(x-1550,y-1710) for x,y in P_],.04)
 # ---------- Schaft, Stein, Relieftafeln, Wappen, Stern ----------
 g=cv2.imread(D+'01-ganz-03.jpg')
 hs=np.linspace(37.2,17.9,630);yo=350+3.15*(955-16.214*hs)/(1+.0125*hs);t=np.linspace(-1.05,1.05,256);rs=np.interp(hs,[20.9,37],[85.5,73]);xm=np.interp(hs,[20.9,37],[1384.5,1405]);I=cv2.remap(g,(xm[:,None]+rs[:,None]*np.sin(t)[None]).astype(np.float32),np.repeat(yo[:,None],256,1).astype(np.float32),cv2.INTER_CUBIC).astype(np.float32)
 kann=I[(hs<35.8)&(hs>29.6)];nu=int((hs<20.7).sum());I[-nu:]=kann[np.arange(nu)%len(kann)];I[hs>35.9]=kann[:int((hs>35.9).sum())];I=cv2.GaussianBlur(I,(0,0),.8);I=I.mean(2,keepdims=True)*.45+I*.55*np.array([.85,1,1]);I=I*np.array([.86,.92,1.0])   # unter den Siegesgöttinnen und am Ring: Kannelierung wiederholt
 satz(hell(I,.9),1250,1414)
-b=lambda q,w,hh:cv2.warpPerspective(g,cv2.getPerspectiveTransform((np.array(q)+[880,2000]).astype(np.float32),np.float32([[0,0],[w,0],[w,hh],[0,hh]])),(w,hh),flags=cv2.INTER_CUBIC).astype(np.float32)
-ta=b([(562,1158),(850,1164),(872,1256),(562,1252)],512,160);ta=cv2.GaussianBlur(ta,(0,0),1.1);satz(ta.mean(2,keepdims=True)*np.array([.95,1.05,.9])*1.15+np.array([26,32,26]),0,1400);satz(b([(340,1078),(450,1078),(450,1272),(340,1272)],160,280),520,1400);satz(b([(464,1074),(546,1074),(546,1166),(464,1166)],110,124),690,1400)
+b_=lambda q,w,hh:cv2.warpPerspective(g,cv2.getPerspectiveTransform((np.array(q)+[880,2000]).astype(np.float32),np.float32([[0,0],[w,0],[w,hh],[0,hh]])),(w,hh),flags=cv2.INTER_CUBIC).astype(np.float32)
 # Quaderstein nahtlos: Farbe aus der Fassade des Sockels, Fugen nachgezogen
-q=b([(495,690),(610,690),(610,860),(495,860)],256,256);mi=np.median(q.reshape(-1,3),0)*.2+np.array([138,174,201])*.8;print('Stein',mi);rg=np.random.default_rng(4);B=np.zeros((512,512,3));ko=cv2.GaussianBlur(rg.normal(0,1,(512,512)),(0,0),2)*60+cv2.GaussianBlur(rg.normal(0,1,(512,512)),(0,0),14)*190
+q=b_([(495,690),(610,690),(610,860),(495,860)],256,256);mi=np.median(q.reshape(-1,3),0)*.2+np.array([138,174,201])*.8;print('Stein',mi);rg=np.random.default_rng(4);B=np.zeros((512,512,3));ko=cv2.GaussianBlur(rg.normal(0,1,(512,512)),(0,0),2)*60+cv2.GaussianBlur(rg.normal(0,1,(512,512)),(0,0),14)*190
 for j in range(8):
   for i in range(4):x=(i*128+(j%2)*64+np.arange(128))%512;B[j*64:j*64+64,x]=mi*(.93+.13*rg.random())*np.array([1,1,1.02+.05*rg.random()])
 B+=ko[...,None]*np.array([.8,.9,1]);fu=np.zeros((512,512))
