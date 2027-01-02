@@ -1,10 +1,10 @@
 // Offline-Cache: Die App lädt beim ersten Besuch alle Dateien und läuft danach ohne Internet.
 // Bei jeder Änderung an einer Datei VERSION erhöhen, damit Geräte die neue Fassung holen.
-const VERSION = "v212";
+const VERSION = "v213";
 // 3D-Welten (London, Paris und Barcelona): große Dateien, die erst beim ersten Öffnen der Welt geladen werden, in einem eigenen Speicher.
 // So lädt niemand three.js, Karten und Fotos vorab, der die Welt nie öffnet.
 // Nur erhöhen, wenn sich Programm-Dateien unter welt/ (*.js, stadt.json) oder vendor/ (three und Zusätze) ändern. Große Daten: DATEN (unten).
-const WELT = "welt-paris-w101";
+const WELT = "welt-paris-w102";
 // Ganz-Paris-Kacheln (welt/paris/kacheln/, Bodenbilder): eigener Speicher, bleibt bei neuer Welt-Fassung erhalten. Nur erhöhen, wenn sich die Kacheln ändern.
 const KACHELN = "paris-kacheln-3", KACH = /\/welt\/paris\/(kacheln\/|boden-)/;
 // Ganz-London-Kacheln (welt/london/kacheln/, Bodenbilder): genauso, eigener Speicher
@@ -13,7 +13,7 @@ const KACHELN_L = "london-kacheln-1", KACH_L = /\/welt\/london\/(kacheln\/|boden
 const KACHELN_B = "barcelona-kacheln-1", KACH_B = /\/welt\/barcelona\/(kacheln\/|boden-)/;
 // Große Welt-Daten (Viertel-Dateien *.json, Bäume, Autos, Figuren, Modelle, Reliefs, Fotos; nicht *.js und nicht stadt.json):
 // eigener Speicher, bleibt bei neuer Welt-Fassung erhalten (David 22.12.: sonst lädt jedes Update die ganze Welt neu). Nur erhöhen, wenn sich solche Daten ändern.
-const DATEN = "welt-daten-6", DAT = /\/welt\/(?!.*\.js$)(?!.*\/stadt\.json$)/;
+const DATEN = "welt-daten-7", DAT = /\/welt\/(?!.*\.js$)(?!.*\/stadt\.json$)/;
 const LAZY = /\/(welt\/|vendor\/(three\.module|OrbitControls|MapControls|GLTFLoader|meshopt_decoder|BufferGeometryUtils))/;
 const WELTSPEICHER = [WELT, DATEN, KACHELN, KACHELN_L, KACHELN_B];
 // Speicher für eine Welt-Datei

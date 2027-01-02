@@ -434,11 +434,11 @@ async function openCity(cityUrl, root, api, opt = {}) {
       return h; }
     : HL ? (x, z) => { const dx = x - HL.xz[0], dz = z - HL.xz[1]; return HL.height * Math.exp(-Math.pow((dx * dx + dz * dz) / (HL.sigma * HL.sigma), (HL.power || 2) / 2)); } : () => 0;
 
-  // Brücken (OSM bridge=yes): Fahrbahn gerade von Ufer zu Ufer, mindestens 5 m über dem Wasser; Autos und Leute gehen darüber, das Gelände darunter bleibt
+  // Brücken (OSM bridge=yes): Fahrbahn gerade von Ufer zu Ufer, mindestens 5 m über dem Wasser, oder nach gemessenen Höhen (`brueckenhoehe` in stadt.json: je Weg [Meter vom Anfang, Höhe]); Autos und Leute gehen darüber, das Gelände darunter bleibt
   const WL = data.waterLevel != null ? data.waterLevel / 10 : null, BR = [], BRB = new Map(), BRC = 16, BRUECKE = new Map();
   (data.bridges || []).forEach(i => { const r = data.roads[i]; if (!r) return; const p = decode(r, 2), w = r[0] / 10 / 2 + .6; let L = 0; const cum = [0];
     for (let k = 1; k < p.length; k++) cum.push(L += Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1])); if (L < 4) return;
-    const lift = h => WL != null && h < WL + 3 ? WL + 6 : h, h0 = lift(hGround(...p[0])), h1 = lift(hGround(...p.at(-1))), deck = d => { const t = d / L, lin = h0 + (h1 - h0) * t; return WL != null && L > 40 ? Math.max(lin, WL + 5 + 1.2 * Math.sin(Math.PI * t)) : lin; };
+    const lift = h => WL != null && h < WL + 3 ? WL + 6 : h, h0 = lift(hGround(...p[0])), h1 = lift(hGround(...p.at(-1))), HP = city.brueckenhoehe?.[teilFile.replace(/\.json$/, "")]?.[i], deck = HP ? d => { let k = 1; while (k < HP.length - 1 && d > HP[k][0]) k++; const [a, u] = HP[k - 1], [b, v] = HP[k]; return u + (v - u) * clamp((d - a) / (b - a), 0, 1); } : d => { const t = d / L, lin = h0 + (h1 - h0) * t; return WL != null && L > 40 ? Math.max(lin, WL + 5 + 1.2 * Math.sin(Math.PI * t)) : lin; };
     for (let k = 0; k + 1 < p.length; k++) { const [ax, az] = p[k], [bx, bz] = p[k + 1], l = cum[k + 1] - cum[k]; if (l < .1) continue; const sg = { ax, az, bx, bz, l, w, d0: cum[k], deck, ri: i };
       BR.push(sg); for (let cx = Math.floor((Math.min(ax, bx) - w) / BRC); cx <= Math.floor((Math.max(ax, bx) + w) / BRC); cx++) for (let cz = Math.floor((Math.min(az, bz) - w) / BRC); cz <= Math.floor((Math.max(az, bz) + w) / BRC); cz++) { const key = cx * 4096 + cz; if (!BRB.has(key)) BRB.set(key, []); BRB.get(key).push(sg); } } });
   const bridgeAt = (x, z) => { const list = BR.length && BRB.get(Math.floor(x / BRC) * 4096 + Math.floor(z / BRC)); if (!list) return null; let best = null;
