@@ -258,7 +258,8 @@
    "satz": "Próxima estación: Espanya.",
    "dazu": "Cuidado con el espacio entre el tren y el andén.",
    "de": "Nächste Haltestelle: Espanya. Achte auf den Spalt zwischen Zug und Bahnsteig."
-  }
+  },
+  "santpau": {"linie": "Metro L5", "farbe": "#0078B0", "schrift": "#FFFFFF", "halt": "Sant Pau | Dos de Maig", "satz": "Próxima estación: Sant Pau, Dos de Maig.", "dazu": "Cuidado con el espacio entre el tren y el andén.", "de": "Nächste Haltestelle: Sant Pau, Dos de Maig. Achte auf den Spalt zwischen Zug und Bahnsteig."}
  },
  "karte": {
   "gruss": [
@@ -299,7 +300,8 @@
    "montjuic": [
     "¡Estoy en Montjuïc!",
     "Ich bin auf dem Montjuïc!"
-   ]
+   ],
+  "santpau": ["¡Estoy en el Hospital de Sant Pau!", "Ich bin am Hospital de Sant Pau!"]
   },
   "haeuser": [
    [
@@ -325,7 +327,8 @@
  "teile": [
   "sagrada.json",
   "gracia.json",
-  "gueell.json"
+  "gueell.json",
+  "santpau.json"
  ],
  "kacheln": "kacheln/",
  "bausteinTeiler": 6,
@@ -336,7 +339,8 @@
   "born": "El Born",
   "gueell": "Park Güell",
   "port": "Port Vell",
-  "montjuic": "Montjuïc"
+  "montjuic": "Montjuïc",
+  "santpau": "Sant Pau"
  },
  "teilorte": {
   "sagrada": "an der Sagrada Família",
@@ -345,7 +349,8 @@
   "born": "in El Born",
   "gueell": "am Park Güell",
   "port": "am Port Vell",
-  "montjuic": "am Montjuïc"
+  "montjuic": "am Montjuïc",
+  "santpau": "am Hospital de Sant Pau"
  },
  "teilmitte": {
   "sagrada": [
@@ -389,7 +394,8 @@
    2.153,
    800,
    "Montjuïc"
-  ]
+  ],
+  "santpau": [41.4118, 2.1744, 560, "Sant Pau"]
  },
  "horizont": {
   "name": "Torre de Collserola",
@@ -564,7 +570,8 @@
   "Gelände: Institut Cartogràfic i Geològic de Catalunya (ICGC), CC BY 4.0",
   "Casa Batlló, Schauseite und Dach: Farben aus entzerrten Fotos von Wikimedia Commons, Baum, Laternen und Leute herausgerechnet, Tiefe berechnet (Depth Anything V2 Small, Apache 2.0). Sneham25, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Casa_Battlo.jpg; Mike McBey, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Casa_Batll%C3%B3_facade_(49831984313).jpg; Rückseite des Dachs und Schornsteine: Canaan, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Azotea_Batll%C3%B3.jpg. Die Bilder batllo-*.webp stehen unter CC BY-SA 4.0.",
   "Casa Milà: Wellenfassade auf dem Grundriss aus OpenStreetMap abgewickelt, Bäume, Laternen und Schilder herausgerechnet, Tiefe berechnet (Depth Anything V2 Small, Apache 2.0). Foto: Bewahrerderwerte, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2019_03_16_AIDA_Barcelona_(204).jpg. Die Bilder mila-*.webp stehen unter CC BY-SA 4.0.",
-  "Park Güell: Farben aus freien Fotos von Wikimedia Commons (Kachelwand, Mosaike, Drache, Steine): Harvey Barrison from Massapequa, NY, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Barcelona_2015_10_12_0094_(23159339256).jpg; Harvey Barrison from Massapequa, NY, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Barcelona_2015_10_12_0113_(22558585503).jpg; Txllxt TxllxT, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Barcelona_-_Parc_G%C3%BCell_-_Gaud%C3%AD_II.jpg; Enfo, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:144_Parc_G%C3%BCell.jpg; Txllxt TxllxT, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Barcelona_-_Parc_G%C3%BCell_-_Gaud%C3%AD_-_View_SE_III.jpg; Catalan Art & Architecture Gallery (Josep Bracons) from Barcelona, Catalonia, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Barcelona,_Parc_G%C3%BCell,_Antoni_Gaud%C3%AD_(8278615558).jpg. Das Bild gueell-stoffe.webp steht unter CC BY-SA 4.0. Grundriss von Bank und Häusern: OpenStreetMap, Höhen: ICGC."
+  "Park Güell: Farben aus freien Fotos von Wikimedia Commons (Kachelwand, Mosaike, Drache, Steine): Harvey Barrison from Massapequa, NY, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Barcelona_2015_10_12_0094_(23159339256).jpg; Harvey Barrison from Massapequa, NY, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Barcelona_2015_10_12_0113_(22558585503).jpg; Txllxt TxllxT, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Barcelona_-_Parc_G%C3%BCell_-_Gaud%C3%AD_II.jpg; Enfo, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:144_Parc_G%C3%BCell.jpg; Txllxt TxllxT, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Barcelona_-_Parc_G%C3%BCell_-_Gaud%C3%AD_-_View_SE_III.jpg; Catalan Art & Architecture Gallery (Josep Bracons) from Barcelona, Catalonia, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Barcelona,_Parc_G%C3%BCell,_Antoni_Gaud%C3%AD_(8278615558).jpg. Das Bild gueell-stoffe.webp steht unter CC BY-SA 4.0. Grundriss von Bank und Häusern: OpenStreetMap, Höhen: ICGC.",
+  "Hospital de Sant Pau: Fassaden, Kacheln und Turm aus entzerrten freien Fotos von Wikimedia Commons, Lampen und Brunnenfigur herausgerechnet, Tiefe berechnet (Depth Anything V2 Small, Apache 2.0): Enfo, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:039_Hospital_de_Sant_Pau,_edifici_d%27Administraci%C3%B3,_cos_central_i_torre_del_rellotge.JPG; Enric, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:032_Hospital_de_la_Santa_Creu_i_Sant_Pau_(Barcelona),_edifici_d%27Administraci%C3%B3,_fa%C3%A7ana.jpg; Enfo, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:179_Hospital_de_Sant_Pau,_pavell%C3%B3_de_Sant_Rafael,_al_fons_Sant_Manuel.JPG; Enfo, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:231_Hospital_de_Sant_Pau,_pavell%C3%B3_de_Sant_Salvador.JPG. Das Bild santpau.webp steht unter CC BY-SA 4.0. Grundrisse: OpenStreetMap, Höhen: ICGC."
  ],
  "wahrzeichen": {
   "La Sagrada Família": "Die Basilika von Antoni Gaudí. Seit 1882 wird an ihr gebaut. Ihre Türme sehen aus wie Sandburgen.",
@@ -613,39 +620,7 @@
     ]
    ]
   },
-  "El Hospital de Sant Pau": {
-   "fakten": [
-    [
-     "Gebaut",
-     "1902 bis 1930"
-    ],
-    [
-     "Architekt",
-     "Lluís Domènech i Montaner"
-    ],
-    [
-     "Heute",
-     "Museum und Büros"
-    ]
-   ],
-   "wusstest": [
-    "Die Gebäude sind unter der Erde durch Tunnel verbunden."
-   ],
-   "woerter": [
-    [
-     "el hospital",
-     "das Krankenhaus"
-    ],
-    [
-     "el jardín",
-     "der Garten"
-    ],
-    [
-     "bonito",
-     "schön"
-    ]
-   ]
-  },
+  "El Hospital de Sant Pau": {"fakten": [["Gebaut", "1902 bis 1930"], ["Architekt", "Lluís Domènech i Montaner"], ["Welterbe der UNESCO", "seit 1997"], ["Heute", "Museum und Büros"]], "wusstest": ["Das Krankenhaus war wie eine kleine Stadt: viele einzelne Häuser mit Gärten dazwischen, damit die Kranken Luft und Sonne hatten.", "Die Gebäude sind unter der Erde durch Tunnel verbunden. So kamen Kranke und Essen trocken von Haus zu Haus.", "Bis 2009 wurden hier Kranke behandelt. Dann zog das Krankenhaus in einen Neubau gleich daneben."], "woerter": [["el hospital", "das Krankenhaus"], ["el jardín", "der Garten"], ["la cúpula", "die Kuppel"]]},
   "La Casa Batlló": {"fakten": [["Umgebaut", "1904 bis 1906"], ["Architekt", "Antoni Gaudí"], ["Höhe", "32 m"], ["Spitzname", "Haus der Knochen"]], "wusstest": ["Viele sehen im Dach einen Drachen. Der Turm mit dem Kreuz ist dann die Lanze des heiligen Georg, der ihn besiegt.", "Die Säulen vor den großen Fenstern sehen aus wie Knochen.", "Die Wand ist mit bunten Scherben aus Glas und Keramik bedeckt."], "woerter": [["el balcón", "der Balkon"], ["el tejado", "das Dach"], ["el hueso", "der Knochen"]]},
   "La Casa Milà": {"fakten": [["Gebaut", "1906 bis 1912"], ["Architekt", "Antoni Gaudí"], ["Wohnungen", "zwei Häuser in einem, mit zwei Höfen"], ["Spitzname", "La Pedrera, der Steinbruch"]], "wusstest": ["Die Leute fanden das Haus zuerst hässlich. Sie nannten es „La Pedrera“, das heißt Steinbruch.", "Die Schornsteine auf dem Dach sehen aus wie Ritter mit Helmen.", "An der Wand gibt es fast keine gerade Linie. Die Balkone sind aus Eisen und sehen aus wie Algen."], "woerter": [["la piedra", "der Stein"], ["la ola", "die Welle"], ["la chimenea", "der Schornstein"]]},
   "El Park Güell": {"fakten": [["Gebaut", "1900 bis 1914"], ["Architekt", "Antoni Gaudí"], ["Säulen in der Halle", "86"], ["Öffentlicher Park", "seit 1926"]], "wusstest": ["Hier sollte eigentlich eine Siedlung mit 60 Grundstücken entstehen. Fast niemand wollte so weit oben wohnen, darum wurde daraus ein Park.", "Das Muster aus Scherben heißt Trencadís. Gaudí ließ dafür zerbrochene Kacheln verwenden.", "Das Regenwasser vom großen Platz läuft durch die Säulen nach unten in ein Becken. Von dort kommt es zum Drachen."], "woerter": [["el dragón", "der Drache"], ["el banco", "die Bank"], ["la escalera", "die Treppe"]]}
@@ -1137,5 +1112,6 @@
    }
   ]
  },
-  "erleben": {"La Casa Batlló": {"mitte": [79.86, 145.27], "dreh": 136.7, "halb": [3, 7.3], "hoch": 32, "nah": 1.7, "front": 8, "fern": 60, "blick": [12, 0.4], "start": [0, 7.3, 14, 26], "punkte": [["la casa", "das Haus", 0, 7.3, 14, 30], ["el balcón", "der Balkon", 0, 5.75, 16.5, 6], ["la máscara", "die Maske", 0, 9.85, 16.3, 4], ["el tejado", "das Dach", 0, 8.3, 27.5, 12], ["el dragón", "der Drache", 0, 6.8, 28, 18], ["la torre", "der Turm", 0, 4.199999999999999, 26, 10], ["la cruz", "das Kreuz", 0, 4.199999999999999, 30.8, 7], ["el hueso", "der Knochen", 0, 7.7, 7, 6], ["la ventana", "das Fenster", 0, 2.5, 11.5, 7], ["la puerta", "die Tür", 0, 2.3, 2, 6], ["el mosaico", "das Mosaik", 0, 7.8, 19, 5], ["la columna", "die Säule", 0, 10.15, 6.8, 4]]}, "La Casa Milà": {"mitte": [-177.5, -265], "dreh": 270, "halb": [27, 33], "hoch": 42, "nah": 1.7, "front": 44, "tief": 52, "fern": 95, "blick": [17, 0.4], "start": [0, 23.5, 16, 58], "punkte": [["la casa", "das Haus", 0, 23.5, 16, 52], ["la ola", "die Welle", 0, 19.5, 19.5, 20], ["la piedra", "der Stein", 0, 21.5, 26.5, 7], ["el balcón", "der Balkon", 0, 25.0, 13, 8], ["el hierro", "das Eisen", 0, 25.0, 17.5, 5], ["la ventana", "das Fenster", 0, 19.0, 22.5, 8], ["la columna", "die Säule", 0, 27.5, 8.3, 8], ["la entrada", "der Eingang", 0, 25.0, 2.4, 11], ["la chimenea", "der Schornstein", 0, 17.5, 35, 18], ["la torre", "der Turm", 0, 26.0, 36, 20], ["la cruz", "das Kreuz", 0, 26.0, 40, 14], ["la azotea", "die Dachterrasse", 0, 21.5, 33, 26]]}, "El Park Güell": {"mitte": [24.35, 28.2], "dreh": 225, "halb": [42, 24], "hoch": 27, "y0": 77.4, "weg": [0], "nah": 1.4, "tief": 84, "fern": 95, "blick": [9, 0.3], "start": [0, 22.5, 15, 24], "punkte": [["el dragón", "der Drache", 0, 22.8, 5.4, 6], ["la escalera", "die Treppe", 0, 24.9, 2.6, 9], ["la fuente", "der Brunnen", 0, 22.6, 5.2, 5], ["la columna", "die Säule", 0, 19.9, 13, 9], ["el banco", "die Bank", 0, 19.9, 18.4, 8], ["la torre", "der Turm", 0, 6.6, 16, 12], ["la cruz", "das Kreuz", 0, 6.6, 24, 8], ["la seta", "der Pilz", 0, 33.6, 16.5, 9], ["la casa", "das Haus", 0, 33.4, 5, 11], ["el muro", "die Mauer", 0, 12.2, 3.5, 8], ["el azulejo", "die Kachel", 0, 29.3, 3.6, 6], ["la palmera", "die Palme", 0, 29.9, 16, 9]]}}
+  "erleben": {"La Casa Batlló": {"mitte": [79.86, 145.27], "dreh": 136.7, "halb": [3, 7.3], "hoch": 32, "nah": 1.7, "front": 8, "fern": 60, "blick": [12, 0.4], "start": [0, 7.3, 14, 26], "punkte": [["la casa", "das Haus", 0, 7.3, 14, 30], ["el balcón", "der Balkon", 0, 5.75, 16.5, 6], ["la máscara", "die Maske", 0, 9.85, 16.3, 4], ["el tejado", "das Dach", 0, 8.3, 27.5, 12], ["el dragón", "der Drache", 0, 6.8, 28, 18], ["la torre", "der Turm", 0, 4.199999999999999, 26, 10], ["la cruz", "das Kreuz", 0, 4.199999999999999, 30.8, 7], ["el hueso", "der Knochen", 0, 7.7, 7, 6], ["la ventana", "das Fenster", 0, 2.5, 11.5, 7], ["la puerta", "die Tür", 0, 2.3, 2, 6], ["el mosaico", "das Mosaik", 0, 7.8, 19, 5], ["la columna", "die Säule", 0, 10.15, 6.8, 4]]}, "La Casa Milà": {"mitte": [-177.5, -265], "dreh": 270, "halb": [27, 33], "hoch": 42, "nah": 1.7, "front": 44, "tief": 52, "fern": 95, "blick": [17, 0.4], "start": [0, 23.5, 16, 58], "punkte": [["la casa", "das Haus", 0, 23.5, 16, 52], ["la ola", "die Welle", 0, 19.5, 19.5, 20], ["la piedra", "der Stein", 0, 21.5, 26.5, 7], ["el balcón", "der Balkon", 0, 25.0, 13, 8], ["el hierro", "das Eisen", 0, 25.0, 17.5, 5], ["la ventana", "das Fenster", 0, 19.0, 22.5, 8], ["la columna", "die Säule", 0, 27.5, 8.3, 8], ["la entrada", "der Eingang", 0, 25.0, 2.4, 11], ["la chimenea", "der Schornstein", 0, 17.5, 35, 18], ["la torre", "der Turm", 0, 26.0, 36, 20], ["la cruz", "das Kreuz", 0, 26.0, 40, 14], ["la azotea", "die Dachterrasse", 0, 21.5, 33, 26]]}, "El Park Güell": {"mitte": [24.35, 28.2], "dreh": 225, "halb": [42, 24], "hoch": 27, "y0": 77.4, "weg": [0], "nah": 1.4, "tief": 84, "fern": 95, "blick": [9, 0.3], "start": [0, 22.5, 15, 24], "punkte": [["el dragón", "der Drache", 0, 22.8, 5.4, 6], ["la escalera", "die Treppe", 0, 24.9, 2.6, 9], ["la fuente", "der Brunnen", 0, 22.6, 5.2, 5], ["la columna", "die Säule", 0, 19.9, 13, 9], ["el banco", "die Bank", 0, 19.9, 18.4, 8], ["la torre", "der Turm", 0, 6.6, 16, 12], ["la cruz", "das Kreuz", 0, 6.6, 24, 8], ["la seta", "der Pilz", 0, 33.6, 16.5, 9], ["la casa", "das Haus", 0, 33.4, 5, 11], ["el muro", "die Mauer", 0, 12.2, 3.5, 8], ["el azulejo", "die Kachel", 0, 29.3, 3.6, 6], ["la palmera", "die Palme", 0, 29.9, 16, 9]]}, "El Hospital de Sant Pau": {"mitte": [-6.5, -74.7], "dreh": 270, "halb": [97, 78], "hoch": 62, "y0": 39.6, "nah": 1.7, "tief": 194, "wort": 45, "fern": 95, "blick": [20, 0.3], "start": [0, 78, 12, 34], "punkte": [["el hospital", "das Krankenhaus", 0, 78, 18, 34], ["la puerta", "die Tür", 0, 78, 5, 8], ["la escalera", "die Treppe", 0, 78, 1.6, 13], ["el reloj", "die Uhr", 0, 78, 43.5, 12], ["la torre", "der Turm", 0, 78, 36, 22], ["la cruz", "das Kreuz", 0, 78, 56.5, 9], ["el escudo", "das Wappen", 0, 78, 20, 7], ["el ángel", "der Engel", 0, 75.2, 8, 6], ["la ventana", "das Fenster", 0, 78, 12.5, 7], ["la columna", "die Säule", 0, 74.6, 4, 5], ["la palmera", "die Palme", 0, 64, 9, 8], ["el ladrillo", "der Ziegelstein", 0, 62, 15, 7], ["la cúpula", "die Kuppel", 1, 65, 16, 14], ["el tejado", "das Dach", 1, 65, 15, 22], ["la chimenea", "der Schornstein", 0, 58, 21, 8]]}},
+  "marken": {"sagrada": {"El Hospital de Sant Pau": {"weg": 1}}}
 }
