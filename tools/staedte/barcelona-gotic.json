@@ -55,14 +55,26 @@
  "landmarks": [
   {
    "name": "La Catedral",
-   "type": "catedral",
-   "lat": 41.383973,
-   "lon": 2.176452,
+   "type": "kathedrale",
+   "lat": 41.38405,
+   "lon": 2.176469,
    "d": 0,
    "at": 0,
-   "clear": 30,
+   "clear": 14,
    "rot": 0,
-   "bau": 65
+   "bau": 90,
+   "weg": [
+    [
+     8.5,
+     19.6,
+     20
+    ],
+    [
+     -23.5,
+     53.6,
+     6
+    ]
+   ]
   },
   {
    "name": "La Boqueria",
